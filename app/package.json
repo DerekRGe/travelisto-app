@@ -140,6 +140,10 @@
     "wrangler": "^4.171.0"
   },
   "overrides": {
+    "@stryker-mutator/core": {
+      "minimatch": "^11.0.8",
+      "qs": "^6.16.1"
+    },
     "@tailwindcss/typography": {
       "postcss-selector-parser": "^6.1.6"
     },

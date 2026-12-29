@@ -78,7 +78,7 @@ Batch `phase-h-2`: write semantics (H.6, H.7 and H.8 first; then H.10, H.11 and 
 
 Batch `phase-h-3`: pipeline coverage and upgrades (H.13, H.15 and H.16 in parallel; H.14 after H.13).
 
-- [ ] H.14b Take the two npm overrides out of `app/package.json` when upstream allows (`decisions.md`, 2026-12-29). `glob` goes when a `workbox-build` release uses glob 14.0.6 or newer (GoogleChrome/workbox#3610); `postcss-selector-parser` goes when a `@tailwindcss/typography` release takes 6.1.6 or newer (tailwindlabs/tailwindcss-typography#431). Waits on both projects. Done when: `overrides` is gone, `npm audit` shows nothing new, and the smoke tests pass.
+- [ ] H.14b Take the npm overrides out of `app/package.json` when upstream allows (`decisions.md`, 2026-12-29). `glob` goes when a `workbox-build` release uses glob 14.0.6 or newer (GoogleChrome/workbox#3610); `postcss-selector-parser` goes when a `@tailwindcss/typography` release takes 6.1.6 or newer (tailwindlabs/tailwindcss-typography#431); `minimatch` and `qs` under `@stryker-mutator/core` go when a Stryker release takes 11.0.8 and 6.16.1 or newer (added with V.7). Waits on the three projects. Done when: `overrides` is gone, `npm audit` shows nothing new, and the smoke tests pass.
 - Batch `phase-h-3` closes as `phase-h-1` does.
 
 Batch `phase-h-4`: polish and the final gate.
