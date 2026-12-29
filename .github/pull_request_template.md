@@ -11,10 +11,17 @@
 
 ## AI used
 
-<!-- Say so either way; it is read the same. -->
+<!-- Say so either way; it is read the same. Tick every model family that wrote or changed any of it, or None, or Unknown: the test review picks a reviewer from another family. A tool such as Copilot hosts several: tick the model's family. -->
 
-- [ ] No AI tool wrote any of this
-- [ ] An AI tool wrote or changed some of it. Which tool, and what you checked yourself:
+- [ ] Anthropic
+- [ ] OpenAI
+- [ ] Google
+- [ ] xAI
+- [ ] Other
+- [ ] None
+- [ ] Unknown
+
+Which tool, and what you checked yourself:
 
 ## Checks
 

@@ -2,6 +2,8 @@
  * A second opinion on a change's tests from a model (roadmap V.9). From app/:
  *
  *   npm run test-review -- --base <commit> --head <commit> [--repo <dir>] [--model <id>] [--out <file.json>]
+ *   ... --author <file.json>   {"body": string, "commits": string[]}: the families that wrote the pull request do not
+ *                              review it (scripts/test-review-author.ts)
  *   npm run test-review -- --base <commit> --head <commit> --dry-run      what would be sent; calls nothing
  *   npm run test-review -- --benchmark [--model <id>]                    catch rate and cost; a paid call per case
  *
@@ -10,16 +12,17 @@
  * Exit 0: nothing blocks. 1: a `blocker` finding. 2: no review (failed, too large, or wrong use).
  * Plain `node` (type stripping) runs it: it and what it imports use only Node's own modules.
  */
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { unknownFlag, wantsHelp } from "./cli-flags.ts";
+import { parseAuthorInput } from "./test-review-author.ts";
 import { benchmark } from "./test-review-benchmark.ts";
 import { gather } from "./test-review-context.ts";
 import { describeCost, isBlocked, type Outcome, readConfig, readPrompt, renderComment, review, sanitize, TOO_LARGE } from "./test-review-core.ts";
 import { providerFromEnv } from "./test-review-providers.ts";
 
-const USAGE = "usage: test-review --base <commit> --head <commit> [--repo <dir>] [--model <id>] [--out <file>] [--dry-run] | --benchmark [--model <id>]";
+const USAGE = "usage: test-review --base <commit> --head <commit> [--repo <dir>] [--model <id>] [--out <file>] [--author <file>] [--dry-run] | --benchmark [--model <id>]";
 
 export const exitCode = (outcome: Outcome): number => (outcome.status === "failed" || outcome.status === "too-large" ? 2 : isBlocked(outcome) ? 1 : 0);
 
@@ -28,7 +31,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, log: (line: s
     log(USAGE);
     return 0;
   }
-  const bad = unknownFlag(argv, { value: ["base", "head", "repo", "model", "out"], bare: ["benchmark", "dry-run"] });
+  const bad = unknownFlag(argv, { value: ["base", "head", "repo", "model", "out", "author"], bare: ["benchmark", "dry-run"] });
   if (bad) {
     log(`test-review: unknown flag ${bad}\n${USAGE}`);
     return 2;
@@ -68,7 +71,14 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, log: (line: s
     }
     return material.kind === "too-large" ? 2 : 0;
   }
-  const outcome = await review({ repo, base, head, provider: providerFromEnv(env), config: readConfig(), prompt: readPrompt(), model });
+  const authorFile = flag("author");
+  // A flag with no file must not turn into a review that excludes nobody.
+  if (argv.includes("--author") && !authorFile) {
+    log(USAGE);
+    return 2;
+  }
+  const author = authorFile ? parseAuthorInput(readFileSync(authorFile, "utf8")) : undefined;
+  const outcome = await review({ repo, base, head, provider: providerFromEnv(env), config: readConfig(), prompt: readPrompt(), model, author });
   const comment = renderComment(outcome);
   log(comment);
   const out = flag("out");
