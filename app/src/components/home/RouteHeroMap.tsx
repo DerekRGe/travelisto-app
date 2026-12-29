@@ -71,6 +71,9 @@ export function fitCamera(points: LngLat[], w: number, h: number, pad: Pad, maxZ
   };
 }
 
+/** How much of the hero's text the map lies behind on a phone: the text's whole height at the normal size, where it starts at the top. */
+const MAP_BEHIND_TEXT = 144;
+
 // ------------------------------------------------------------------ helpers
 export function useSize<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -247,12 +250,21 @@ export function RouteHeroMap({ route, journey: given, today, children, className
   const finished = sleeps.length > 0 && sleeps.every((p) => !!p.sleep?.stays.length && p.sleep.stays.every((s) => s.checkOut <= today));
   const wide = w >= 720;
 
+  // On a phone the text sits over the map's top. Tall text (a large text size, a long name) pushes the route down; a map still drawn from
+  // the hero's top would then show another country above it, so the map starts lower too (roadmap D.19).
+  const mapTop = wide ? 0 : Math.max(0, text.h - MAP_BEHIND_TEXT);
   const cam = useMemo(() => {
     if (!w || !h || sleeps.length + passes.length === 0) return null;
     const pad: Pad = wide ? { top: 48, right: 150, bottom: 44, left: Math.round(w * 0.4) } : { top: Math.max(96, text.h + 40), right: 36, bottom: 36, left: 36 };
     const pts = [...[...sleeps, ...passes].map((p) => [p.lng, p.lat] as LngLat), ...paths.flatMap((p) => p.points)];
-    return fitCamera(pts, w, h, pad);
-  }, [w, h, wide, sleeps, passes, paths, text.h]);
+    const fit = fitCamera(pts, w, h - mapTop, { ...pad, top: pad.top - mapTop });
+    // The tiles are centred in the map's own frame; everything drawn over them is placed in the hero's box.
+    const project: Camera["project"] = (p) => {
+      const [x, y] = fit.project(p);
+      return [x, y + mapTop];
+    };
+    return { ...fit, project };
+  }, [w, h, wide, sleeps, passes, paths, text.h, mapTop]);
 
   // --- label text: a sleep stop's name (and Now / Next), then its dates and nights; a pass's name only
   const sleepLine = (p: JourneyPlace) => (p.sleep?.stays.length ? `${sleepDates(p.sleep.stays)} · ${r.nights(p.sleep.nights)}` : p.sleep ? r.nights(p.sleep.nights) : "");
@@ -317,7 +329,7 @@ export function RouteHeroMap({ route, journey: given, today, children, className
       {/* backdrop: a warm wash (always), then the basemap once tiles load */}
       <div className="route-hero-wash absolute inset-0 -z-20" aria-hidden />
       {mountTiles && cam && stableCenter && tiles !== "failed" && (
-        <div className={clsx("route-hero-tiles absolute inset-0 -z-10 transition-opacity duration-700", tiles === "ready" ? "opacity-[0.82]" : "opacity-0")} aria-hidden>
+        <div className={clsx("route-hero-tiles absolute inset-0 -z-10 transition-opacity duration-700", tiles === "ready" ? "opacity-[0.82]" : "opacity-0")} style={{ top: mapTop }} aria-hidden>
           <Suspense fallback={null}>
             <HeroTiles key={resolved} theme={resolved} center={stableCenter} zoom={cam.zoom} onReady={() => setTiles("ready")} onFail={() => setTiles("failed")} />
           </Suspense>
