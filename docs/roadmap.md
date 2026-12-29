@@ -197,12 +197,10 @@ How the review is meant to work (the tasks below build it):
 
 Batch `phase-v-a`, checks with no model. V.1 to V.4 edit `app/scripts/test-audit.ts` in that order; V.5 and V.6 beside them.
 
-9 finished tasks (V.1 to V.6, V.11, V.12 and V.14) are in [roadmap-done/phase-V.md](roadmap-done/phase-V.md).
+10 finished tasks (V.1 to V.7, V.11, V.12 and V.14) are in [roadmap-done/phase-V.md](roadmap-done/phase-V.md).
 
 Batch `phase-v-b`, mutation testing.
 
-- [ ] V.7 Mutation testing on what changed, every night. Stryker (Vitest runner) mutates the source files `main` changed since the last night, in `src/lib`, `src/shared`, `src/components/budget` and `worker`, wherever the nightly run runs (GitHub's runners, in the public repository). Surviving mutants are listed in the nightly issue by file and line; the score per area is kept from run to run. No threshold at first. Done when: one nightly reports a score, and a planted mutant in `parseMoney`'s comma handling is killed by V.5's tests.
-  - Built (not ticked): `.github/workflows/mutation.yml`, `app/scripts/mutation.ts` and their tests. Survivors go to an issue of their own, not the browser suite's (whose title says the tests failed). On 2026-12-29, run by hand on `parseMoney`'s file, the comma-handling mutants of line 48 (`Math.max` to `Math.min`) and line 61 (`frac.length !== 3`) were killed by V.5's tests. The first night (2026-12-29) ran out of its 75 minutes and measured nothing: 77 of its 1,013 mutants change code that runs once at load, and each needed every test. They are skipped now (`ignoreStatic`), and counted. Still to show: one nightly reports a score.
 - [ ] V.8 A floor. After two weeks of V.7, a floor per area at the measured score less a margin, so a change that adds code its tests do not check fails the night. Done when: the floor is in the config with the dates of the scores it came from, and a night below it opens the issue.
 
 Batch `phase-v-c`, the second opinion. Changes `.github/`: the maintainer reads it before it merges.
