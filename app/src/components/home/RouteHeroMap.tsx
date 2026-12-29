@@ -71,6 +71,24 @@ export function fitCamera(points: LngLat[], w: number, h: number, pad: Pad, maxZ
   };
 }
 
+/**
+ * The same fit for a map whose frame starts `mapTop` below the box's top: `center` and `zoom` are the frame's own (the tiles fill it),
+ * `project` answers in the whole box, where the route is drawn. `pad` is the box's.
+ */
+export function fitCameraBelow(points: LngLat[], w: number, h: number, pad: Pad, mapTop: number): Camera {
+  const fit = fitCamera(points, w, h - mapTop, { ...pad, top: pad.top - mapTop });
+  return {
+    ...fit,
+    project: (p) => {
+      const [x, y] = fit.project(p);
+      return [x, y + mapTop];
+    },
+  };
+}
+
+/** How much of the hero's text the map lies behind on a phone: the text's whole height at the normal size, where it starts at the top. */
+const MAP_BEHIND_TEXT = 144;
+
 // ------------------------------------------------------------------ helpers
 export function useSize<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -220,6 +238,7 @@ export function focusSleep(sleeps: readonly JourneyPlace[], today: string): { sl
 }
 
 const SLEEP_R = ROUTE_PIN_PX / 2; // the numbered pin: 24px
+const CREDIT_EDGE = 4; // the map credit's distance from the hero's bottom edge
 const PASS_R = 4; // a place passed through: 8px
 /** Half the tap target every place has, whatever its size (components/map/touch.ts): labels are placed from its corner. */
 const HIT = TOUCH_PX / 2;
@@ -235,6 +254,7 @@ const toPath = (pts: [number, number][]) => pts.map(([x, y], k) => `${k === 0 ? 
 export function RouteHeroMap({ route, journey: given, today, children, className }: { route: City[]; journey?: TripJourney; today: string; children: ReactNode; className?: string }) {
   const [box, { w, h }] = useSize<HTMLDivElement>();
   const [textBox, text] = useSize<HTMLDivElement>();
+  const [creditBox, credit] = useSize<HTMLAnchorElement>();
   const { resolved } = useTheme();
   const drawIn = useFirstVisit(`${tripSettings().storagePrefix}:hero-drawn`);
   const mountTiles = useIdleMount();
@@ -247,12 +267,17 @@ export function RouteHeroMap({ route, journey: given, today, children, className
   const finished = sleeps.length > 0 && sleeps.every((p) => !!p.sleep?.stays.length && p.sleep.stays.every((s) => s.checkOut <= today));
   const wide = w >= 720;
 
+  // On a phone the text sits over the map's top. Tall text (a large text size, a long name) pushes the route down; a map still drawn from
+  // the hero's top would then show another country above it, so the map starts lower too (roadmap D.19).
+  const mapTop = wide ? 0 : Math.max(0, text.h - MAP_BEHIND_TEXT);
   const cam = useMemo(() => {
     if (!w || !h || sleeps.length + passes.length === 0) return null;
-    const pad: Pad = wide ? { top: 48, right: 150, bottom: 44, left: Math.round(w * 0.4) } : { top: Math.max(96, text.h + 40), right: 36, bottom: 36, left: 36 };
+    // The southern pins, with the whole area a finger can tap, stay above the map's credit, which wraps onto more lines at a large text size (roadmap D.20).
+    const bottom = Math.max(wide ? 44 : 36, credit.h + CREDIT_EDGE + HIT);
+    const pad: Pad = wide ? { top: 48, right: 150, bottom, left: Math.round(w * 0.4) } : { top: Math.max(96, text.h + 40), right: 36, bottom, left: 36 };
     const pts = [...[...sleeps, ...passes].map((p) => [p.lng, p.lat] as LngLat), ...paths.flatMap((p) => p.points)];
-    return fitCamera(pts, w, h, pad);
-  }, [w, h, wide, sleeps, passes, paths, text.h]);
+    return fitCameraBelow(pts, w, h, pad, mapTop);
+  }, [w, h, wide, sleeps, passes, paths, text.h, mapTop, credit.h]);
 
   // --- label text: a sleep stop's name (and Now / Next), then its dates and nights; a pass's name only
   const sleepLine = (p: JourneyPlace) => (p.sleep?.stays.length ? `${sleepDates(p.sleep.stays)} · ${r.nights(p.sleep.nights)}` : p.sleep ? r.nights(p.sleep.nights) : "");
@@ -275,10 +300,10 @@ export function RouteHeroMap({ route, journey: given, today, children, className
     ].filter((q) => q.sizes.length > 0);
     const obstacles: Rect[] = [];
     if (textRect) obstacles.push(textRect);
-    if (tiles === "ready") obstacles.push({ x0: w - 196, y0: h - 22, x1: w, y1: h });
+    if (tiles === "ready") obstacles.push({ x0: w - credit.w - 12, y0: h - credit.h - CREDIT_EDGE - 2, x1: w, y1: h });
     const out = placeLabels(requests, { bounds: { x0: 4, y0: 4, x1: w - 4, y1: h - 4 }, obstacles, points, gap: 5 });
     return new Map(out.map((p) => [p.id, p]));
-  }, [cam, sleeps, passes, sizes, focus?.slug, textRect, tiles, w, h]);
+  }, [cam, sleeps, passes, sizes, focus?.slug, textRect, tiles, w, h, credit.w, credit.h]);
 
   const center = cam?.center;
   const centerKey = center ? `${center[0].toFixed(5)},${center[1].toFixed(5)}` : "";
@@ -317,7 +342,7 @@ export function RouteHeroMap({ route, journey: given, today, children, className
       {/* backdrop: a warm wash (always), then the basemap once tiles load */}
       <div className="route-hero-wash absolute inset-0 -z-20" aria-hidden />
       {mountTiles && cam && stableCenter && tiles !== "failed" && (
-        <div className={clsx("route-hero-tiles absolute inset-0 -z-10 transition-opacity duration-700", tiles === "ready" ? "opacity-[0.82]" : "opacity-0")} aria-hidden>
+        <div className={clsx("route-hero-tiles absolute inset-0 -z-10 transition-opacity duration-700", tiles === "ready" ? "opacity-[0.82]" : "opacity-0")} style={{ top: mapTop }} aria-hidden>
           <Suspense fallback={null}>
             <HeroTiles key={resolved} theme={resolved} center={stableCenter} zoom={cam.zoom} onReady={() => setTiles("ready")} onFail={() => setTiles("failed")} />
           </Suspense>
@@ -430,16 +455,17 @@ export function RouteHeroMap({ route, journey: given, today, children, className
         </ol>
       )}
 
-      {tiles === "ready" && (
-        <a
-          href="https://www.openstreetmap.org/copyright"
-          target="_blank"
-          rel="noreferrer"
-          className="absolute right-2 bottom-1 z-10 text-xs text-ink-3 hover:text-ink-2"
-        >
-          © OpenFreeMap © OpenStreetMap
-        </a>
-      )}
+      {/* always laid out, so the camera has room for it before the tiles arrive; shown with them */}
+      <a
+        ref={creditBox}
+        href="https://www.openstreetmap.org/copyright"
+        target="_blank"
+        rel="noreferrer"
+        className={clsx("absolute z-10 text-right text-xs text-ink-3 hover:text-ink-2", tiles !== "ready" && "invisible")}
+        style={{ right: 2 * CREDIT_EDGE, bottom: CREDIT_EDGE, maxWidth: w - 4 * CREDIT_EDGE }}
+      >
+        © OpenFreeMap © OpenStreetMap
+      </a>
     </div>
   );
 }

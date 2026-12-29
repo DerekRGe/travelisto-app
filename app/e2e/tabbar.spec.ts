@@ -7,7 +7,8 @@ import { skipUnlessGuaranteed } from "./sandbox-guarantee";
  * The phone tab bar fits its labels by layout, never by renaming (app/nav.names.test.tsx): at 320px in Spanish,
  * "Explorar" and "Preparativos" both show in full, with a gap between them, in every phase's tab set; at 200% text a long
  * word breaks inside its own tab and every tab stays on the screen, 44px wide or more (roadmap D.18). And the
- * Add button sits in the header, never over a row, and is gone on /share, /wrap-up and /spend.
+ * Add button sits in the header, never over a row, and is gone on /share, /wrap-up and /spend. And Home's hero, at the same
+ * width and text sizes, keeps the trip's dates a phrase and its map on the trip's own route (roadmap D.19).
  */
 skipUnlessGuaranteed(test, !readTripSettings().languages.includes("es-MX"), "this trip's app is English only");
 test.use({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true });
@@ -150,6 +151,61 @@ for (const text of [100, 200]) {
       expect(box.x + box.width).toBeLessThanOrEqual(320);
     }
   });
+}
+
+for (const lang of ["es-MX", "en"] as const) {
+  for (const text of [100, 200]) {
+    test(`Home's hero at 320px in ${lang}, ${text}% text: the dates read as a phrase and the map shows the route`, async ({ page }) => {
+      if (lang === "en") await setAccountLanguage(page, "en"); // afterEach puts back the language from before the test
+      // An empty basemap that loads at once: the map is drawn, with its credit, and nothing here needs the network.
+      await page.route("https://tiles.openfreemap.org/**", (route) => route.fulfill({ json: { version: 8, sources: {}, layers: [] } }));
+      await page.clock.setFixedTime(new Date("2026-12-02T22:00:00Z"));
+      await page.goto("/");
+      await expect(page.locator("html")).toHaveAttribute("lang", lang);
+      const hero = page.locator(".route-hero");
+      await expect(hero.locator("ol a").first()).toBeVisible();
+      if (text !== 100) await page.evaluate((size) => (document.documentElement.style.fontSize = `${size}%`), text);
+      await page.evaluate(() => document.fonts.ready);
+      const credit = hero.locator("a[href*='openstreetmap.org/copyright']");
+      await expect(credit).toBeVisible();
+
+      const dates = hero.locator("h1 + p");
+      const lines = await dates.evaluate((el) => {
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size;
+      });
+      expect(lines, (await dates.textContent()) ?? "").toBeLessThanOrEqual(text === 100 ? 1 : 2);
+
+      // The first stop from the top sits below the words, and in the upper half of the map: what the map shows above the route
+      // is a margin, not another country. Polled: the map is fitted again after the text's size changes.
+      await expect(async () => {
+        const words = (await hero.locator(".route-hero-text").boundingBox())!;
+        const map = (await hero.locator(".route-hero-tiles").boundingBox())!;
+        const pins = await hero.locator("ol a").evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map((b) => b.top + b.height / 2));
+        const top = Math.min(...pins);
+        expect(top).toBeGreaterThanOrEqual(words.y + words.height);
+        expect(Math.max(...pins)).toBeLessThanOrEqual(map.y + map.height);
+        expect((top - map.y) / map.height).toBeLessThanOrEqual(0.5);
+        // The basemap was resized with its frame, so its centre is the frame's (RouteHeroMap.test.ts holds the sums).
+        expect((await hero.locator(".route-hero-tiles canvas").boundingBox())!.height).toBeCloseTo(map.height, 0);
+        // The map's credit is on the screen, and no pin (nor the area that opens it) or place name lies over it (roadmap D.20).
+        const c = (await credit.boundingBox())!;
+        expect(c.x).toBeGreaterThanOrEqual(0);
+        const over = await hero.locator("ol a, [data-map-label]").evaluateAll(
+          (els, k) =>
+            els
+              .filter((el) => {
+                const b = el.getBoundingClientRect();
+                return b.left < k.x + k.width && b.right > k.x && b.top < k.y + k.height && b.bottom > k.y;
+              })
+              .map((el) => el.textContent),
+          c,
+        );
+        expect(over).toEqual([]);
+      }).toPass({ timeout: 5000 });
+    });
+  }
 }
 
 test("Bookings status tabs in Spanish at 360px: every label in full, the row scrolls instead of cutting them", async ({ page }) => {
