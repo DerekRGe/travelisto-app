@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { withDoneDetours } from "../../src/shared/family-plan";
@@ -48,11 +48,12 @@ test.describe("startup", () => {
     // the build still passed, and the precache held 2 files instead of 93. If this fails after a package change, look at `glob` in
     // `npm ls glob minimatch` and at "overrides" in package.json.
     const precached = new Set([...built("sw.js").matchAll(/url:"([^"]+)"/g)].map((m) => m[1]));
-    const started = [...built("index.html").matchAll(/(?:src|href)="\/(assets\/[^"]+\.(?:js|css)|registerSW\.js)"/g)].map((m) => m[1]);
-    expect(started).toContain("registerSW.js");
-    expect(started.length).toBeGreaterThan(1);
-    expect(started.filter((url) => !precached.has(url))).toEqual([]);
-    expect([...precached].some((url) => /^assets\/.+\.css$/.test(url))).toBe(true);
+    // Every built script and style, so a chunk imported at startup counts as much as one the page links. Left out on purpose
+    // (vite.config.ts globIgnores): the worker's own sw-*.js files.
+    const files = readdirSync(join(import.meta.dirname, "..", "..", "dist", "client"), { recursive: true, encoding: "utf8" });
+    const app = files.filter((f) => /\.(js|css)$/.test(f) && !/^content\//.test(f) && !/(^|\/)sw(-[^/]*)?\.js$/.test(f));
+    expect(app.some((f) => /^assets\/app-main-/.test(f))).toBe(true);
+    expect(app.filter((f) => !precached.has(f))).toEqual([]);
   });
 
   test("a traveler is served the built shell and the app boots in a browser", async ({ page, context }) => {

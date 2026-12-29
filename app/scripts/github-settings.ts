@@ -289,7 +289,8 @@ export function applyActions(run: Gh, repo: string, want: ActionsFile): string[]
 
 /** Sets the pinning rule. The PUT replaces the whole permissions object, so what is live now (which actions are allowed) is sent back with it. */
 export function applyShaPinning(run: Gh, repo: string, want: ActionsFile): string[] {
-  const live = get(run, permissionsPath(repo)) as { enabled: boolean; allowed_actions?: string; sha_pinning_required?: boolean };
+  const live = get(run, permissionsPath(repo)) as { enabled: boolean; allowed_actions?: string; sha_pinning_required?: boolean } | null;
+  if (!live) throw new Error(`GitHub does not show ${permissionsPath(repo)}: sign in with \`gh\` as an administrator of ${repo}.`);
   if (live.sha_pinning_required === want.sha_pinning_required) return [];
   run(["api", "-X", "PUT", permissionsPath(repo), "--input", "-"], { enabled: live.enabled, ...(live.allowed_actions ? { allowed_actions: live.allowed_actions } : {}), sha_pinning_required: want.sha_pinning_required });
   return [`set "actions must be pinned to a full commit SHA" to ${want.sha_pinning_required}`];
