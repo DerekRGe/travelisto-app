@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { main as testReview } from "./test-review";
 import { loadCases } from "./test-review-benchmark";
-import { ARTIFACT, downloadRecord, ISSUE_TITLE, liveList, main, parseList, RECORD_STEP, REPORTER } from "./test-review-models";
+import { ARTIFACT, COPILOT_MODELS_URL, downloadRecord, familyOf, ISSUE_TITLE, liveList, main, parseList, RECORD_STEP, REPORTER } from "./test-review-models";
 
 const dir = mkdtempSync(path.join(tmpdir(), "test-review-models-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -127,10 +127,74 @@ describe("the live list", () => {
     await expect(liveList("gemini", { GEMINI_API_KEY: KEY }, fetcher)).rejects.toThrow(/answered 400: bad key \[key\]/);
   });
 
-  it("Copilot has no documented list: it says so and calls nothing", async () => {
-    const fetcher = vi.fn();
-    await expect(liveList("copilot", { COPILOT_GITHUB_TOKEN: KEY }, fetcher)).rejects.toThrow("no documented way");
-    expect(fetcher).not.toHaveBeenCalled();
+});
+
+describe("Copilot's list, from GitHub's documentation data (a saved excerpt)", () => {
+  const EXCERPT = `# Please keep this list sorted
+# OpenAI models
+- name: 'GPT-5.3-Codex'
+  provider: 'OpenAI'
+  release_status: 'GA'
+
+# Anthropic models
+
+- name: 'Claude Haiku 5.5'
+  provider: 'Anthropic'
+  release_status: 'GA'
+
+- name: 'Claude Old 1'
+  provider: 'Anthropic'
+  release_status: 'Closing down'
+
+# Google models
+- name: 'Gemini 4 Hydrogen'
+  provider: 'Google'
+  release_status: 'GA'
+
+- name: 'Kimi K3.1 Pro'
+  provider: 'Moonshot AI'
+  release_status: 'Public preview'
+`;
+  const serving = (text: string, status = 200) => vi.fn(async () => new Response(text, { status }));
+  const ids = ["claude-haiku-5.5", "gemini-4-hydrogen", "gpt-5.3-codex", "kimi-k3.1-pro"];
+
+  it("turns names into ids with their vendor, without a closing model, and sends no token", async () => {
+    const fetcher = serving(EXCERPT);
+    const { models, rejected } = parseList(await liveList("copilot", { COPILOT_GITHUB_TOKEN: "stand-in-token", GEMINI_API_KEY: "stand-in-key" }, fetcher as typeof fetch));
+    expect(rejected).toBe(0);
+    expect(models.map((m) => m.id)).toEqual(ids);
+    expect(models.map((m) => familyOf(m, ["google", "openai", "anthropic"]))).toEqual(["anthropic", "google", "openai", undefined]);
+    expect(fetcher.mock.calls).toEqual([[COPILOT_MODELS_URL, { redirect: "error", signal: expect.any(AbortSignal) }]]);
+  });
+
+  it("a new model is found, and the issue says what the list is not", async () => {
+    saved("copilot.json", JSON.stringify({ seen: { copilot: ids } }));
+    const { calls, gh } = fakeGh();
+    const added = `${EXCERPT}\n- name: 'Gemini 4 Neon'\n  provider: 'Google'\n  release_status: 'GA'\n`;
+    expect(await main(["--provider", "copilot", "--seen", at("copilot.json")], {}, { log: () => {}, gh, fetcher: serving(added) as typeof fetch })).toBe(0);
+    const body = calls.find((c) => c.args[1] === "create")?.input;
+    expect(body).toContain("- `gemini-4-neon` (google)");
+    expect(body).toContain("in general");
+    expect(body).toContain("check it with `/model`");
+  });
+
+  it.each([
+    ["empty", ""],
+    ["only comments", "# moved\n"],
+    ["another shape", "models:\n  - name: 'X'\n"],
+    ["an unknown key", EXCERPT.replace("  provider: 'OpenAI'", "  vendor: 'OpenAI'")],
+    ["no name", "- provider: 'Google'\n  release_status: 'GA'\n"],
+    ["no provider", "- name: 'X 1'\n  release_status: 'GA'\n"],
+    ["an empty name", "- name: ''\n  provider: 'Google'\n  release_status: 'GA'\n"],
+    ["a web page", "<!DOCTYPE html>"],
+  ])("a changed file fails, naming it and the way round: %s", async (_what, text) => {
+    const failing = liveList("copilot", {}, serving(text) as typeof fetch);
+    await expect(failing).rejects.toThrow(COPILOT_MODELS_URL);
+    await expect(failing).rejects.toThrow('"list" input');
+  });
+
+  it("a moved file fails the same way", async () => {
+    await expect(liveList("copilot", {}, serving("404: Not Found", 404) as typeof fetch)).rejects.toThrow(/answered 404.*"list" input/s);
   });
 });
 

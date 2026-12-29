@@ -15,11 +15,15 @@
  * Where each live list comes from (documentation read on 2026-12-30):
  *   gemini    GET /v1beta/models, paged with pageToken, the key in the x-goog-api-key header.
  *             https://aistudio.google.com/api-reference/models/list-models and https://aistudio.google.com/docs/api-key
- *   copilot   NONE. GitHub documents no way for a Copilot Requests token to list models. The CLI reference documents only
- *             the interactive `/model` picker, and https://api.githubcopilot.com/models is undocumented, so it is not used.
- *             https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference
- *             Save the ids `/model` shows (or the names on https://docs.github.com/en/copilot/reference/ai-models/supported-models
- *             written as ids) and pass them as --list. Without one the run fails and says so.
+ *   copilot   the data behind GitHub's "supported models" page, a public file read with no token:
+ *             data/tables/copilot/model-release-status.yml in github/docs (COPILOT_MODELS_URL). GitHub documents no way for a
+ *             Copilot Requests token to list models (the CLI reference has only the interactive `/model` picker, and
+ *             api.githubcopilot.com/models is undocumented). So this is what Copilot offers in general, not what one plan has:
+ *             a plan may lack a model or have it switched off. The file holds names, so an id is derived from each one
+ *             ("Gemini 4 Hydrogen" is gemini-4-hydrogen): check it with `/model`. Its release statuses are free text (all
+ *             "GA" on that day); one saying closing down, retired or deprecated is left out. A file that is missing or not of
+ *             that shape fails the run, so it is never taken for "no new models". --list still replaces it.
+ *             https://docs.github.com/en/copilot/reference/ai-models/supported-models
  *
  * A family is matched by the vendor the list reports, else by how its ids begin (PREFIXES). An id is a provider's text, so
  * one that is not plainly an id is counted and dropped, never printed. Plain `node` runs this file before anything is
@@ -43,6 +47,7 @@ const RUNS_READ = 50;
 const LIST_MAX = 40;
 const PAGES_MAX = 20;
 const GEMINI_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models";
+export const COPILOT_MODELS_URL = "https://raw.githubusercontent.com/github/docs/main/data/tables/copilot/model-release-status.yml";
 
 /** How each family's ids begin, for a list that names no vendor. */
 export const PREFIXES: Record<string, RegExp> = { google: /^(gemini|gemma)-/, openai: /^(gpt-|o\d)/, anthropic: /^claude-/, xai: /^grok-/ };
@@ -110,6 +115,9 @@ export function issueText(found: Found[], provider: ProviderName, day: string): 
     `**${day}**, new in the ${provider} model list:`,
     ...shown.map((m) => `- \`${m.id}\` (${m.family})`),
     ...(found.length > shown.length ? [`- and ${found.length - shown.length} more: see the run`] : []),
+    ...(provider === "copilot"
+      ? ["", "This is what GitHub's documentation says Copilot offers in general: your plan may not include a model, or may have it switched off. Each id is derived from the documented name, so check it with `/model` in the Copilot CLI before the benchmark."]
+      : []),
     "",
     `To try a candidate, from \`app/\`, with \`TEST_REVIEW_PROVIDER=${provider}\` and \`${KEY_VARIABLE[provider]}\` set (each run is a paid call per benchmark case):`,
     "",
@@ -155,11 +163,54 @@ export function downloadRecord(gh: Gh, repo: string, dir: string): boolean {
   return false;
 }
 
-/** The provider's live list, as text in Gemini's shape. */
-export async function liveList(provider: ProviderName, env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch): Promise<string> {
-  if (provider === "copilot") {
-    throw new Error("Copilot has no documented way to list its models with a token, so there is no live list to read. Save the ids the `/model` command shows and pass them with --list (in the workflow: the \"list\" input of a run by hand).");
+/**
+ * The `name`, `provider`, `release_status` entries of GitHub's file, and nothing else: no YAML library is installed where this
+ * runs, and any other line means the file is no longer what this reads.
+ */
+export function parseCopilotTable(text: string): { name: string; provider: string; release_status: string }[] {
+  const entries: Record<string, string>[] = [];
+  const wrong = (why: string): never => {
+    throw new Error(`${COPILOT_MODELS_URL} is not the list this reads (${why}). Until the script is fixed, run the workflow by hand with the model ids in the "list" input.`);
+  };
+  for (const [n, line] of text.split("\n").entries()) {
+    if (/^\s*(#.*)?$/.test(line)) continue;
+    const m = /^(- | {2})(name|provider|release_status): +(?:'([^']*)'|"([^"\\]*)"|([^'"#[\]{}|>&*!][^#]*?)) *(?:#.*)?$/.exec(line.trimEnd());
+    if (!m) wrong(`line ${n + 1}`);
+    else {
+      const [, lead, key, single, double, plain] = m;
+      if (lead === "- ") entries.push({});
+      const entry = entries.at(-1);
+      if (!entry || key in entry) wrong(`line ${n + 1}`);
+      else entry[key] = (single ?? double ?? plain ?? "").trim();
+    }
   }
+  if (entries.length === 0) wrong("no entries");
+  for (const [i, e] of entries.entries()) if (!e.name || !e.provider || !e.release_status) wrong(`entry ${i + 1} lacks a name, a provider or a release_status`);
+  return entries as { name: string; provider: string; release_status: string }[];
+}
+
+/** The id `/model` most likely uses for a documented name. A name that gives no plain id is counted as left out. */
+export const idOf = (name: string): string => name.toLowerCase().replace(/\(preview\)/g, "").replace(/[()]/g, "").trim().replace(/\s+/g, "-");
+
+async function copilotList(fetcher: typeof fetch): Promise<string> {
+  let status: number;
+  let text: string;
+  try {
+    // No headers: a public file, and no token of any kind goes to it.
+    const response = await fetcher(COPILOT_MODELS_URL, { redirect: "error", signal: AbortSignal.timeout(60_000) });
+    status = response.status;
+    text = await response.text();
+  } catch (error) {
+    throw new Error(`could not read ${COPILOT_MODELS_URL}: ${(error as Error).message.slice(0, 300)}. Run the workflow by hand with the model ids in the "list" input.`);
+  }
+  if (status !== 200) throw new Error(`${COPILOT_MODELS_URL} answered ${status}. Run the workflow by hand with the model ids in the "list" input.`);
+  const offered = parseCopilotTable(text).filter((e) => !/closing|retir|deprecat/i.test(e.release_status));
+  return JSON.stringify({ models: offered.map((e) => ({ id: idOf(e.name), vendor: e.provider })) });
+}
+
+/** The provider's live list, as JSON that parseList reads. */
+export async function liveList(provider: ProviderName, env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch): Promise<string> {
+  if (provider === "copilot") return copilotList(fetcher);
   const key = env[KEY_VARIABLE.gemini];
   if (!key) throw new Error(`${KEY_VARIABLE.gemini} is not set`);
   const models: unknown[] = [];

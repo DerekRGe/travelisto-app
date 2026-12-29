@@ -3,9 +3,10 @@
 # nothing: a model is taken only in a pull request, after the benchmark.
 #
 # Off unless the repository variable TEST_REVIEW_PROVIDER is "gemini" or "copilot" (unset or "off": every job is skipped), so
-# a fork runs nothing until its owner turns the review on. "gemini" needs the secret GEMINI_API_KEY. "copilot" needs no secret
-# here: GitHub documents no way to list Copilot's models with a token, so a scheduled run FAILS and says so. Run it by hand
-# with the ids `/model` shows in the "list" input instead.
+# a fork runs nothing until its owner turns the review on. "gemini" needs the secret GEMINI_API_KEY. "copilot" needs none:
+# GitHub documents no way to list models with a Copilot token, so the list is the public data behind its "supported models"
+# page (github/docs), which is what Copilot offers in general and not what one plan has. If that file moves or changes shape,
+# the run fails and says so; run it by hand with the ids `/model` shows in the "list" input.
 #
 #   The list        the job `list` reads it, or takes the "list" input, and can only read. It holds the key; nothing is
 #                   installed in it, and it hands the next job a list of ids.
