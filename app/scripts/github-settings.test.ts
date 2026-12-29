@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { apply, formatRows, isPlanRefusal, applyActions, applyShaPinning, applyLabels, compare, compareActions, compareLabels, type Gh, type Live, loadActions, loadFiles, loadLabels, readActions } from "./github-settings";
@@ -259,5 +261,21 @@ describe("the labels: fix and feature (O.12), and the test review's two (V.10)",
     expect(applyLabels(run, "o/r", labels)).toEqual(["updated label fix", "created label feature", "created label test-review", "created label test-review-waived"]);
     expect(calls).toContain("-X PATCH repos/o/r/labels/fix");
     expect(calls).toContain("-X POST repos/o/r/labels");
+  });
+});
+
+describe("the command line", () => {
+  it.each([[["--apply", "--help"], 0], [["--apply", "-h"], 0], [["--apply", "--dry-run"], 2]])("%j never reaches GitHub", (args, exit) => {
+    // A stand-in `gh` first on the PATH: it records that it was called, and calls nothing.
+    const dir = mkdtempSync(join(tmpdir(), "github-settings-"));
+    try {
+      writeFileSync(join(dir, "gh"), `#!/bin/sh\necho called >> "${dir}/calls"\nexit 1\n`, { mode: 0o755 });
+      const run = spawnSync(process.execPath, [join(import.meta.dirname, "github-settings.ts"), ...args], { encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } });
+      expect(existsSync(join(dir, "calls"))).toBe(false);
+      expect(run.status).toBe(exit);
+      expect(run.stdout + run.stderr).toContain("Usage: github-settings.ts");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
