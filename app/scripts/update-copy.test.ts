@@ -51,6 +51,16 @@ describe("update-copy", () => {
     expect([mainOf("private.git"), mainOf("clone")]).toEqual([before, before]);
   });
 
+  it("says when this checkout needs its packages or its runner controllers renewed, and only then", () => {
+    commit("public", "app/package-lock.json", "two");
+    update(true);
+    expect(logs.join("\n")).toContain("run npm ci");
+    expect(logs.join("\n")).not.toContain("restart its controllers");
+    commit("public", "ci/Dockerfile", "three");
+    update(true);
+    expect(logs.join("\n")).toContain("restart its controllers");
+  });
+
   it("finishes an update whose push failed", () => {
     commit("public", "b.txt", "two");
     gitIn("clone")(["fetch", "-q", "upstream"]);
