@@ -132,6 +132,14 @@ describe("--author", () => {
     expect(lines.join("\n")).not.toContain("hostile");
   });
 
+  it("refuses --model beside it: a family could be made to review its own tests", async () => {
+    const file = path.join(where.repo, "claude.json");
+    writeFileSync(file, JSON.stringify({ body: "", commits: [CLAUDE] }));
+    const lines: string[] = [];
+    expect(await main([...args, file, "--model", "claude-haiku-5.5"], {}, (l) => lines.push(l))).toBe(2);
+    expect(lines.join("\n")).toContain("--model cannot be used with --author");
+  });
+
   it("refuses no file and a file of another shape, quoting nothing", async () => {
     expect(await main(args, {}, () => {})).toBe(2);
     const file = path.join(where.repo, "bad.json");

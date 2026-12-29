@@ -3,7 +3,7 @@
  *
  *   npm run github:check   read the live settings with `gh api` (GET only), compare with the files, exit 1 on a mismatch
  *   npm run github:apply   create or update the `main` ruleset, the `production` environment's branch policy and required reviewer (A.8), the
- *                          labels in .github/settings/labels.json (`fix` and `feature`, O.12) and the approval of
+ *                          labels in .github/settings/labels.json (`fix` and `feature`, O.12; the test review's two, V.10) and the approval of
  *                          outside contributors' workflow runs in .github/settings/actions.json (O.18), with the rule in the same
  *                          file that a workflow may use an action only by its full commit SHA (H.14a)
  *
@@ -12,6 +12,9 @@
  * everything the file states must be live, and GitHub's own extra fields are ignored; the rule types and the
  * required checks must match exactly. Needs `gh` signed in with admin rights on the repository. `--repo owner/name`
  * overrides the repository the current directory belongs to.
+ *
+ * The ruleset requires two statuses, `PR gate` and `Test review` (V.10). A required status that nothing sets blocks every merge:
+ * apply it only once .github/workflows/test-review.yml is on the default branch and a pull request there has shown the status.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";

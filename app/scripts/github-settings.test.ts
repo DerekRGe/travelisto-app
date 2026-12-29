@@ -24,6 +24,15 @@ describe("the settings check", () => {
     expect(bad(applied())).toEqual([]);
   });
 
+  it("requires Test review as well as PR gate, both set by GitHub Actions, and says so when only the gate is live (V.10)", () => {
+    const live = applied();
+    const gateOnly = (r: { type: string; parameters?: Record<string, unknown> }) => (r.type === "required_status_checks" ? { ...r, parameters: { ...r.parameters, required_status_checks: [{ context: "PR gate", integration_id: 15368 }] } } : r);
+    live.effectiveRules = live.effectiveRules.map(gateOnly);
+    const row = compare(want, live).filter((r) => !r.ok);
+    expect(row.map((r) => r.setting)).toEqual(["in force on the branch: required checks"]);
+    expect(row[0].wanted).toContain('{"context":"Test review","integration_id":15368}');
+  });
+
   it("reports everything missing when nothing is set (the state on 2026-11-27)", () => {
     const none: Live = { ruleset: null, effectiveRules: [], environment: { deployment_branch_policy: null, protection_rules: [] }, branchPolicies: null, private: false, owner: "repo-owner" };
     expect(bad(none)).toEqual(["ruleset exists", "in force on the branch: rule types", "in force on the branch: required checks", "production deploys from", "production: administrators can bypass", "production reviewers", "production branch policies"]);
@@ -230,13 +239,14 @@ describe("actions must be pinned to a full commit SHA (H.14a)", () => {
   });
 });
 
-describe("the fix and feature labels (O.12)", () => {
+describe("the labels: fix and feature (O.12), and the test review's two (V.10)", () => {
   const labels = loadLabels();
-  it("declares exactly fix and feature", () => {
-    expect(labels.map((l) => l.name)).toEqual(["fix", "feature"]);
+  it("declares exactly those, each description short enough for GitHub", () => {
+    expect(labels.map((l) => l.name)).toEqual(["fix", "feature", "test-review", "test-review-waived"]);
+    for (const l of labels) expect(l.description.length, l.name).toBeLessThanOrEqual(100);
   });
   it("reports a missing label and passes when live matches", () => {
-    expect(compareLabels(labels, []).map((r) => r.ok)).toEqual([false, false]);
+    expect(compareLabels(labels, []).map((r) => r.ok)).toEqual([false, false, false, false]);
     expect(compareLabels(labels, structuredClone(labels)).every((r) => r.ok)).toBe(true);
   });
   it("creates the missing label and updates a changed one, leaving a matching one alone", () => {
@@ -246,7 +256,7 @@ describe("the fix and feature labels (O.12)", () => {
       calls.push(args.slice(1, 4).join(" "));
       return JSON.stringify(live);
     };
-    expect(applyLabels(run, "o/r", labels)).toEqual(["updated label fix", "created label feature"]);
+    expect(applyLabels(run, "o/r", labels)).toEqual(["updated label fix", "created label feature", "created label test-review", "created label test-review-waived"]);
     expect(calls).toContain("-X PATCH repos/o/r/labels/fix");
     expect(calls).toContain("-X POST repos/o/r/labels");
   });

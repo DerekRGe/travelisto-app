@@ -3,7 +3,8 @@
  *
  *   npm run test-review -- --base <commit> --head <commit> [--repo <dir>] [--model <id>] [--out <file.json>]
  *   ... --author <file.json>   {"body": string, "commits": string[]}: the families that wrote the pull request do not
- *                              review it (scripts/test-review-author.ts)
+ *                              review it (scripts/test-review-author.ts). Not with --model, which could name a model of
+ *                              the author's own family
  *   npm run test-review -- --base <commit> --head <commit> --dry-run      what would be sent; calls nothing
  *   npm run test-review -- --benchmark [--model <id>]                    catch rate and cost; a paid call per case
  *
@@ -75,6 +76,10 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, log: (line: s
   // A flag with no file must not turn into a review that excludes nobody.
   if (argv.includes("--author") && !authorFile) {
     log(USAGE);
+    return 2;
+  }
+  if (authorFile && argv.includes("--model")) {
+    log("test-review: --model cannot be used with --author: the model must come from models.json, or a family could review its own tests.");
     return 2;
   }
   const author = authorFile ? parseAuthorInput(readFileSync(authorFile, "utf8")) : undefined;

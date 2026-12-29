@@ -38,15 +38,16 @@ function git(repo: string, args: string[]): string {
   return execFileSync("git", ["-C", repo, "--no-replace-objects", "--literal-pathspecs", ...args], { encoding: "utf8", env, maxBuffer: 8 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
 }
 
-type Entry = { mode: string; oid: string; size: number };
+type Entry = { mode: string; oid: string };
 
+/** Without `-l`: in a checkout that left old contents out (`filter: blob:none`), sizes would fetch every file of the tree. */
 function readTree(repo: string, commit: string): Map<string, Entry> {
   const out = new Map<string, Entry>();
-  for (const row of git(repo, ["ls-tree", "-r", "-z", "-l", "--full-tree", commit]).split("\0")) {
+  for (const row of git(repo, ["ls-tree", "-r", "-z", "--full-tree", commit]).split("\0")) {
     const tab = row.indexOf("\t");
     if (tab < 0) continue;
-    const [mode, type, oid, size] = row.slice(0, tab).split(/ +/);
-    if (type === "blob") out.set(row.slice(tab + 1), { mode, oid, size: Number(size) });
+    const [mode, type, oid] = row.slice(0, tab).split(" ");
+    if (type === "blob") out.set(row.slice(tab + 1), { mode, oid });
   }
   return out;
 }
@@ -115,8 +116,9 @@ export function gather(repo: string, base: string, head: string, cap = MAX_INPUT
   };
   const read = (entry: Entry): string => {
     // The size is checked before the read, so a huge file is never loaded. A UTF-8 character is at most 4 bytes.
-    if (entry.size > cap * 4) {
-      chars += entry.size;
+    const size = Number(git(repo, ["cat-file", "-s", entry.oid]));
+    if (size > cap * 4) {
+      chars += size;
       throw TOO_BIG;
     }
     return git(repo, ["cat-file", "blob", entry.oid]);
