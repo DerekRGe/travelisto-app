@@ -21,9 +21,16 @@
  * TEST_REVIEW_MAX reviews and never buys another; `confirm` refuses a claim made by an earlier attempt of the run.
  *
  * Stale. A review is of what the reviewer read: the changed tests' diff, those tests whole, and the source files they import
- * (test-review-context.ts). Its fingerprint is in the record. A push that leaves the fingerprint alone keeps the result; one that
+ * (test-review-context.ts); for a browser journey, also the app and Worker files the pull request changes, since it imports none of
+ * them. Its fingerprint is in the record. A push that leaves the fingerprint alone keeps the result; one that
  * changes it, a merge of `main` that changes one of those files included, makes the review stale. A waiver covers only
  * the commit it was put on: it says "I read this", and nobody has read a later one.
+ *
+ * Two pull requests from the same commit share one status, as GitHub keeps statuses (and `PR gate`) by commit: what one was reviewed
+ * or waived for is the very same tests in the other. Each keeps its own records, and the last run of either sets the status.
+ *
+ * A label taken off in the seconds between a waiver and its reading starts a new checks run, which looks like a push: the waiver is
+ * then refused, and the status says to put it on again.
  *
  * Plain `node` (type stripping) runs this: Node's own modules only.
  */
@@ -140,6 +147,8 @@ export function resultStatus(record: ReviewRecord, used: string): Pick<Decision,
   return { name: "failed", state: "failure", description: clip(`The review of ${short(record.head)} gave no answer (${used} paid reviews used). Put ${REVIEW_LABEL} on again, or waive.`) };
 }
 
+const waivedStatus = (head: string, by: string): Pick<Decision, "name" | "state" | "description"> => ({ name: "waived", state: "success", description: clip(`Waived at ${short(head)} by ${by}.`) });
+
 export function decide(facts: Facts): Decision {
   const { records, head, max, review, waiver } = facts;
   const on = [...(review ? [REVIEW_LABEL] : []), ...(waiver ? [WAIVER_LABEL] : [])];
@@ -211,7 +220,7 @@ export function readApprovers(env: NodeJS.ProcessEnv, owner: string): string[] {
 }
 
 export const fingerprint = (material: Material): Facts["material"] =>
-  material.kind === "ok" ? { kind: "ok", print: createHash("sha256").update(JSON.stringify(material.blocks)).digest("hex").slice(0, 32) } : { kind: material.kind };
+  material.kind === "ok" ? { kind: "ok", print: createHash("sha256").update(JSON.stringify([material.blocks, material.reaches])).digest("hex").slice(0, 32) } : { kind: material.kind };
 
 // ---- GitHub and git.
 
@@ -413,8 +422,11 @@ export async function finishRun({ api, env, log }: Context, text: string | null)
     await api("PATCH", `repos/${job.repo}/issues/comments/${job.claim}`, { body });
     records.splice(0, records.length, ...records.map((r) => (r.comment === job.claim ? { ...r, record } : r)));
   }
-  const status = resultStatus(record, `${paidReviews(records)} of ${max}`);
-  await setStatus(api, job.repo, record.head, status, claim.url);
+  // A retry of this job may come after a waiver or a later review of the same commit: what holds now is said, not this claim's own end.
+  const waived = records.find((r) => r.record.kind === "waiver" && r.record.head === record.head);
+  const newest = records.filter((r): r is Stored & { record: ReviewRecord } => r.record.kind === "review" && r.record.head === record.head && r.record.state !== "started").at(-1);
+  const status = waived ? waivedStatus(record.head, waived.record.by) : resultStatus(newest?.record ?? record, `${paidReviews(records)} of ${max}`);
+  await setStatus(api, job.repo, record.head, status, waived?.url ?? newest?.url ?? claim.url);
   log(`${status.name}: ${status.description}`);
 }
 

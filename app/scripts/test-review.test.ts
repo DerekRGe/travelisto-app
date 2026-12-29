@@ -134,6 +134,13 @@ describe("what the review reads", () => {
     expect(asked).toHaveLength(0);
   });
 
+  it("answers too large for a huge deleted test by its size, before its diff is made", () => {
+    // Over the reader's 8 MB buffer, whose own error also says too large: the count tells the two apart.
+    const huge = `//${"x".repeat(9_000_000)}\n`;
+    const where = change({ "app/src/lib/big.test.ts": huge }, { "app/src/lib/big.test.ts": null });
+    expect(gather(where.repo, where.base, where.head)).toEqual({ kind: "too-large", chars: huge.length });
+  });
+
   it("counts a source file against the cap too", async () => {
     const where = change({ "app/src/lib/sum.ts": `${SUM}//${"x".repeat(5000)}\n` }, { "app/src/pages/sum.test.ts": testOf("") });
     expect(gather(where.repo, where.base, where.head, 2000).kind).toBe("too-large");

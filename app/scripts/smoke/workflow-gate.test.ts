@@ -217,7 +217,7 @@ describe("runner selection", () => {
     "browser-tests.yml": { playwright: "verify", report: "verify" },
     "deploy.yml": { tested: "verify", verify: "reusable", "check-artifact": "verify", deploy: "deploy" },
     "pull-request.yml": { changes: "verify", verify: "reusable", gate: "verify" },
-    "test-review-models.yml": { list: "verify", report: "verify" },
+    "test-review-models.yml": { list: "hosted", report: "verify" },
     "verify.yml": { check: "verify", "worker-tests": "verify", smoke: "verify", local: "verify" },
     // GitHub's runners in every mode (the headers of these two say why).
     "test-review.yml": { decide: "hosted", review: "hosted", finish: "hosted" },

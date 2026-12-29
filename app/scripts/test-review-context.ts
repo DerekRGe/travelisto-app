@@ -17,7 +17,7 @@ export type Block = { label: "diff" | "test at head" | "source" | "note"; path: 
 export type Material =
   | { kind: "not-needed" }
   | { kind: "too-large"; chars: number }
-  | { kind: "ok"; blocks: Block[]; chars: number; stepUp: string[] };
+  | { kind: "ok"; blocks: Block[]; chars: number; stepUp: string[]; /** For a browser journey, which reaches the app over HTTP and imports little of it: the change's app and Worker files, as path and blob id. Not sent to the model; a later push that alters one makes the review stale (V.10). */ reaches: string[] };
 
 const SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const SIGN_IN = /sign-?in|sign-?up|auth|member|invit|session|otp|account|passkey/i;
@@ -114,13 +114,16 @@ export function gather(repo: string, base: string, head: string, cap = MAX_INPUT
     if (chars > cap) throw TOO_BIG;
     blocks.push({ label, path: file, text });
   };
-  const read = (entry: Entry): string => {
+  const checkSize = (entry: Entry): void => {
     // The size is checked before the read, so a huge file is never loaded. A UTF-8 character is at most 4 bytes.
     const size = Number(git(repo, ["cat-file", "-s", entry.oid]));
     if (size > cap * 4) {
       chars += size;
       throw TOO_BIG;
     }
+  };
+  const read = (entry: Entry): string => {
+    checkSize(entry);
     return git(repo, ["cat-file", "blob", entry.oid]);
   };
 
@@ -136,6 +139,9 @@ export function gather(repo: string, base: string, head: string, cap = MAX_INPUT
         add("note", c.file, "A symlink or submodule, not read.");
         continue;
       }
+      // Before the diff, which git would otherwise work out for a file of any size.
+      if (now) checkSize(now);
+      if (before) checkSize(before);
       // --text: a NUL byte in a test would otherwise hide its whole diff behind "Binary files differ".
       const diff = git(repo, ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--text", "-M", "-U10", from, head, "--", ...(c.previous ? [c.previous] : []), c.file]);
       add("diff", c.file, diff);
@@ -166,7 +172,9 @@ export function gather(repo: string, base: string, head: string, cap = MAX_INPUT
       ...(weakened.length ? ["weakens a test"] : []),
     ];
     if (weakened.length) add("note", "(automated count)", weakened.map((w) => `${w.file}: ${w.reasons.join("; ")}`).join("\n"));
-    return { kind: "ok", blocks, chars, stepUp };
+    const journey = tests.some((c) => /^app\/e2e\//.test(c.file) || (c.previous !== undefined && /^app\/e2e\//.test(c.previous)));
+    const reaches = journey ? [...new Set(paths)].filter((p) => /^app\/(src|worker|migrations)\//.test(p) && !isTestPath(p)).sort().map((p) => `${p} ${headTree.get(p)?.oid ?? "removed"}`) : [];
+    return { kind: "ok", blocks, chars, stepUp, reaches };
   } catch (error) {
     if (error === TOO_BIG) return { kind: "too-large", chars };
     if ((error as NodeJS.ErrnoException).code === "ENOBUFS") return { kind: "too-large", chars };

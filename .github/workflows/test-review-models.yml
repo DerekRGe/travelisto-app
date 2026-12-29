@@ -55,7 +55,8 @@ jobs:
   list:
     name: Read the model list
     if: vars.TEST_REVIEW_PROVIDER != '' && vars.TEST_REVIEW_PROVIDER != 'off'
-    runs-on: ${{ fromJSON('{"hosted":["ubuntu-latest"],"local":["trip-ci-verify"]}')[vars.CI_RUNNER_MODE || 'hosted'] }}
+    # GitHub's runner in every mode: a paid key stays off the machine that runs pull requests' code (docs/decisions.md, 2026-12-30).
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
@@ -69,9 +70,7 @@ jobs:
             /*
             !/docs/evidence/**/*.webp
             !/docs/evidence/**/*.png
-      # The local runner's image holds the Node of app/.nvmrc (ci/Dockerfile).
-      - if: vars.CI_RUNNER_MODE != 'local'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: app/.nvmrc
       - name: The saved list

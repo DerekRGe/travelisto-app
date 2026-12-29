@@ -321,6 +321,20 @@ describe("a review by label", () => {
   });
 });
 
+describe("a browser journey", () => {
+  it("has its review go stale when the app code the pull request changes does, though the journey imports none of it", async () => {
+    await hub.push({ "app/e2e/join.spec.ts": 'import { test } from "@playwright/test";\ntest("join", async () => {});\n', "app/worker/join.ts": "export const ok = 1;\n" });
+    hub.label(REVIEW_LABEL);
+    await hub.run();
+    expect(hub.status[0]).toBe("success");
+    await hub.push({ "docs/a.md": "d\n" });
+    expect(hub.status[0]).toBe("success");
+    await hub.push({ "app/worker/join.ts": "export const ok = 2;\n" });
+    expect(hub.status).toEqual(["pending", expect.stringMatching(/^Stale: /)]);
+    expect(hub.paidCalls).toHaveLength(1);
+  });
+});
+
 describe("after a review", () => {
   beforeEach(async () => {
     await hub.push({ [TEST]: testFile(1) });
@@ -507,6 +521,18 @@ describe("a crash", () => {
     // Once answered, it is not written over.
     await finishRun(hub.at(claimed, "3"), null);
     expect(hub.records[0]).toMatchObject({ state: "passed" });
+  });
+
+  it("re-running the last job after a waiver leaves the waiver standing", async () => {
+    await hub.call(claimed);
+    await finishRun(hub.at(claimed), answer(["blocker"]));
+    expect(hub.status[0]).toBe("failure");
+    const retry = hub.at(claimed, "2"); // of this run, though a later one waives meanwhile
+    hub.label(WAIVER_LABEL);
+    await hub.decide();
+    expect(hub.status[0]).toBe("success");
+    await finishRun(retry, answer(["blocker"]));
+    expect(hub.status).toEqual(["success", expect.stringMatching(/^Waived at /)]);
   });
 
   it("the claim cannot be written: nothing is called", async () => {
