@@ -277,18 +277,18 @@ function VotesNeeded() {
 }
 
 // ------------------------------------------------------------------ masthead and hero
-/** Title and countdown, shared by the short masthead and the full map hero. */
+/** Title and countdown. Side by side on a phone; the countdown goes under the dates where large text leaves no room beside them (roadmap D.19). */
 function TripHeading() {
   const cd = countdown(useToday());
   return (
-    <div className="flex items-end justify-between gap-4 @min-[720px]:flex-col @min-[720px]:items-start @min-[720px]:gap-5">
+    <div className="flex items-end justify-between gap-4 @max-[18rem]:flex-col @max-[18rem]:items-start @min-[720px]:flex-col @min-[720px]:items-start @min-[720px]:gap-5">
       <div className="min-w-0">
         <h1 className="font-display text-hero leading-none font-medium tracking-tight sm:text-5xl">
           {t.home.hero.country}
         </h1>
         <p className="mt-2 text-sm text-ink-2">{t.home.hero.dates}</p>
       </div>
-      <div className="shrink-0 text-right @min-[720px]:text-left">
+      <div className="shrink-0 text-right @max-[18rem]:text-left @min-[720px]:text-left">
         {cd.phase === "before" && (
           <>
             <div className="font-display text-4xl leading-none font-medium tabular-nums sm:text-5xl">{cd.days}</div>
@@ -347,11 +347,11 @@ function NextUp() {
   return (
     <Link
       to={`/itinerary/${next.date}`}
-      className="group mt-2 inline-flex min-h-11 max-w-full items-center gap-1.5 text-sm text-ink-2 @min-[720px]:mt-4"
+      className="group mt-2 inline-flex min-h-11 max-w-full items-center gap-1.5 text-sm text-ink-2 @max-[18rem]:flex-wrap @min-[720px]:mt-4"
     >
       <span className="shrink-0 font-semibold text-accent">{next.date === today ? t.home.hero.today : t.home.hero.nextUp}</span>
-      {/* Wraps rather than cutting the day's name short (roadmap D.18: large text). */}
-      <span className="min-w-0 py-1 [overflow-wrap:anywhere]">
+      {/* Wraps rather than cutting the day's name short (roadmap D.18: large text), under its label where the two do not fit side by side. */}
+      <span className="min-w-0 py-1 @max-[18rem]:basis-[calc(100%-2rem)] [overflow-wrap:anywhere]">
         <span className="text-ink-3">{fmtDay(next.date)} · </span>
         <span className="text-ink underline decoration-line-strong underline-offset-4 group-hover:decoration-ink">{next.title ?? (place || t.home.hero.dayPlan)}</span>
       </span>
