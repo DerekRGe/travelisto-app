@@ -62,7 +62,7 @@ export const RUNNERS: Record<string, RegExp> = {
   e2e: /^e2e\/.*\.(test|spec)\.ts$/,
   smoke: /^scripts\/smoke\/[^/]*\.spec\.ts$/,
 };
-const ROOTS = ["src/main.tsx", "src/portal/main.tsx", "worker/index.ts", "vite.config.ts", "vitest.config.ts", "playwright.config.ts", "scripts/smoke/playwright.config.ts"];
+const ROOTS = ["src/main.tsx", "src/portal/main.tsx", "worker/index.ts", "vite.config.ts", "vitest.config.ts", "vitest.mutation.config.ts", "playwright.config.ts", "scripts/smoke/playwright.config.ts"];
 const TEST_SUPPORT = /^(src\/test\/|e2e\/|scripts\/smoke\/fixtures\.ts$)|(^|\/)__fixtures__\/|(^|\/)test-[^/]*\.ts$|-test-utils\.ts$/;
 const CODE_DIRS = ["src", "worker", "scripts", "e2e"];
 /** What a skip condition reads when it skips by project (playwright.config.ts: the two projects select by tag). */

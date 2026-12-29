@@ -78,7 +78,7 @@ Batch `phase-h-2`: write semantics (H.6, H.7 and H.8 first; then H.10, H.11 and 
 
 Batch `phase-h-3`: pipeline coverage and upgrades (H.13, H.15 and H.16 in parallel; H.14 after H.13).
 
-- [ ] H.14b Take the two npm overrides out of `app/package.json` when upstream allows (`decisions.md`, 2026-12-29). `glob` goes when a `workbox-build` release uses glob 14.0.6 or newer (GoogleChrome/workbox#3610); `postcss-selector-parser` goes when a `@tailwindcss/typography` release takes 6.1.6 or newer (tailwindlabs/tailwindcss-typography#431). Waits on both projects. Done when: `overrides` is gone, `npm audit` shows nothing new, and the smoke tests pass.
+- [ ] H.14b Take the npm overrides out of `app/package.json` when upstream allows (`decisions.md`, 2026-12-29). `glob` goes when a `workbox-build` release uses glob 14.0.6 or newer (GoogleChrome/workbox#3610); `postcss-selector-parser` goes when a `@tailwindcss/typography` release takes 6.1.6 or newer (tailwindlabs/tailwindcss-typography#431); `minimatch` and `qs` under `@stryker-mutator/core` go when a Stryker release takes 11.0.8 and 6.16.1 or newer (added with V.7). Waits on the three projects. Done when: `overrides` is gone, `npm audit` shows nothing new, and the smoke tests pass.
 - Batch `phase-h-3` closes as `phase-h-1` does.
 
 Batch `phase-h-4`: polish and the final gate.
@@ -202,6 +202,7 @@ Batch `phase-v-a`, checks with no model. V.1 to V.4 edit `app/scripts/test-audit
 Batch `phase-v-b`, mutation testing.
 
 - [ ] V.7 Mutation testing on what changed, every night. Stryker (Vitest runner) mutates the source files `main` changed since the last night, in `src/lib`, `src/shared`, `src/components/budget` and `worker`, wherever the nightly run runs (GitHub's runners, in the public repository). Surviving mutants are listed in the nightly issue by file and line; the score per area is kept from run to run. No threshold at first. Done when: one nightly reports a score, and a planted mutant in `parseMoney`'s comma handling is killed by V.5's tests.
+  - Built (not ticked): `.github/workflows/mutation.yml`, `app/scripts/mutation.ts` and their tests. Survivors go to an issue of their own, not the browser suite's (whose title says the tests failed). On 2026-12-29, run by hand on `parseMoney`'s file, the comma-handling mutants of line 48 (`Math.max` to `Math.min`) and line 61 (`frac.length !== 3`) were killed by V.5's tests. Still to show: one nightly reports a score.
 - [ ] V.8 A floor. After two weeks of V.7, a floor per area at the measured score less a margin, so a change that adds code its tests do not check fails the night. Done when: the floor is in the config with the dates of the scores it came from, and a night below it opens the issue.
 
 Batch `phase-v-c`, the second opinion. Changes `.github/`: the maintainer reads it before it merges.

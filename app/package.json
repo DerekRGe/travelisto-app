@@ -42,7 +42,7 @@
     "import-trip": "tsx scripts/import-trip.ts",
     "db:migrate:remote": "tsx scripts/wrangler-run.ts d1 migrations apply DB --remote",
     "typecheck": "node --import tsx scripts/lane-run.ts typecheck -- tsc -b",
-    "lint": "node --import tsx scripts/lane-run.ts lint -- biome lint src worker scripts e2e vite.config.ts vitest.config.ts playwright.config.ts",
+    "lint": "node --import tsx scripts/lane-run.ts lint -- biome lint src worker scripts e2e vite.config.ts vitest.config.ts vitest.mutation.config.ts playwright.config.ts",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
@@ -62,6 +62,7 @@
     "ci:local": "node --import tsx scripts/ci-local.ts",
     "worktrees": "tsx scripts/worktrees.ts",
     "lane": "tsx scripts/lane.ts",
+    "mutation": "node scripts/mutation.ts file",
     "evidence": "node scripts/evidence.ts"
   },
   "dependencies": {
@@ -111,6 +112,8 @@
     "@cloudflare/vitest-plugin": "1.10.3",
     "@cloudflare/workers-types": "^5.20260930.2",
     "@playwright/test": "^1.63.0",
+    "@stryker-mutator/core": "10.3.0",
+    "@stryker-mutator/vitest-runner": "10.3.0",
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.3",
     "@testing-library/jest-dom": "^7.0.1",
@@ -138,6 +141,10 @@
     "wrangler": "^4.171.0"
   },
   "overrides": {
+    "@stryker-mutator/core": {
+      "minimatch": "^11.0.8",
+      "qs": "^6.16.1"
+    },
     "@tailwindcss/typography": {
       "postcss-selector-parser": "^6.1.6"
     },
