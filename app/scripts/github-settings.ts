@@ -4,7 +4,8 @@
  *   npm run github:check   read the live settings with `gh api` (GET only), compare with the files, exit 1 on a mismatch
  *   npm run github:apply   create or update the `main` ruleset, the `production` environment's branch policy and required reviewer (A.8), the
  *                          labels in .github/settings/labels.json (`fix` and `feature`, O.12) and the approval of
- *                          outside contributors' workflow runs in .github/settings/actions.json (O.18)
+ *                          outside contributors' workflow runs in .github/settings/actions.json (O.18), with the rule in the same
+ *                          file that a workflow may use an action only by its full commit SHA (H.14a)
  *
  * The files: .github/settings/main-ruleset.json and .github/settings/production-environment.json. `--check` also
  * reads `rules/branches/<default>` (what GitHub says applies to the branch now). The comparison is a subset match:
@@ -243,10 +244,14 @@ export function applyLabels(run: Gh, repo: string, wanted: LabelFile[]): string[
  * request workflows from contributors"). On a public repository the local runners serve jobs only with this set
  * (app/scripts/ci-local.ts). GitHub applies the policy to public repositories: on a private one, where only collaborators
  * open pull requests, the endpoint may answer with an error, and the check then reports ok, saying so.
+ *
+ * `sha_pinning_required` (H.14a): GitHub refuses to run a workflow whose actions are not pinned to a full commit SHA. It is a
+ * setting of the repository, so a new repository starts without it.
  */
-export type ActionsFile = { fork_pr_contributor_approval: string };
-export type LiveActions = { private: boolean; approval: string | null };
+export type ActionsFile = { fork_pr_contributor_approval: string; sha_pinning_required: boolean };
+export type LiveActions = { private: boolean; approval: string | null; shaPinning: boolean };
 export const loadActions = (): ActionsFile => JSON.parse(readFileSync(join(settingsDir, "actions.json"), "utf8"));
+const permissionsPath = (repo: string) => `repos/${repo}/actions/permissions`;
 const approvalPath = (repo: string) => `repos/${repo}/actions/permissions/fork-pr-contributor-approval`;
 
 export function readActions(run: Gh, repo: string): LiveActions {
@@ -257,14 +262,18 @@ export function readActions(run: Gh, repo: string): LiveActions {
   } catch (err) {
     if (!isPrivate) throw err;
   }
-  return { private: isPrivate, approval };
+  const shaPinning = (get(run, permissionsPath(repo)) as { sha_pinning_required?: boolean } | null)?.sha_pinning_required === true;
+  return { private: isPrivate, approval, shaPinning };
 }
 
 export function compareActions(want: ActionsFile, live: LiveActions): Row[] {
   const wanted = want.fork_pr_contributor_approval;
   const ok = live.approval === wanted || (live.private && live.approval === null);
   const shown = live.approval === null && live.private ? "(private repository: only collaborators open pull requests)" : show(live.approval ?? undefined);
-  return [{ setting: "fork pull request workflows need approval", wanted: show(wanted), live: shown, ok }];
+  return [
+    { setting: "fork pull request workflows need approval", wanted: show(wanted), live: shown, ok },
+    { setting: "actions must be pinned to a full commit SHA", wanted: show(want.sha_pinning_required), live: show(live.shaPinning), ok: live.shaPinning === want.sha_pinning_required },
+  ];
 }
 
 /** Sets the approval policy. A private repository may refuse it; that is reported, not thrown: run apply again once public. */
@@ -276,6 +285,15 @@ export function applyActions(run: Gh, repo: string, want: ActionsFile): string[]
     if (!readActions(run, repo).private) throw err;
     return ["fork pull request approval: GitHub refused it while the repository is private; run --apply again right after making it public"];
   }
+}
+
+/** Sets the pinning rule. The PUT replaces the whole permissions object, so what is live now (which actions are allowed) is sent back with it. */
+export function applyShaPinning(run: Gh, repo: string, want: ActionsFile): string[] {
+  const live = get(run, permissionsPath(repo)) as { enabled: boolean; allowed_actions?: string; sha_pinning_required?: boolean } | null;
+  if (!live) throw new Error(`GitHub does not show ${permissionsPath(repo)}: sign in with \`gh\` as an administrator of ${repo}.`);
+  if (live.sha_pinning_required === want.sha_pinning_required) return [];
+  run(["api", "-X", "PUT", permissionsPath(repo), "--input", "-"], { enabled: live.enabled, ...(live.allowed_actions ? { allowed_actions: live.allowed_actions } : {}), sha_pinning_required: want.sha_pinning_required });
+  return [`set "actions must be pinned to a full commit SHA" to ${want.sha_pinning_required}`];
 }
 
 function main(argv: string[]): number {
@@ -291,6 +309,7 @@ function main(argv: string[]): number {
     for (const line of apply(gh, repo, want)) console.log(line);
     for (const line of applyLabels(gh, repo, loadLabels())) console.log(line);
     for (const line of applyActions(gh, repo, loadActions())) console.log(line);
+    for (const line of applyShaPinning(gh, repo, loadActions())) console.log(line);
   }
   const rows = [...compare(want, readLive(gh, repo, want.ruleset.name)), ...compareLabels(loadLabels(), readLabels(gh, repo)), ...compareActions(loadActions(), readActions(gh, repo))];
   console.log(formatRows(rows));

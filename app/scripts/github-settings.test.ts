@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { apply, formatRows, isPlanRefusal, applyActions, applyLabels, compare, compareActions, compareLabels, type Gh, type Live, loadActions, loadFiles, loadLabels, readActions } from "./github-settings";
+import { apply, formatRows, isPlanRefusal, applyActions, applyShaPinning, applyLabels, compare, compareActions, compareLabels, type Gh, type Live, loadActions, loadFiles, loadLabels, readActions } from "./github-settings";
 
 const want = loadFiles();
 /** What GitHub returns once the files are applied: the same rules plus fields of its own. */
@@ -163,16 +163,16 @@ describe("outside contributors' workflow runs need approval (O.18)", () => {
   const actions = loadActions();
   const POLICY = "repos/o/r/actions/permissions/fork-pr-contributor-approval";
   it("declares approval for every outside contributor, the setting the local runners need on a public repository", () => {
-    expect(actions).toEqual({ fork_pr_contributor_approval: "all_external_contributors" });
+    expect(actions.fork_pr_contributor_approval).toBe("all_external_contributors");
     expect(readFileSync(join(import.meta.dirname, "ci-local.ts"), "utf8")).toContain(`const ALL_OUTSIDE = "${actions.fork_pr_contributor_approval}";`);
   });
   it("passes on a public repository only with that policy; a private one without an answer passes, saying why", () => {
-    const ok = (live: { private: boolean; approval: string | null }) => compareActions(actions, live)[0].ok;
+    const ok = (live: { private: boolean; approval: string | null }) => compareActions(actions, { ...live, shaPinning: true })[0].ok;
     expect(ok({ private: false, approval: "all_external_contributors" })).toBe(true);
     for (const approval of ["first_time_contributors", "first_time_contributors_new_to_github", null]) expect(ok({ private: false, approval }), `${approval}`).toBe(false);
     expect(ok({ private: true, approval: null })).toBe(true);
     expect(ok({ private: true, approval: "first_time_contributors" })).toBe(false);
-    expect(compareActions(actions, { private: true, approval: null })[0].live).toContain("private repository");
+    expect(compareActions(actions, { private: true, approval: null, shaPinning: true })[0].live).toContain("private repository");
   });
   it("reads the policy, and on a private repository takes GitHub's refusal for no answer", () => {
     const answer = (isPrivate: boolean, policy: string | "error"): Gh => (args) => {
@@ -182,8 +182,8 @@ describe("outside contributors' workflow runs need approval (O.18)", () => {
       }
       return JSON.stringify({ private: isPrivate });
     };
-    expect(readActions(answer(false, "first_time_contributors"), "o/r")).toEqual({ private: false, approval: "first_time_contributors" });
-    expect(readActions(answer(true, "error"), "o/r")).toEqual({ private: true, approval: null });
+    expect(readActions(answer(false, "first_time_contributors"), "o/r")).toEqual({ private: false, approval: "first_time_contributors", shaPinning: false });
+    expect(readActions(answer(true, "error"), "o/r")).toEqual({ private: true, approval: null, shaPinning: false });
     expect(() => readActions(answer(false, "error"), "o/r")).toThrow();
   });
   it("sets it with a PUT, and reports instead of failing when a private repository refuses", () => {
@@ -198,6 +198,35 @@ describe("outside contributors' workflow runs need approval (O.18)", () => {
     expect(calls[0]).toBe(`-X PUT ${POLICY} {"approval_policy":"all_external_contributors"}`);
     expect(applyActions(run(true, true), "o/r", actions)[0]).toContain("run --apply again right after making it public");
     expect(() => applyActions(run(true, false), "o/r", actions)).toThrow();
+  });
+});
+
+describe("actions must be pinned to a full commit SHA (H.14a)", () => {
+  const actions = loadActions();
+  const PERMISSIONS = "repos/o/r/actions/permissions";
+  const github = (live: Record<string, unknown>) => {
+    const puts: unknown[] = [];
+    const run: Gh = (args, body) => {
+      if (args[2] === "PUT") puts.push([args[3], body]);
+      if (args[1] === PERMISSIONS) return JSON.stringify(live);
+      return JSON.stringify({ private: false, approval_policy: "all_external_contributors" });
+    };
+    return { puts, run };
+  };
+  it("is declared, and the check fails on a repository without it", () => {
+    expect(actions.sha_pinning_required).toBe(true);
+    const row = (live: Record<string, unknown>) => compareActions(actions, readActions(github(live).run, "o/r"))[1].ok;
+    expect(row({ enabled: true, sha_pinning_required: true })).toBe(true);
+    expect(row({ enabled: true, sha_pinning_required: false })).toBe(false);
+    expect(row({ enabled: true })).toBe(false);
+  });
+  it("is set without changing which actions are allowed, and not written again when it is on", () => {
+    const off = github({ enabled: true, allowed_actions: "selected", sha_pinning_required: false });
+    expect(applyShaPinning(off.run, "o/r", actions)).toHaveLength(1);
+    expect(off.puts).toEqual([[PERMISSIONS, { enabled: true, allowed_actions: "selected", sha_pinning_required: true }]]);
+    const on = github({ enabled: true, allowed_actions: "all", sha_pinning_required: true });
+    expect(applyShaPinning(on.run, "o/r", actions)).toEqual([]);
+    expect(on.puts).toEqual([]);
   });
 });
 

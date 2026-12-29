@@ -27,6 +27,9 @@ const has = (page: Page, cache: string) => page.evaluate((c) => caches.has(c), c
 const read = (page: Page, url: string) => page.evaluate(async (u) => { const r = await fetch(u); return { status: r.status, text: await r.text() }; }, url);
 const reloadApp = async (page: Page) => { await page.reload(); await page.evaluate(() => navigator.serviceWorker.ready); };
 
+/** The app itself is on the page: src/main.tsx's "could not be loaded" box fills #root too, but has no navigation. */
+const expectApp = (page: Page) => expect(page.getByRole("navigation").filter({ visible: true }).first()).toBeVisible();
+
 /** The old worker's cache, with its real entries; `vary` as the worker sent it for a family member's substituted file. */
 async function plantOldCache(page: Page, entries: { url: string; body: string; family?: boolean }[]) {
   await page.evaluate(async (list) => {
@@ -71,7 +74,7 @@ test("family: the family file is kept offline; no traveler cache is ever written
 
   await context.setOffline(true);
   await page.reload();
-  await expect(page.locator("#root > *").first()).toBeVisible();
+  await expectApp(page);
   expect((await read(page, "/content/family.json")).status).toBe(200);
   await expect.poll(() => page.evaluate(async () => (await fetch("/content/content.json").catch(() => null))?.ok ?? false)).toBe(false);
 });
@@ -84,7 +87,7 @@ test("offline reload: a traveler keeps the plan; a role change leaves only the f
 
   await context.setOffline(true);
   await page.reload();
-  await expect(page.locator("#root > *").first()).toBeVisible();
+  await expectApp(page);
   // The trip's settings came from the copy the last online start saved (src/boot.ts): the page is named for the trip.
   await expect(page).toHaveTitle(readTripSettings().shortName);
   // The page itself came from the service worker's copy of the last online load: still in the trip's own look (roadmap 1.4), not the neutral default.

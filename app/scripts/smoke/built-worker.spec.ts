@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { withDoneDetours } from "../../src/shared/family-plan";
@@ -41,6 +41,19 @@ test.describe("startup", () => {
     expect(html).toContain('nonce="__CSP_NONCE__"');
     expect(html).toContain('<meta property="csp-nonce"');
     expect(html).not.toContain("csp-version");
+  });
+
+  test("the app's own scripts and styles are precached, so it starts offline", () => {
+    // H.14a: the list comes from workbox-build's `glob`. When its `minimatch` was one it does not support, the glob matched nothing,
+    // the build still passed, and the precache held 2 files instead of 93. If this fails after a package change, look at `glob` in
+    // `npm ls glob minimatch` and at "overrides" in package.json.
+    const precached = new Set([...built("sw.js").matchAll(/url:"([^"]+)"/g)].map((m) => m[1]));
+    // Every built script and style, so a chunk imported at startup counts as much as one the page links. Left out on purpose
+    // (vite.config.ts globIgnores): the worker's own sw-*.js files.
+    const files = readdirSync(join(import.meta.dirname, "..", "..", "dist", "client"), { recursive: true, encoding: "utf8" });
+    const app = files.filter((f) => /\.(js|css)$/.test(f) && !/^content\//.test(f) && !/(^|\/)sw(-[^/]*)?\.js$/.test(f));
+    expect(app.some((f) => /^assets\/app-main-/.test(f))).toBe(true);
+    expect(app.filter((f) => !precached.has(f))).toEqual([]);
   });
 
   test("a traveler is served the built shell and the app boots in a browser", async ({ page, context }) => {
