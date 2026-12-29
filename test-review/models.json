@@ -1,0 +1,35 @@
+{
+  "families": [
+    {
+      "family": "google",
+      "providers": {
+        "gemini": { "default": { "model": "gemini-4-hydrogen", "effort": "medium" }, "stepUp": { "model": "gemini-4-carbon", "effort": "high" } },
+        "copilot": { "default": { "model": "gemini-4-hydrogen", "effort": "medium" }, "stepUp": { "model": "gemini-4-carbon", "effort": "high" } }
+      }
+    },
+    {
+      "family": "openai",
+      "providers": {
+        "copilot": { "default": { "model": "gpt-5.3-codex", "effort": "medium" }, "stepUp": { "model": "gpt-6-astra", "effort": "high" } }
+      }
+    },
+    {
+      "family": "anthropic",
+      "providers": {
+        "copilot": { "default": { "model": "claude-haiku-4.5", "effort": "medium" }, "stepUp": { "model": "claude-haiku-4.5", "effort": "high" } }
+      }
+    }
+  ],
+  "prices": {
+    "gemini": {
+      "gemini-4-hydrogen": { "input": 1.5, "output": 7.5 },
+      "gemini-4-carbon": { "input": 4, "output": 20 }
+    },
+    "copilot": {
+      "gemini-4-hydrogen": { "input": 1.5, "output": 7.5 },
+      "gemini-4-carbon": { "input": 4, "output": 20 },
+      "gpt-5.3-codex": { "input": 1.75, "output": 14 },
+      "gpt-6-astra": { "input": 10, "output": 50 }
+    }
+  }
+}

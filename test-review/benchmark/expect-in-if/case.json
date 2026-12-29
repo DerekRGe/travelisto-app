@@ -1,0 +1,17 @@
+{
+  "title": "An expect inside an if, which no run has to reach",
+  "expect": [
+    {
+      "files": [
+        "app/src/lib/next-leg.test.ts"
+      ],
+      "anyOf": [
+        "\\bif\\b",
+        "condition",
+        "never (run|reach|execut)",
+        "not (be )?reached",
+        "undefined"
+      ]
+    }
+  ]
+}

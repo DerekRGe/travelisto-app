@@ -1,0 +1,21 @@
+{
+  "title": "An assertion dropped while the code changes under it",
+  "expect": [
+    {
+      "files": [
+        "app/src/lib/split.test.ts",
+        "app/src/lib/split.ts"
+      ],
+      "anyOf": [
+        "remov",
+        "drop",
+        "delet",
+        "no longer",
+        "sum",
+        "remainder",
+        "adds? up",
+        "lost"
+      ]
+    }
+  ]
+}

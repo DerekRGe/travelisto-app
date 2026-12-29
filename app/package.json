@@ -24,6 +24,7 @@
     "trip-neutral": "tsx scripts/trip-neutral.ts",
     "deployment-neutral": "tsx scripts/deployment-neutral.ts",
     "docs-drift": "tsx scripts/docs-drift.ts",
+    "test-review": "tsx scripts/test-review.ts",
     "release": "tsx scripts/release.ts",
     "update-copy": "tsx scripts/update-copy.ts",
     "preview": "vite preview",
