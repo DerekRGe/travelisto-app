@@ -71,6 +71,21 @@ export function fitCamera(points: LngLat[], w: number, h: number, pad: Pad, maxZ
   };
 }
 
+/**
+ * The same fit for a map whose frame starts `mapTop` below the box's top: `center` and `zoom` are the frame's own (the tiles fill it),
+ * `project` answers in the whole box, where the route is drawn. `pad` is the box's.
+ */
+export function fitCameraBelow(points: LngLat[], w: number, h: number, pad: Pad, mapTop: number): Camera {
+  const fit = fitCamera(points, w, h - mapTop, { ...pad, top: pad.top - mapTop });
+  return {
+    ...fit,
+    project: (p) => {
+      const [x, y] = fit.project(p);
+      return [x, y + mapTop];
+    },
+  };
+}
+
 /** How much of the hero's text the map lies behind on a phone: the text's whole height at the normal size, where it starts at the top. */
 const MAP_BEHIND_TEXT = 144;
 
@@ -257,17 +272,11 @@ export function RouteHeroMap({ route, journey: given, today, children, className
   const mapTop = wide ? 0 : Math.max(0, text.h - MAP_BEHIND_TEXT);
   const cam = useMemo(() => {
     if (!w || !h || sleeps.length + passes.length === 0) return null;
-    // The southern pins stay above the map's credit, which wraps onto more lines at a large text size (roadmap D.20).
-    const bottom = Math.max(wide ? 44 : 36, credit.h + CREDIT_EDGE + SLEEP_R + 4);
+    // The southern pins, with the whole area a finger can tap, stay above the map's credit, which wraps onto more lines at a large text size (roadmap D.20).
+    const bottom = Math.max(wide ? 44 : 36, credit.h + CREDIT_EDGE + HIT);
     const pad: Pad = wide ? { top: 48, right: 150, bottom, left: Math.round(w * 0.4) } : { top: Math.max(96, text.h + 40), right: 36, bottom, left: 36 };
     const pts = [...[...sleeps, ...passes].map((p) => [p.lng, p.lat] as LngLat), ...paths.flatMap((p) => p.points)];
-    const fit = fitCamera(pts, w, h - mapTop, { ...pad, top: pad.top - mapTop });
-    // The tiles are centred in the map's own frame; everything drawn over them is placed in the hero's box.
-    const project: Camera["project"] = (p) => {
-      const [x, y] = fit.project(p);
-      return [x, y + mapTop];
-    };
-    return { ...fit, project };
+    return fitCameraBelow(pts, w, h, pad, mapTop);
   }, [w, h, wide, sleeps, passes, paths, text.h, mapTop, credit.h]);
 
   // --- label text: a sleep stop's name (and Now / Next), then its dates and nights; a pass's name only
@@ -452,7 +461,8 @@ export function RouteHeroMap({ route, journey: given, today, children, className
         href="https://www.openstreetmap.org/copyright"
         target="_blank"
         rel="noreferrer"
-        className={clsx("absolute right-[8px] bottom-[4px] z-10 max-w-[calc(100%-16px)] text-right text-xs text-ink-3 hover:text-ink-2", tiles !== "ready" && "invisible")}
+        className={clsx("absolute z-10 text-right text-xs text-ink-3 hover:text-ink-2", tiles !== "ready" && "invisible")}
+        style={{ right: 2 * CREDIT_EDGE, bottom: CREDIT_EDGE, maxWidth: w - 4 * CREDIT_EDGE }}
       >
         © OpenFreeMap © OpenStreetMap
       </a>

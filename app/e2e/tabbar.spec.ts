@@ -187,10 +187,12 @@ for (const lang of ["es-MX", "en"] as const) {
         expect(top).toBeGreaterThanOrEqual(words.y + words.height);
         expect(Math.max(...pins)).toBeLessThanOrEqual(map.y + map.height);
         expect((top - map.y) / map.height).toBeLessThanOrEqual(0.5);
-        // The map's credit is on the screen, and no pin or place name lies over it (roadmap D.20).
+        // The basemap was resized with its frame, so its centre is the frame's (RouteHeroMap.test.ts holds the sums).
+        expect((await hero.locator(".route-hero-tiles canvas").boundingBox())!.height).toBeCloseTo(map.height, 0);
+        // The map's credit is on the screen, and no pin (nor the area that opens it) or place name lies over it (roadmap D.20).
         const c = (await credit.boundingBox())!;
         expect(c.x).toBeGreaterThanOrEqual(0);
-        const over = await hero.locator("ol a > span.relative, [data-map-label]").evaluateAll(
+        const over = await hero.locator("ol a, [data-map-label]").evaluateAll(
           (els, k) =>
             els
               .filter((el) => {
