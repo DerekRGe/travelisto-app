@@ -43,7 +43,8 @@ beforeEach(async () => {
   await h.db.prepare("DELETE FROM trips WHERE id<>'fixture'").run();
   await h.db.prepare("DELETE FROM themes").run();
   await h.db.prepare("UPDATE trips SET theme=NULL, theme_id=NULL WHERE id='fixture'").run(); // an earlier test's PUT stays in the row
-  for (const g of GALLERY) await upsertTheme(h.env, g);
+  // Dated as the migration dates them: made "now", they could share a millisecond with a look a test saves, and the list is oldest first.
+  for (const g of GALLERY) await upsertTheme(h.env, g, "2026-12-04T00:00:00.000Z");
   clearTripCache();
   baseline = (await h.db.prepare("SELECT theme FROM trips WHERE id='fixture'").first<{ theme: string | null }>())?.theme ?? null;
   h.env.PORTAL_HOST = PORTAL;
