@@ -1,5 +1,9 @@
 # Travelisto
 
+[![Latest release](https://img.shields.io/github/v/release/DerekRGe/travelisto-app?label=release)](https://github.com/DerekRGe/travelisto-app/releases/latest)
+[![Browser tests](https://github.com/DerekRGe/travelisto-app/actions/workflows/browser-tests.yml/badge.svg?branch=main)](https://github.com/DerekRGe/travelisto-app/actions/workflows/browser-tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 **The trip planner you host yourself.** Your group's itinerary, bookings, budget and ideas in one place, on your own account.
 
 - **No travel-app subscription.** Hosting it costs about US$5 a month plus a domain, however many trips you plan.
