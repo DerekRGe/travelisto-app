@@ -51,14 +51,25 @@ describe("update-copy", () => {
     expect([mainOf("private.git"), mainOf("clone")]).toEqual([before, before]);
   });
 
-  it("says when this checkout needs its packages or its runner controllers renewed, and only then", () => {
+  it.each([
+    ["app/package-lock.json", true, false],
+    ["ci/Dockerfile", false, true],
+    ["app/scripts/ci-install.ts", false, true],
+    ["app/scripts/heavy-lane.ts", false, true],
+    ["app/src/a.ts", false, false],
+  ])("%s: npm ci needed %s, controllers restarted %s", (file, install, restart) => {
+    commit("public", file, "two");
+    update(true);
+    expect(logs.join("\n").includes("run npm ci")).toBe(install);
+    expect(logs.join("\n").includes("restart its controllers")).toBe(restart);
+  });
+
+  it("says so too for a change another clone already pushed to the copy", () => {
     commit("public", "app/package-lock.json", "two");
-    update(true);
+    gitIn("public")(["push", "-q", join(dir, "private.git"), "main"]);
+    commit("public", "b.txt", "three");
+    update();
     expect(logs.join("\n")).toContain("run npm ci");
-    expect(logs.join("\n")).not.toContain("restart its controllers");
-    commit("public", "ci/Dockerfile", "three");
-    update(true);
-    expect(logs.join("\n")).toContain("restart its controllers");
   });
 
   it("finishes an update whose push failed", () => {
