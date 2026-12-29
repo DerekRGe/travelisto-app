@@ -1,0 +1,269 @@
+{
+  "about": "A box (south, north, west, east, in degrees) around each real place a fixture trip names, by its slug. app/scripts/fixture-places.test.ts checks every row of every fixture trip against the box of the place it names. Add a place here when a fixture names a new one; keep each box to the city or area itself, not the region around it.",
+  "boxes": {
+    "dubai": {
+      "south": 25.0,
+      "north": 25.4,
+      "west": 55.1,
+      "east": 55.5
+    },
+    "lagos": {
+      "south": 37.08,
+      "north": 37.13,
+      "west": -8.72,
+      "east": -8.64
+    },
+    "lisbon": {
+      "south": 38.68,
+      "north": 38.8,
+      "west": -9.24,
+      "east": -9.08
+    },
+    "madrid": {
+      "south": 40.3,
+      "north": 40.6,
+      "west": -3.8,
+      "east": -3.5
+    },
+    "melbourne": {
+      "south": -38.1,
+      "north": -37.5,
+      "west": 144.6,
+      "east": 145.3
+    },
+    "porto": {
+      "south": 41.1,
+      "north": 41.27,
+      "west": -8.7,
+      "east": -8.55
+    },
+    "sintra": {
+      "south": 38.75,
+      "north": 38.82,
+      "west": -9.5,
+      "east": -9.35
+    },
+    "barcelona": {
+      "south": 41.28,
+      "north": 41.47,
+      "west": 2.05,
+      "east": 2.25
+    },
+    "doha": {
+      "south": 25.1,
+      "north": 25.4,
+      "west": 51.4,
+      "east": 51.7
+    },
+    "granada": {
+      "south": 37.1,
+      "north": 37.22,
+      "west": -3.65,
+      "east": -3.55
+    },
+    "seville": {
+      "south": 37.3,
+      "north": 37.46,
+      "west": -6.05,
+      "east": -5.85
+    },
+    "valencia": {
+      "south": 39.4,
+      "north": 39.55,
+      "west": -0.45,
+      "east": -0.3
+    },
+    "himeji": {
+      "south": 34.78,
+      "north": 34.88,
+      "west": 134.65,
+      "east": 134.75
+    },
+    "kobe": {
+      "south": 34.62,
+      "north": 34.78,
+      "west": 135.1,
+      "east": 135.3
+    },
+    "kyoto": {
+      "south": 34.9,
+      "north": 35.1,
+      "west": 135.65,
+      "east": 135.85
+    },
+    "nara": {
+      "south": 34.62,
+      "north": 34.72,
+      "west": 135.77,
+      "east": 135.88
+    },
+    "osaka": {
+      "south": 34.55,
+      "north": 34.8,
+      "west": 135.35,
+      "east": 135.65
+    },
+    "tokyo": {
+      "south": 35.5,
+      "north": 35.85,
+      "west": 139.55,
+      "east": 139.95
+    },
+    "toronto": {
+      "south": 43.55,
+      "north": 43.85,
+      "west": -79.65,
+      "east": -79.25
+    },
+    "bryce-canyon": {
+      "south": 37.45,
+      "north": 37.75,
+      "west": -112.3,
+      "east": -112.0
+    },
+    "death-valley": {
+      "south": 36.1,
+      "north": 36.75,
+      "west": -117.2,
+      "east": -116.6
+    },
+    "grand-canyon": {
+      "south": 35.9,
+      "north": 36.25,
+      "west": -112.4,
+      "east": -111.75
+    },
+    "joshua-tree": {
+      "south": 33.85,
+      "north": 34.3,
+      "west": -116.5,
+      "east": -116.0
+    },
+    "las-vegas": {
+      "south": 36.0,
+      "north": 36.3,
+      "west": -115.5,
+      "east": -115.0
+    },
+    "los-angeles": {
+      "south": 33.7,
+      "north": 34.34,
+      "west": -118.67,
+      "east": -118.15
+    },
+    "moab": {
+      "south": 38.35,
+      "north": 38.85,
+      "west": -109.95,
+      "east": -109.35
+    },
+    "monument-valley": {
+      "south": 36.9,
+      "north": 37.2,
+      "west": -110.3,
+      "east": -109.9
+    },
+    "page": {
+      "south": 36.8,
+      "north": 37.05,
+      "west": -111.65,
+      "east": -111.3
+    },
+    "pasadena": {
+      "south": 34.1,
+      "north": 34.2,
+      "west": -118.2,
+      "east": -118.05
+    },
+    "sedona": {
+      "south": 34.75,
+      "north": 35.0,
+      "west": -111.9,
+      "east": -111.6
+    },
+    "zion": {
+      "south": 37.1,
+      "north": 37.35,
+      "west": -113.1,
+      "east": -112.85
+    },
+    "apollo-bay": {
+      "south": -38.8,
+      "north": -38.72,
+      "west": 143.62,
+      "east": 143.72
+    },
+    "colac": {
+      "south": -38.4,
+      "north": -38.3,
+      "west": 143.52,
+      "east": 143.65
+    },
+    "lorne": {
+      "south": -38.58,
+      "north": -38.5,
+      "west": 143.93,
+      "east": 144.02
+    },
+    "port-campbell": {
+      "south": -38.7,
+      "north": -38.58,
+      "west": 142.97,
+      "east": 143.15
+    },
+    "torquay": {
+      "south": -38.4,
+      "north": -38.3,
+      "west": 144.25,
+      "east": 144.35
+    },
+    "calgary": {
+      "south": 50.9,
+      "north": 51.2,
+      "west": -114.35,
+      "east": -113.85
+    },
+    "banff": {
+      "south": 51.12,
+      "north": 51.22,
+      "west": -115.65,
+      "east": -115.5
+    },
+    "lake-louise": {
+      "south": 51.38,
+      "north": 51.48,
+      "west": -116.27,
+      "east": -116.1
+    },
+    "drumheller": {
+      "south": 51.36,
+      "north": 51.5,
+      "west": -112.85,
+      "east": -112.65
+    },
+    "mexico-city": {
+      "south": 19.2,
+      "north": 19.6,
+      "west": -99.4,
+      "east": -98.9
+    },
+    "sydney": {
+      "south": -34.1,
+      "north": -33.6,
+      "west": 150.8,
+      "east": 151.4
+    },
+    "canmore": {
+      "south": 51.06,
+      "north": 51.12,
+      "west": -115.4,
+      "east": -115.28
+    },
+    "san-francisco": {
+      "south": 37.5,
+      "north": 37.85,
+      "west": -122.55,
+      "east": -122.3
+    }
+  }
+}

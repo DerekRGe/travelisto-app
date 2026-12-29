@@ -1,0 +1,40 @@
+# A bug in the engine itself, filed by hand or from the "Report this upstream" link on a self-hosted app's feedback issue
+# (app/worker/feedback-issue.ts, `upstreamUrl`): that link prefills `version` and `page` by these ids. Keep the ids in step.
+name: A bug in the engine
+description: Something in the app's code is wrong. Not for a problem with your own Cloudflare, domain or email setup.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Never paste an email address, a name, a booking reference or a token here.
+        A problem with your own copy's setup (a Cloudflare setting, a domain, Resend) is best checked against the hosting guide (docs/hosting/self-hosting.md) first.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: "Settings, Help and account ends with \"Version ...\". On a copy you host, it is `version` in `app/package.json` at the tag you deployed."
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did and what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected instead
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      description: "The page's route, such as /destinations/:id, or its name in the app."
+  - type: textarea
+    id: setup
+    attributes:
+      label: Where you run it
+      description: "Hosted by yourself or by someone else; device, browser and screen width; whether you changed any setting from docs/hosting/configuration.md that could matter."

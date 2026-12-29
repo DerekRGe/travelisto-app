@@ -1,0 +1,37 @@
+/** English interface text: the source catalog. Each area has the same file in ../es-MX. */
+import { common } from "./common";
+import { family } from "./family";
+import { settings } from "./settings";
+import { shell } from "./shell";
+import { people } from "./people";
+import { home } from "./home";
+import { collab } from "./collab";
+import { itinerary } from "./itinerary";
+import { transport } from "./transport";
+import { explore } from "./explore";
+import { map } from "./map";
+import { money } from "./money";
+import { prepare } from "./prepare";
+import { notify } from "./notify";
+import { journal } from "./journal";
+import { capture } from "./capture";
+import { aftertrip } from "./aftertrip";
+import { empty } from "./empty";
+import { help } from "./help";
+import { auth } from "./auth";
+import { members } from "./members";
+import { history } from "./history";
+import { planFields } from "./planFields";
+import { planEdit } from "./planEdit";
+import { catalogue } from "./catalogue";
+import { look } from "./look";
+import { profile } from "./profile";
+import { portalHelp } from "./portalHelp";
+import { feedback } from "./feedback";
+import { documents } from "./documents";
+import { availability } from "./availability";
+import { calendar } from "./calendar";
+import { dev } from "./dev";
+
+export const en = { common, family, settings, shell, people, home, collab, itinerary, transport, explore, map, money, prepare, notify, capture, journal, aftertrip, empty, help, auth, members, history, planFields, planEdit, look, profile, catalogue, portalHelp, feedback, documents, availability, calendar, dev };
+export type Catalog = typeof en;

@@ -1,0 +1,6 @@
+{
+  "idea": { "as": "blair@example.com", "title": "Sunrise swim at Carcavelos beach", "body": "Is the water warm enough in February? Worth one early morning." },
+  "booking": { "as": "casey@example.com", "target_id": "lx-casa-rio", "provider": "Sample Stays", "confirmation_ref": "SAMPLE1", "cost": 240, "currency": "EUR", "paid_on": "2026-11-24" },
+  "journal": { "as": "alex@example.com", "body": "Packed the car lists early. Alfama looks quiet this time of year." },
+  "document": { "as": "alex@example.com" }
+}

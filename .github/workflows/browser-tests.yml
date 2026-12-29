@@ -1,0 +1,181 @@
+# Browser tests: the full Playwright suite (app/e2e) against a build of the app, every night and on demand.
+#
+# Every night, on the local runner only (decided 2026-12-11, replacing "never on GitHub" of 2026-12-04: that was about
+# Actions minutes, and the local runner spends none). While CI_RUNNER_MODE is not "local" the nightly job is skipped.
+# The Mac must be awake and its runner up (`npm run ci:local -- start verify`); GitHub holds a queued job for a day.
+#
+#   Is a run due?   A nightly run is skipped, before anything is installed, when main has no commit since the last full
+#                   run that finished. A full run is one whose report shows the suite ran to its end, tests passing or
+#                   failing; the step "A full run finished" marks it. A night that was missed, cancelled, timed out or
+#                   could not start its server is therefore made up by the next one. A run started by hand is always due.
+#   A failure       opens one issue, "The nightly browser tests failed", or adds a comment to the open one. A passing night
+#                   says so on an open issue and leaves closing it to whoever answered the failures. This is a second job,
+#                   `report`, from a fresh checkout: the job that installs packages and runs the tests can only read.
+#   Long skips      Each full run records which tests every project skipped and since when, carried from run to run as an
+#                   artifact. A test skipped for 14 days in a row is listed in the run's summary and in the issue.
+#
+# app/scripts/nightly.ts makes those three decisions; its tests are app/scripts/nightly.test.ts.
+#
+# By hand, on any branch: `gh workflow run browser-tests.yml --ref <branch>`. Add `-f nightly=true` to make that run
+# behave as a night does on that branch (skip when nothing is new, report a failure to the issue).
+#
+# Not on pushes or pull requests: a pull request runs the core journeys locally before it is pushed, and nothing waits
+# on this job (deploy needs Verify only). The suite builds its own sample accounts and empty database in app/.e2e/
+# (playwright.config.ts), so the runner needs no .dev.vars or migration step. No secrets: the browser job reads earlier
+# runs with the run's own read-only token, and only the report job's token can write an issue.
+# app/scripts/smoke/workflow-gate.test.ts checks these rules.
+name: Browser tests
+run-name: ${{ github.event_name == 'schedule' && 'Nightly browser tests' || 'Browser tests (run by hand)' }}
+
+on:
+  # 17:00 UTC: the small hours for the Mac that runs it.
+  schedule:
+    - cron: "0 17 * * *"
+  workflow_dispatch:
+    inputs:
+      nightly:
+        description: "Behave as the nightly run: skip when this branch has no commit since its last full run, and report a failure to the issue"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-tests-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  playwright:
+    name: Browser tests (Chromium and WebKit)
+    # The nightly run is for the local runner: on GitHub's runners it would spend Actions minutes every night.
+    if: github.event_name != 'schedule' || vars.CI_RUNNER_MODE == 'local'
+    runs-on: ${{ fromJSON('{"hosted":["ubuntu-latest"],"local":["trip-ci-verify"]}')[vars.CI_RUNNER_MODE || 'hosted'] }}
+    timeout-minutes: 30
+    # Read-only. actions: the earlier runs, and the last full one's record of skipped tests.
+    permissions:
+      contents: read
+      actions: read
+    env:
+      NIGHTLY: ${{ github.event_name == 'schedule' || inputs.nightly == true }}
+    outputs:
+      due: ${{ steps.due.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          filter: blob:none # no old file contents and no evidence screenshots: nothing here reads them (roadmap T.18)
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/evidence/**/*.webp
+            !/docs/evidence/**/*.png
+      # The local runner's image holds the Node of app/.nvmrc and the browsers (ci/Dockerfile).
+      - if: vars.CI_RUNNER_MODE != 'local'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/.nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Is a run due?
+        id: due
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(node --version)" = "v$(cat .nvmrc)"
+          node scripts/nightly.ts due
+      # From the local runner's package cache when it holds this lockfile's; `npm ci` in full anywhere else.
+      - if: steps.due.outputs.run == 'true'
+        run: node scripts/ci-install.ts
+      - if: steps.due.outputs.run == 'true'
+        run: npx playwright install ${{ vars.CI_RUNNER_MODE != 'local' && '--with-deps' || '' }} chromium webkit
+      # Two workers, each with its own server and database, as on a developer's machine (app/e2e/servers.ts).
+      - name: Full browser suite
+        id: suite
+        if: steps.due.outputs.run == 'true'
+        env:
+          E2E_WORKERS: 2
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-report.json
+        run: npx playwright test --reporter=list,github,json,./e2e/skip-reporter.ts
+      # What follows the suite runs whether it passed or failed.
+      - name: The last full run's record of skipped tests
+        if: ${{ !cancelled() && (steps.suite.conclusion == 'success' || steps.suite.conclusion == 'failure') && steps.due.outputs.last_run != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAST_RUN: ${{ steps.due.outputs.last_run }}
+        run: |
+          gh run download "$LAST_RUN" --repo "$GITHUB_REPOSITORY" --name browser-tests-record --dir "$RUNNER_TEMP/previous" || echo "That run left no record: every skipped test's count starts today."
+      # Says whether the report shows the suite ran to its end, and if so records the tests every project skipped.
+      - name: Tests skipped in every project
+        id: record
+        if: ${{ !cancelled() && (steps.suite.conclusion == 'success' || steps.suite.conclusion == 'failure') }}
+        run: node scripts/nightly.ts skipped "$RUNNER_TEMP/browser-report.json" "$RUNNER_TEMP/previous" "$RUNNER_TEMP/skipped.json"
+      # The mark a later night looks for (FULL_STEP in app/scripts/nightly.ts). A suite that could not start its server,
+      # or ran no test, leaves no mark, so the next night tries the same commit again.
+      - name: A full run finished
+        if: ${{ !cancelled() && steps.record.outputs.full == 'true' }}
+        run: echo "The suite ran to its end."
+      - if: ${{ !cancelled() && steps.record.outputs.full == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-tests-record
+          path: |
+            ${{ runner.temp }}/skipped.json
+            ${{ runner.temp }}/browser-report.json
+          retention-days: 90
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces
+          path: app/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The only job whose token can write an issue. It runs nothing the browser job installed or built: a fresh checkout,
+  # no packages, and the browser job's report as a file. A nightly run that failed always reports, even one that failed
+  # before its first step; one that passed reports only when the suite ran (so a night with nothing new says nothing).
+  report:
+    name: Tell the issue
+    needs: [playwright]
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.nightly == true) && (needs.playwright.result == 'failure' || (needs.playwright.result == 'success' && needs.playwright.outputs.due == 'true')) }}
+    runs-on: ${{ fromJSON('{"hosted":["ubuntu-latest"],"local":["trip-ci-verify"]}')[vars.CI_RUNNER_MODE || 'hosted'] }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    # One at a time across branches: two reports at once could each find no open issue and open one.
+    concurrency:
+      group: browser-tests-report
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          filter: blob:none # no old file contents and no evidence screenshots: nothing here reads them (roadmap T.18)
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/evidence/**/*.webp
+            !/docs/evidence/**/*.png
+      - if: vars.CI_RUNNER_MODE != 'local'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/.nvmrc
+      # Absent when the suite did not run to its end: the report then says so.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          name: browser-tests-record
+          path: ${{ runner.temp }}/record
+      - name: Open the issue, add to it, or tell an open one the suite passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.playwright.result }}
+        run: |
+          if [ "$RESULT" = success ]; then outcome=passed; else outcome=failed; fi
+          node scripts/nightly.ts report "$outcome" "$RUNNER_TEMP/record/browser-report.json" "$RUNNER_TEMP/record/skipped.json"

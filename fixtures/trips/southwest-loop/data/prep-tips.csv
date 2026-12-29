@@ -1,0 +1,11 @@
+id,topic,kind,title,body,phrase,steps,source_type,source_url,checked,added_by,added_on,backlog_id,status,reason,decided_on
+tip-official-site,entry,avoid,Use only the official entry site,Look-alike sites charge extra. Use the official government page linked in the guide.,,,official,https://example.test/entry,2026-11-04,,2026-11-04,,active,,
+tip-zones,around,know,The clocks change three times on the loop,Arizona has no daylight saving. Utah and the Navajo Nation do. Nevada and California are an hour behind Utah. Check the time before a booking.,,,research,,,,2026-11-04,,active,,
+tip-fuel,around,know,Fill up when the tank is half empty,"Some stretches have no fuel for 60 miles, and prices rise in the parks.",,,group,,,seed-alex,2026-11-04,,active,,
+tip-water,around,do,Keep four litres of water per person in the car,The desert is dry and a breakdown can mean hours of waiting. Refill at each town.,,,research,,,,2026-11-04,,active,,
+tip-wildlife,around,avoid,Do not feed the animals,Squirrels and ravens beg at the lookouts. Keep food in the car.,,,research,,,,2026-11-04,,active,,
+tip-card-fees,money,know,Cards work almost everywhere,"Tipping is expected in restaurants, around 18 to 20 per cent. Carry a few small notes for park fees.",,,research,,,,2026-11-04,,active,,
+tip-hello,money,phrase,A greeting on the Navajo Nation,,Yá'át'ééh (hello),,research,,,,2026-11-04,,active,,
+tip-esim-fix,phone,fix,No signal in the park,,,Download offline maps before you leave town | Keep the route open on the passenger's phone | Ask at the gate if a road is closed,research,,,,2026-11-04,,active,,
+tip-layers,packing,do,Pack layers,Mornings on the rim are near freezing; Death Valley afternoons are hot.,,,research,,,,2026-11-04,,active,,
+tip-old-pass,around,avoid,Buy a pass for each park,One annual pass covers every park on the loop.,,,research,,,,2026-11-04,,rejected,The annual pass costs less than three single entries,2026-11-05

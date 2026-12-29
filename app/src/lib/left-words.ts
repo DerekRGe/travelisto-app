@@ -1,0 +1,80 @@
+/**
+ * The words of one "what is left" row (lib/before-trip.ts), the same on every page where the item appears (roadmap D.8):
+ * the status part's state and words, then the one date that says when to act, then what that date is for, then who.
+ *
+ *   rowWords(row)   // { state: "toBook", words: "To book", when: "Book by Wed 20 Jan", forWhat: "Check-in Tue 9 Feb", who: "Nobody yet" }
+ *
+ * A row never counts down to two kinds of date, and never in days alone (W-F11).
+ */
+import { t } from "@/i18n";
+import type { StateKind } from "@/components/ItemState";
+import type { ActKind, LeftRow, Who } from "@/lib/before-trip";
+import { fmtDay } from "@/lib/dates";
+import { nameOfToken } from "@/lib/roster";
+import { fmtDue } from "@/lib/to-pay";
+
+/** "Book by Wed 20 Jan", "Open now", "Pay at check-in, Tue 9 Feb"; undefined with no date. */
+export function actWords(act: ActKind, date?: string): string | undefined {
+  const w = t.common.when;
+  const d = date ? fmtDay(date) : "";
+  switch (act) {
+    case "due":
+      return w.due(d);
+    case "bookBy":
+      return w.bookBy(d);
+    case "opens":
+      return w.opens(d);
+    case "openNow":
+      return w.openNow;
+    case "bookBefore":
+      return w.bookBefore(d);
+    case "payBy":
+      return w.payBy(d);
+    case "payAt":
+      return w.payAt(d);
+    case "payOn":
+      return w.payOn(d);
+    default:
+      return undefined;
+  }
+}
+
+/** "Check-in Tue 9 Feb", "Travel Wed 10 Feb", "On Thu 11 Feb". */
+export function forWords(f: LeftRow["forDate"]): string | undefined {
+  if (!f) return undefined;
+  const w = t.common.when;
+  return f.what === "checkIn" ? w.checkIn(fmtDay(f.date)) : f.what === "travel" ? w.travel(fmtDay(f.date)) : w.day(fmtDay(f.date));
+}
+
+/** The status part's state and words for a booking that is still to book, by who is on it. */
+export function bookingState(who: Who, late: number): { state: StateKind; words: string } {
+  const s = t.common.state;
+  if (late > 0) return { state: "late", words: s.late(late) };
+  if (who.kind === "me") return { state: "onIt", words: s.youBooking };
+  if (who.kind === "other") return { state: "onIt", words: s.booking(nameOfToken(who.token) ?? t.common.someone) };
+  return { state: "toBook", words: s.toBook };
+}
+
+export interface RowWords {
+  state: StateKind;
+  words: string;
+  when?: string;
+  forWhat?: string;
+  who?: string;
+}
+
+export function rowWords(row: LeftRow): RowWords {
+  const s = t.common.state;
+  const w = t.common.when;
+  const when = actWords(row.act, row.date);
+  const forWhat = forWords(row.forDate);
+  if (row.kind === "task") {
+    return { ...(row.late > 0 ? { state: "late" as const, words: s.late(row.late) } : { state: "toDo" as const, words: s.toDo }), when, ...(row.who.kind === "group" ? { who: w.anyOne } : {}) };
+  }
+  if (row.kind === "payment") {
+    const amount = row.amount ? fmtDue(row.amount.value, row.amount.currency) : "";
+    return { ...(row.late > 0 ? { state: "late" as const, words: s.late(row.late) } : { state: "toPay" as const, words: s.toPay(amount) }), when: when ?? w.payLater, ...(row.late > 0 && amount ? { forWhat: s.toPay(amount) } : {}), who: w.youPay };
+  }
+  const st = bookingState(row.who, row.late);
+  return { ...st, when, forWhat, ...(row.who.kind === "nobody" ? { who: s.nobody } : row.who.kind === "each" ? { who: s.eachOwn } : {}) };
+}

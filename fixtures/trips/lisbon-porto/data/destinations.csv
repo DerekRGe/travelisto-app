@@ -1,0 +1,5 @@
+id,status,decided_on,reason,source,suggested_by,name_en,name_local,lat,lng,order,arrive,depart,nights,day_trip_from,weather_note,summary
+dest-lisbon,chosen,2026-11-02,,research/destinations/lisbon.md,triage,Lisbon,,38.7139,-9.1394,1,2027-02-09,2027-02-11,2,,"Mild with showers, about 9-16 C","Portugal's capital on the Tagus: the first two nights, with a riverside walk in Belém and grilled fish in the old town."
+dest-sintra,chosen,2026-11-02,,research/destinations/sintra.md,triage,Sintra,,38.7979,-9.3876,2,2027-02-11,2027-02-13,2,,"Cooler and damp in the hills, about 7-14 C","A hill town of palaces and forest above the coast, with a park trail, a coast tour and a cottage for two nights."
+dest-porto,chosen,2026-11-02,,research/destinations/porto.md,triage,Porto,,41.1496,-8.6109,3,2027-02-13,2027-02-14,1,,"Mild and wet, about 7-14 C","The city on the Douro for the last night in Portugal, with the lighthouse at Foz and a Sunday craft market before the flight to Madrid."
+dest-lagos,rejected,2026-11-03,Too far south for a six-day trip,research/destinations/_candidates.md,triage,Lagos,,37.1020,-8.6754,,,,,,,A beach town on the Algarve coast that did not fit the route.

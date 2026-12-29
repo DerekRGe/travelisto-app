@@ -1,0 +1,18 @@
+category,item,city,date,est_local,est_usd,actual_local,actual_usd,status,notes,item_id
+flights,Flights Melbourne to Lisbon for the group,Lisbon,2028-04-18,3800,,,,planned,Made-up estimate.,tr-flight-mel-doh
+flights,Flights Barcelona to Melbourne for the group,Barcelona,2028-05-07,3800,,,,planned,Made-up estimate.,tr-flight-bcn-doh
+flights,Flight Porto to Seville for the group,Porto,2028-04-25,255,,,,planned,Made-up estimate.,tr-flight-opo-svq
+transport,Lisbon to Porto train for the group,Lisbon,2028-04-22,96,,,,planned,Made-up estimate.,tr-train-lis-opo
+transport,Seville to Granada train for the group,Seville,2028-04-28,114,,,,planned,Made-up estimate.,tr-train-sev-gra
+transport,Granada to Madrid train for the group,Granada,2028-04-30,147,,,,planned,Made-up estimate.,tr-train-gra-mad
+transport,Madrid to Barcelona train for the group,Madrid,2028-05-04,186,,,,planned,Made-up estimate.,tr-train-mad-bcn
+hotels,Lisbon 4 nights: Casa Alecrim Chiado,Lisbon,2028-04-18,600,,,,planned,Made-up estimate.,lx-casa-alecrim
+hotels,Porto 3 nights: Casa do Miradouro Ribeira,Porto,2028-04-22,405,,,,planned,Made-up estimate.,po-casa-miradouro
+hotels,Seville 3 nights: Patio del Azahar,Seville,2028-04-25,420,,,,planned,Made-up estimate.,se-patio-azahar
+hotels,Granada 2 nights: Carmen de la Sierra,Granada,2028-04-28,260,,,,planned,Made-up estimate.,gr-carmen-sierra
+hotels,Madrid 4 nights: Hostal Plaza Chica,Madrid,2028-04-30,500,,,,planned,Made-up estimate.,ma-hostal-plaza-chica
+hotels,Barcelona 3 nights: Fonda del Born,Barcelona,2028-05-04,480,,,,planned,Made-up estimate.,bc-fonda-born
+experiences,Alhambra tickets for the group,Granada,2028-04-29,57,,,,planned,Made-up estimate.,gr-alhambra
+experiences,Alcázar tickets for the group,Seville,2028-04-26,45,,,,planned,Made-up estimate.,se-alcazar
+experiences,Sagrada Família tickets for the group,Barcelona,2028-05-05,78,,,,planned,Made-up estimate.,bc-sagrada
+food,Daily food and snacks,,,1400,,,,idea,Lumped line with no item.,

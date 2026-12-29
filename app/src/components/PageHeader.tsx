@@ -1,0 +1,88 @@
+import clsx from "clsx";
+import { tripSettings } from "@/shared/trip-settings";
+import { ClampText } from "@/components/ClampText";
+import type { ReactNode } from "react";
+import { HeroArt } from "./Motif";
+
+/**
+ * Page title block used by every page.
+ *   <PageHeader zh="酒店" title="Hotels" lede="…" actions={<button/>} />
+ * `zh` is the one decorative Chinese glyph on a page: small and quiet beside
+ * the title. The title says where you are: nothing sits above it. On phones the lede clamps to
+ * two lines (phoneLede="line": one; "hide": none, for the Explore lists), so
+ * the content starts sooner; "full" keeps a lede whole where it is the page's one promise (Documents: it works without signal).
+ * `art={false}` leaves out the faint drawing where the page draws its own (an empty state's).
+ */
+export function PageHeader({
+  title,
+  zh,
+  lede,
+  phoneLede = "clamp",
+  actions,
+  meta,
+  art = true,
+  className,
+}: {
+  title: ReactNode;
+  zh?: string;
+  lede?: ReactNode;
+  /** Phones only: clamp to two lines (default), one "line", or "hide". Laptops always show it in full. */
+  phoneLede?: "clamp" | "line" | "hide" | "full";
+  actions?: ReactNode;
+  meta?: ReactNode;
+  art?: boolean;
+  className?: string;
+}) {
+  return (
+    <header className={clsx("relative mb-5 pt-1 sm:mb-8 sm:pt-2", className)}>
+      {/* The motif sits where the actions go: a button drawn over it looks like a stray sticker. */}
+      {!actions && art && <HeroArt className="absolute -top-2 right-0 hidden w-40 text-ink opacity-[0.07] sm:block" />}
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+        <h1 className="font-display text-display leading-[1.1] font-medium tracking-tight text-ink sm:text-hero">
+          {zh && (
+            <span lang={tripSettings().localScript?.lang} className="zh mr-2.5 align-[0.12em] text-lead text-accent sm:text-display" aria-hidden>
+              {zh}
+            </span>
+          )}
+          {title}
+        </h1>
+        {actions && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div>}
+      </div>
+      {lede &&
+        (phoneLede === "hide" || phoneLede === "full" || typeof lede !== "string" ? (
+          <p
+            className={clsx(
+              "mt-2 max-w-lg text-copy leading-relaxed text-ink-2 sm:mt-3 sm:line-clamp-none",
+              phoneLede === "hide" ? "hidden sm:block" : phoneLede === "full" ? "" : phoneLede === "line" ? "line-clamp-1" : "line-clamp-2",
+            )}
+          >
+            {lede}
+          </p>
+        ) : (
+          // Clamped on phones with "Show more"; full on wider screens.
+          <ClampText
+            lines={phoneLede === "line" ? 1 : 2}
+            className="mt-2 max-w-lg text-copy leading-relaxed text-ink-2 sm:mt-3"
+            textClassName="sm:line-clamp-none"
+            buttonClassName="text-sm"
+          >
+            {lede}
+          </ClampText>
+        ))}
+      {meta && <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-3">{meta}</div>}
+    </header>
+  );
+}
+
+/**
+ * Section heading inside a page: <SectionTitle aside={…}>Shortlist</SectionTitle>
+ * `zh` is accepted for older callers but no longer rendered.
+ */
+export function SectionTitle({ children, aside, id }: { /** @deprecated ignored */ zh?: string; children: ReactNode; aside?: ReactNode; id?: string }) {
+  return (
+    <div id={id} className="mb-3 mt-10 flex items-baseline justify-between gap-3 first:mt-0">
+      <h2 className="font-display text-xl font-medium text-ink">{children}</h2>
+      {aside && <div className="text-sm text-ink-3">{aside}</div>}
+    </div>
+  );
+}

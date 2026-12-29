@@ -1,0 +1,503 @@
+{
+  "generated": {
+    "command": "npm run e2e:map (from app/)",
+    "at": "2026-12-04",
+    "commit": "89f3fe4",
+    "note": "Full run of 46 specs, status passed. No test failed."
+  },
+  "specs": {
+    "e2e/add-button-clear.spec.ts": {
+      "hash": "f9cfc5006e9a",
+      "routes": [
+        "trip:/",
+        "trip:/budget",
+        "trip:/itinerary/:date",
+        "trip:/prepare",
+        "trip:/settings"
+      ],
+      "core": 0
+    },
+    "e2e/availability.spec.ts": {
+      "hash": "c23d0bf0bfa4",
+      "routes": [
+        "trip:/itinerary",
+        "trip:/itinerary/:date"
+      ],
+      "core": 0
+    },
+    "e2e/ballot.spec.ts": {
+      "hash": "e2e2b0d78d3c",
+      "routes": [
+        "trip:/",
+        "trip:/food"
+      ],
+      "core": 0
+    },
+    "e2e/bookings.spec.ts": {
+      "hash": "059714f8a7a1",
+      "routes": [
+        "trip:/",
+        "trip:/bookings",
+        "trip:/prepare",
+        "trip:/transport"
+      ],
+      "core": 1
+    },
+    "e2e/calendar.spec.ts": {
+      "hash": "6b372b965bc2",
+      "routes": [
+        "trip:/itinerary",
+        "trip:/itinerary/:date"
+      ],
+      "core": 0
+    },
+    "e2e/capture.spec.ts": {
+      "hash": "9e70b64b687c",
+      "routes": [
+        "trip:/"
+      ],
+      "core": 1
+    },
+    "e2e/day-block.spec.ts": {
+      "hash": "438853cd08d5",
+      "routes": [
+        "trip:/itinerary/:date"
+      ],
+      "core": 0
+    },
+    "e2e/dishes.spec.ts": {
+      "hash": "cae0261da06b",
+      "routes": [
+        "trip:/food"
+      ],
+      "core": 0
+    },
+    "e2e/documents-page.spec.ts": {
+      "hash": "b48bea605f78",
+      "routes": [
+        "trip:/documents"
+      ],
+      "core": 0
+    },
+    "e2e/documents-reader.spec.ts": {
+      "hash": "cdb0b94114f5",
+      "routes": [
+        "trip:/documents",
+        "trip:/documents/:id"
+      ],
+      "core": 0
+    },
+    "e2e/expense-conflict.spec.ts": {
+      "hash": "026c3b96965a",
+      "routes": [
+        "trip:/spend"
+      ],
+      "core": 0
+    },
+    "e2e/explore-vote.spec.ts": {
+      "hash": "e43068e7c905",
+      "routes": [
+        "trip:/backlog",
+        "trip:/experiences",
+        "trip:/food",
+        "trip:/hotels",
+        "trip:/settings",
+        "trip:/settings/:section"
+      ],
+      "core": 0
+    },
+    "e2e/family-links.spec.ts": {
+      "hash": "92b751d8128f",
+      "routes": [
+        "trip:/",
+        "trip:/destinations/:city",
+        "trip:/itinerary",
+        "trip:/itinerary/:date",
+        "trip:/map"
+      ],
+      "core": 0
+    },
+    "e2e/family-responses.spec.ts": {
+      "hash": "a0fba456296c",
+      "routes": [
+        "trip:/approvals",
+        "trip:/backlog",
+        "trip:/budget",
+        "trip:/journal"
+      ],
+      "core": 0
+    },
+    "e2e/family-rows.spec.ts": {
+      "hash": "7b0fcd28bc81",
+      "routes": [
+        "trip:/people"
+      ],
+      "core": 0
+    },
+    "e2e/family.spec.ts": {
+      "hash": "8206c25bf582",
+      "routes": [
+        "trip:/",
+        "trip:/*",
+        "trip:/budget",
+        "trip:/hotels",
+        "trip:/people"
+      ],
+      "core": 2
+    },
+    "e2e/filters.spec.ts": {
+      "hash": "b63cf7a80888",
+      "routes": [
+        "trip:/experiences",
+        "trip:/food",
+        "trip:/settings",
+        "trip:/settings/:section"
+      ],
+      "core": 0
+    },
+    "e2e/home-phases.spec.ts": {
+      "hash": "7eb3c5993864",
+      "routes": [
+        "trip:/",
+        "trip:/more",
+        "trip:/trip"
+      ],
+      "core": 2
+    },
+    "e2e/invitations.spec.ts": {
+      "hash": "3ed4b8711e85",
+      "routes": [
+        "portal:/",
+        "portal:/admin",
+        "portal:/admin/people",
+        "portal:/admin/trips",
+        "trip:/",
+        "trip:/*",
+        "trip:/budget",
+        "trip:/people"
+      ],
+      "core": 2
+    },
+    "e2e/item-sheet.spec.ts": {
+      "hash": "94770fa9516e",
+      "routes": [
+        "trip:/experiences",
+        "trip:/food",
+        "trip:/hotels"
+      ],
+      "core": 2
+    },
+    "e2e/journal-drafts.spec.ts": {
+      "hash": "3bd5e57cf0b9",
+      "routes": [
+        "trip:/journal"
+      ],
+      "core": 0
+    },
+    "e2e/journal-links.spec.ts": {
+      "hash": "d4ff1411cdd7",
+      "routes": [
+        "trip:/itinerary/:date",
+        "trip:/journal"
+      ],
+      "core": 1
+    },
+    "e2e/look-images.spec.ts": {
+      "hash": "3600c02fe72e",
+      "routes": [
+        "trip:/",
+        "trip:/look"
+      ],
+      "core": 0
+    },
+    "e2e/map-day.spec.ts": {
+      "hash": "77468f082077",
+      "routes": [
+        "trip:/itinerary/:date",
+        "trip:/map"
+      ],
+      "core": 1
+    },
+    "e2e/navigation.spec.ts": {
+      "hash": "7238e1313a6b",
+      "routes": [
+        "trip:/",
+        "trip:/*",
+        "trip:/backlog",
+        "trip:/bookings",
+        "trip:/explore",
+        "trip:/hotels",
+        "trip:/itinerary",
+        "trip:/itinerary/:date",
+        "trip:/keepsake",
+        "trip:/more",
+        "trip:/past-planning",
+        "trip:/settings",
+        "trip:/settings/:section",
+        "trip:/trip"
+      ],
+      "core": 3
+    },
+    "e2e/offline-spend.spec.ts": {
+      "hash": "b9712e551107",
+      "routes": [
+        "trip:/spend"
+      ],
+      "core": 1
+    },
+    "e2e/payment-identity.spec.ts": {
+      "hash": "7261b5960e87",
+      "routes": [
+        "trip:/bookings",
+        "trip:/spend"
+      ],
+      "core": 0
+    },
+    "e2e/plan-catalogue.spec.ts": {
+      "hash": "c650730bc9e4",
+      "routes": [
+        "trip:/plan/edit/*"
+      ],
+      "core": 1
+    },
+    "e2e/plan-edit.spec.ts": {
+      "hash": "d185ae7616ab",
+      "routes": [
+        "trip:/explore",
+        "trip:/food",
+        "trip:/itinerary",
+        "trip:/itinerary/:date",
+        "trip:/plan/edit/*"
+      ],
+      "core": 4
+    },
+    "e2e/plan-history.spec.ts": {
+      "hash": "d6afe902407d",
+      "routes": [
+        "trip:/explore",
+        "trip:/food",
+        "trip:/history",
+        "trip:/settings",
+        "trip:/settings/:section"
+      ],
+      "core": 1
+    },
+    "e2e/plan-publish.spec.ts": {
+      "hash": "0f414f78b968",
+      "routes": [
+        "trip:/food"
+      ],
+      "core": 1
+    },
+    "e2e/prepare-people.spec.ts": {
+      "hash": "b666a24eb9c7",
+      "routes": [
+        "trip:/prepare/tasks"
+      ],
+      "core": 1
+    },
+    "e2e/proposals.spec.ts": {
+      "hash": "0a19ca072a13",
+      "routes": [
+        "trip:/approvals",
+        "trip:/look"
+      ],
+      "core": 1
+    },
+    "e2e/resume.spec.ts": {
+      "hash": "0ac485d8cfcf",
+      "routes": [
+        "trip:/journal",
+        "trip:/spend"
+      ],
+      "core": 1
+    },
+    "e2e/routes.spec.ts": {
+      "hash": "a8c6800b0b96",
+      "routes": [
+        "trip:/",
+        "trip:/*",
+        "trip:/approvals",
+        "trip:/backlog",
+        "trip:/bookings",
+        "trip:/budget",
+        "trip:/culture",
+        "trip:/decisions",
+        "trip:/destinations",
+        "trip:/destinations/:city",
+        "trip:/experiences",
+        "trip:/explore",
+        "trip:/food",
+        "trip:/history",
+        "trip:/hotels",
+        "trip:/itinerary",
+        "trip:/itinerary/:date",
+        "trip:/journal",
+        "trip:/keepsake",
+        "trip:/look",
+        "trip:/map",
+        "trip:/more",
+        "trip:/past-planning",
+        "trip:/people",
+        "trip:/plan/edit/*",
+        "trip:/prepare",
+        "trip:/prepare/tasks",
+        "trip:/prepare/tips",
+        "trip:/profile",
+        "trip:/settings",
+        "trip:/settings/:section",
+        "trip:/share",
+        "trip:/shopping",
+        "trip:/spend",
+        "trip:/transport",
+        "trip:/trip"
+      ],
+      "core": 0
+    },
+    "e2e/same-name.spec.ts": {
+      "hash": "d6aeb1b4f829",
+      "routes": [
+        "trip:/spend"
+      ],
+      "core": 1
+    },
+    "e2e/servers.spec.ts": {
+      "hash": "dd3c056d6fa5",
+      "routes": [],
+      "core": 0
+    },
+    "e2e/spanish.spec.ts": {
+      "hash": "47d40ffe44fa",
+      "routes": [
+        "trip:/",
+        "trip:/backlog",
+        "trip:/bookings",
+        "trip:/budget",
+        "trip:/experiences",
+        "trip:/food",
+        "trip:/hotels",
+        "trip:/itinerary",
+        "trip:/itinerary/:date",
+        "trip:/look",
+        "trip:/map",
+        "trip:/people",
+        "trip:/plan/edit/*",
+        "trip:/prepare",
+        "trip:/spend",
+        "trip:/transport"
+      ],
+      "core": 1
+    },
+    "e2e/spend-bookings.spec.ts": {
+      "hash": "22936da7cf0f",
+      "routes": [
+        "trip:/spend"
+      ],
+      "core": 1
+    },
+    "e2e/tabbar.spec.ts": {
+      "hash": "b4932546ccd9",
+      "routes": [
+        "trip:/",
+        "trip:/bookings",
+        "trip:/share",
+        "trip:/spend",
+        "trip:/wrap-up"
+      ],
+      "core": 0
+    },
+    "e2e/theme-picker.spec.ts": {
+      "hash": "91bab326b4cc",
+      "routes": [
+        "portal:/",
+        "portal:/new",
+        "trip:/",
+        "trip:/look"
+      ],
+      "core": 1
+    },
+    "e2e/trip-create.spec.ts": {
+      "hash": "397b40ff725f",
+      "routes": [
+        "portal:/",
+        "portal:/new",
+        "trip:/",
+        "trip:/approvals",
+        "trip:/backlog",
+        "trip:/bookings",
+        "trip:/budget",
+        "trip:/decisions",
+        "trip:/destinations",
+        "trip:/experiences",
+        "trip:/explore",
+        "trip:/food",
+        "trip:/history",
+        "trip:/hotels",
+        "trip:/itinerary",
+        "trip:/itinerary/:date",
+        "trip:/journal",
+        "trip:/map",
+        "trip:/more",
+        "trip:/people",
+        "trip:/prepare",
+        "trip:/prepare/tasks",
+        "trip:/prepare/tips",
+        "trip:/share",
+        "trip:/shopping",
+        "trip:/spend",
+        "trip:/transport",
+        "trip:/trip",
+        "trip:/wrap-up"
+      ],
+      "core": 1
+    },
+    "e2e/trip-day.spec.ts": {
+      "hash": "8f93a7629039",
+      "routes": [
+        "trip:/",
+        "trip:/itinerary/:date"
+      ],
+      "core": 1
+    },
+    "e2e/trip-isolation.spec.ts": {
+      "hash": "4ad01e54c59d",
+      "routes": [
+        "portal:/",
+        "portal:/admin",
+        "portal:/admin/catalogue",
+        "portal:/admin/trips",
+        "portal:/admin/trips/:id",
+        "trip:/",
+        "trip:/backlog",
+        "trip:/bookings",
+        "trip:/more",
+        "trip:/trip"
+      ],
+      "core": 1
+    },
+    "e2e/unavailable-hours.spec.ts": {
+      "hash": "ad65ea073e08",
+      "routes": [
+        "trip:/itinerary/:date",
+        "trip:/itinerary/hours"
+      ],
+      "core": 0
+    },
+    "e2e/view-as-family.spec.ts": {
+      "hash": "953e7ef89e00",
+      "routes": [
+        "trip:/",
+        "trip:/budget",
+        "trip:/explore",
+        "trip:/history",
+        "trip:/journal",
+        "trip:/look",
+        "trip:/people",
+        "trip:/profile",
+        "trip:/settings",
+        "trip:/settings/:section"
+      ],
+      "core": 0
+    }
+  }
+}

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <!--
+    The portal's shell: the second HTML entry of the one build (vite.config.ts). It is the page of the portal host, which is not a trip
+    (worker/portal.ts): no trip settings, no trip theme, no service worker. The Worker fills it in per request: the language, a nonce on
+    every script and style, and the neutral theme's colours. It is never loaded by a trip's address.
+  -->
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Travelisto</title>
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <style>
+      /* Before the stylesheet loads, so a dark-mode launch doesn't flash paper-white. */
+      html { background: var(--paper, #f5f6f7); }
+      html[data-theme="dark"] { background: var(--paper, #0f1215); }
+    </style>
+    <script>
+      // Follow the device's light or dark setting before first paint (the portal has no switch of its own).
+      (function () {
+        try {
+          document.documentElement.dataset.theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/portal/main.tsx"></script>
+  </body>
+</html>

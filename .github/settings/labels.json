@@ -1,0 +1,4 @@
+[
+  { "name": "fix", "color": "0e8a16", "description": "Makes something work as meant: no new screen, layout or flow. Ships with the next update." },
+  { "name": "feature", "color": "1d76db", "description": "Anything that is not a fix, or unclear. Ships behind a switch, turned on by its release." }
+]

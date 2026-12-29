@@ -1,0 +1,2 @@
+pattern,unless,reason,since,allow
+TT399,/was|first|replac|instead|chose/,"Old Doha flight to Lisbon (TT399, 08:00). We fly TT302, Tue 18 Apr 09:30",2026-12-10,logistics/flights.md

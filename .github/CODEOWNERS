@@ -1,0 +1,18 @@
+# What changes the pipeline, an agent's instructions or the record of what is true is read by the maintainer before it merges (CONTRIBUTING.md).
+# Upstream-specific by nature: it names the maintainer's own account. A fork changes it to its own.
+/.github/ @DerekRGe
+/.claude/ @DerekRGe
+/AGENTS.md @DerekRGe
+/CLAUDE.md @DerekRGe
+/docs/ @DerekRGe
+# The design rules and the checks that hold them (DESIGN.md says what enforces each rule).
+/DESIGN.md @DerekRGe
+/PRODUCT.md @DerekRGe
+/app/scripts/no-*.test.ts @DerekRGe
+/app/scripts/one-status.test.ts @DerekRGe
+/app/scripts/i18n.test.ts @DerekRGe
+/app/scripts/trip-neutral.rules.ts @DerekRGe
+/app/src/app/nav.test.ts @DerekRGe
+/app/src/components/ui/linkTouch.test.ts @DerekRGe
+/app/src/components/ui/iconOnly.test.ts @DerekRGe
+/app/src/shared/theme.test.ts @DerekRGe

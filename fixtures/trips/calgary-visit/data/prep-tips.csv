@@ -1,0 +1,10 @@
+id,topic,kind,title,body,phrase,steps,source_type,source_url,checked,added_by,added_on,backlog_id,status,reason,decided_on
+tip-official-site,entry,avoid,Use only the official entry site,Look-alike sites charge extra for the travel authorisation. Use the official government page linked in the guide.,,,official,https://example.test/entry,2026-11-04,,2026-11-04,,active,,
+tip-declare-food,entry,do,Declare any food at the border,Declare fruit and snacks or bin them before the border officer.,,,research,,,,2026-11-04,,active,,
+tip-tipping,money,know,Tip in restaurants,A tip of 15 to 20 percent is usual and is not on the bill.,,,research,,,,2026-11-04,,active,,
+tip-hello,money,phrase,Say thanks,,"Thanks, eh?",,research,,,,2026-11-04,,active,,
+tip-esim-fix,phone,fix,eSIM will not connect,,,Turn on data roaming for the eSIM | Restart the phone | Select the network by hand,research,,,,2026-11-04,,active,,
+tip-wildlife,health,avoid,Do not approach wildlife,Elk and bears are wild. Keep 30 metres from any animal and stay in the car for a roadside sighting.,,,official,https://example.test/wildlife,2026-11-04,,2026-11-04,,active,,
+tip-layers,packing,do,Pack layers,Mountain mornings are cold even in July; Calgary afternoons are warm and dry.,,,research,,,,2026-11-04,,active,,
+tip-sunscreen,health,know,Sun is strong at altitude,Bring sunscreen and a hat even when the day is cool.,,,group,,,seed-alex,2026-11-04,,active,,
+tip-old-ride,around,avoid,Hire a car,A hire car is not needed: the hosts drive everyone.,,,research,,,,2026-11-04,,rejected,The hosts' car carries all four,2026-11-05

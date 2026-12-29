@@ -1,0 +1,9 @@
+category,item,city,date,est_local,est_usd,actual_local,actual_usd,status,notes,item_id
+flights,Flight from Dubai for the group,Lisbon,2027-02-09,1500,,,,planned,Made-up estimate.,tr-flight-out
+flights,Flight to Madrid for the group,Porto,2027-02-14,1500,,,,planned,Made-up estimate.,tr-flight-madrid
+transport,Car hire for the group,Lisbon,2027-02-09,900,,,,planned,Made-up estimate.,tr-car-hire
+hotels,Lisbon 2 nights: Casa Rio Alfama,Lisbon,2027-02-09,360,,,,planned,Made-up estimate.,lx-casa-rio
+hotels,Sintra 2 nights: Quinta da Serra Cottage,Sintra,2027-02-11,440,,,,planned,Made-up estimate.,si-quinta-cottage
+hotels,Porto 1 night: Ribeira Riverside Apartments,Porto,2027-02-13,200,,,,planned,Made-up estimate.,po-ribeira-apartments
+experiences,Sintra coast tour for the group,Sintra,2027-02-12,255,,,,planned,Made-up estimate.,si-coast-tour
+food,Daily food and snacks,,,600,,,,idea,Lumped line with no item.,

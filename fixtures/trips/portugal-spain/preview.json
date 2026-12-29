@@ -1,0 +1,23 @@
+{
+  "idea": {
+    "as": "blair@example.com",
+    "title": "Day trip to Ronda from Seville",
+    "body": "Is it worth losing a Seville day for the gorge and the old bridge?"
+  },
+  "booking": {
+    "as": "casey@example.com",
+    "target_id": "tr-flight-mel-doh",
+    "provider": "Sample Air",
+    "confirmation_ref": "SAMPLE2",
+    "cost": 1900,
+    "currency": "AUD",
+    "paid_on": "2026-12-12"
+  },
+  "journal": {
+    "as": "alex@example.com",
+    "body": "Drafted the route on the plane to the planning meeting. Granada tickets are the one date to remember."
+  },
+  "document": {
+    "as": "alex@example.com"
+  }
+}

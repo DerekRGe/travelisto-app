@@ -1,0 +1,4 @@
+id,status,decided_on,reason,source,suggested_by,lat,lng,name_local,address_local,city,name_en,kind,what,hours,metro,date,url,notes
+po-tile-shop,chosen,2026-12-10,,research/destinations/porto.md,triage,41.145,-8.6145,,"Rua das Flores, Porto",porto,Azulejos da Rua das Flores,store,Hand-painted tiles,10:00-19:00,,2028-04-24,,An invented shop; ships boxes home.
+se-ceramics,chosen,2026-12-10,,research/destinations/seville.md,triage,37.3835,-6.001,,"Calle Castilla, Sevilla",seville,Cerámica Azul,store,Painted ceramics,10:00-14:00,,2028-04-27,,An invented workshop in Triana.
+bc-born-market,chosen,2026-12-10,,research/destinations/barcelona.md,triage,41.384,2.1825,,"Plaça Comercial, Barcelona",barcelona,Born craft market,market,Local crafts and snacks,10:00-15:00,,2028-05-06,,An invented weekend market.

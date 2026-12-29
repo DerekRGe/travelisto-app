@@ -1,0 +1,356 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-08T00:00:00.000Z",
+  "title": "Design System: Trip engine and Travelisto",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#f5f6f7",
+        "tonalRamp": [
+          "#4a4a4a",
+          "#878788",
+          "#c4c5c6",
+          "#f5f6f7",
+          "#f8f8f9",
+          "#fafbfb",
+          "#fcfcfd",
+          "#fefefe"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#4d4d4d",
+          "#8c8c8c",
+          "#cccccc",
+          "#ffffff",
+          "#ffffff",
+          "#ffffff",
+          "#ffffff",
+          "#ffffff"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#14181c",
+        "tonalRamp": [
+          "#060708",
+          "#0b0d0f",
+          "#101316",
+          "#14181c",
+          "#4f5255",
+          "#8a8c8e",
+          "#bdbebf",
+          "#e8e8e8"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted ink",
+        "canonical": "#566069",
+        "tonalRamp": [
+          "#1a1d20",
+          "#2f353a",
+          "#454d54",
+          "#566069",
+          "#80888f",
+          "#abb0b4",
+          "#d0d2d5",
+          "#eeeff0"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "#dde1e5",
+        "tonalRamp": [
+          "#424445",
+          "#7a7c7e",
+          "#b1b4b7",
+          "#dde1e5",
+          "#e6e9ec",
+          "#eef0f2",
+          "#f5f7f8",
+          "#fcfcfc"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Accent (act here)",
+        "canonical": "#2a5db0",
+        "tonalRamp": [
+          "#0d1c35",
+          "#173361",
+          "#224a8d",
+          "#2a5db0",
+          "#5f86c4",
+          "#95aed8",
+          "#c3d2e9",
+          "#eaeff7"
+        ]
+      },
+      "positive": {
+        "role": "secondary",
+        "displayName": "Positive (decided, booked)",
+        "canonical": "#2e6a3b",
+        "tonalRamp": [
+          "#0e2012",
+          "#193a20",
+          "#25552f",
+          "#2e6a3b",
+          "#628f6c",
+          "#97b59d",
+          "#c4d5c8",
+          "#eaf0eb"
+        ]
+      },
+      "highlight": {
+        "role": "tertiary",
+        "displayName": "Highlight (shortlisted, expected)",
+        "canonical": "#8a5a00",
+        "tonalRamp": [
+          "#291b00",
+          "#4c3200",
+          "#6e4800",
+          "#8a5a00",
+          "#a78340",
+          "#c5ad80",
+          "#ded1b8",
+          "#f3efe6"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The page title from 640px up, and the one big number or title on a page."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The page title on a phone, and panel titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card titles, in the trip’s heading font."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Reading text; 14px for controls."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Meta lines and chips; 12px for captions, counts and form labels. Nothing smaller, the map's credit line included."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow",
+        "value": "0 1px 3px rgb(14 17 20 / 0.09), 0 12px 28px -12px rgb(14 17 20 / 0.24)",
+        "purpose": "Document: cards and the selected segment of a switch. A theme variable, tinted from the look's ink in light and plain black in dark. More lift since roadmap D.15 (the maintainer's direction: cards as documents on a desk): a firmer contact shadow and a longer, lower soft one."
+      },
+      {
+        "name": "shadow-lg",
+        "value": "0 2px 6px rgb(14 17 20 / 0.06), 0 18px 48px -12px rgb(14 17 20 / 0.26)",
+        "purpose": "Floating: sheets, menus, popovers."
+      }
+    ],
+    "motion": [
+      {
+        "name": "motion-fast",
+        "value": "150ms",
+        "purpose": "Colour and border changes."
+      },
+      {
+        "name": "motion-base",
+        "value": "200ms",
+        "purpose": "Page enter, switches."
+      },
+      {
+        "name": "motion-slow",
+        "value": "300ms",
+        "purpose": "Sheets and larger moves."
+      },
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "purpose": "The default curve."
+      },
+      {
+        "name": "ease-drawer",
+        "value": "cubic-bezier(0.32, 0.72, 0, 1)",
+        "purpose": "Bottom sheets."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one thing to act on in a view.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Save</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-height:2.5rem;padding:0 1rem;border-radius:.625rem;font:550 .875rem var(--font-body,system-ui);border:0;cursor:pointer;transition:transform 160ms cubic-bezier(.23,1,.32,1),background-color 150ms ease}.ds-btn:active{transform:scale(.97)}.ds-btn:focus-visible{outline:2px solid var(--accent,#2a5db0);outline-offset:2px}.ds-btn-primary{background:var(--accent-fill,#2a5db0);color:var(--on-accent,#fff)}.ds-btn-primary:hover{background:var(--accent-fill-hover,#214989)}"
+    },
+    {
+      "name": "Secondary button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "An action beside the primary one.",
+      "html": "<button class=\"ds-btn2\">Cancel</button>",
+      "css": ".ds-btn2{display:inline-flex;align-items:center;min-height:2.5rem;padding:0 1rem;border-radius:.625rem;font:550 .875rem var(--font-body,system-ui);background:var(--card,#fff);color:var(--ink,#14181c);border:1px solid var(--line-strong,#c5c9cd);cursor:pointer;transition:border-color 150ms ease}.ds-btn2:hover{border-color:var(--ink-3,#566069)}.ds-btn2:focus-visible{outline:2px solid var(--accent,#2a5db0);outline-offset:2px}"
+    },
+    {
+      "name": "Ghost button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "A quiet action: text only.",
+      "html": "<button class=\"ds-btn3\">Not now</button>",
+      "css": ".ds-btn3{display:inline-flex;align-items:center;min-height:2.5rem;padding:0 1rem;border-radius:.625rem;font:550 .875rem var(--font-body,system-ui);background:transparent;color:var(--ink-2,#353c43);border:0;cursor:pointer;transition:background-color 150ms ease,color 150ms ease}.ds-btn3:hover{background:var(--sunken,#e9eaeb);color:var(--ink,#14181c)}.ds-btn3:focus-visible{outline:2px solid var(--accent,#2a5db0);outline-offset:2px}"
+    },
+    {
+      "name": "Card with icon tile",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "A document in the folder: a list card led by a tile that says what the item is.",
+      "html": "<div class=\"ds-card\"><span class=\"ds-tile\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z\"/><path d=\"M13 5v2\"/><path d=\"M13 17v2\"/><path d=\"M13 11v2\"/></svg></span><div><div class=\"ds-card-title\">A card title</div><div class=\"ds-card-meta\">A meta line</div></div></div>",
+      "css": ".ds-card{display:flex;gap:.75rem;align-items:center;padding:1rem;background:var(--card,#fff);border:1px solid var(--card-edge,#cfd3d7);border-radius:1rem;box-shadow:var(--shadow,0 1px 2px rgb(14 17 20 / .05),0 4px 16px -6px rgb(14 17 20 / .12))}.ds-tile{display:grid;place-items:center;flex:none;width:2.5rem;height:2.5rem;border-radius:.75rem;color:var(--tone-gold,#93701f);background:color-mix(in oklab,var(--tone-gold,#93701f) 14%,var(--card,#fff));box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--tone-gold,#93701f) 18%,transparent)}.ds-card-title{font:500 17px var(--font-heading,system-ui);color:var(--ink,#14181c)}.ds-card-meta{font:400 13px var(--font-body,system-ui);color:var(--ink-3,#566069)}"
+    },
+    {
+      "name": "Field with label",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "A text field; 16px text so a phone does not zoom. Placeholder text in the placeholder role.",
+      "html": "<label class=\"ds-label\">A label<input class=\"ds-field\" placeholder=\"Type here\"></label>",
+      "css": ".ds-label{display:block;font:600 .75rem var(--font-body,system-ui);color:var(--ink-3,#566069);letter-spacing:.02em}.ds-field{display:block;width:100%;min-height:2.75rem;margin-top:.3rem;padding:.5rem .75rem;border-radius:.625rem;border:1px solid var(--control-edge,#81878e);background:var(--paper,#f5f6f7);color:var(--ink,#14181c);font:400 16px var(--font-body,system-ui);transition:border-color 150ms ease}.ds-field::placeholder{color:var(--placeholder,#566069);opacity:1}.ds-field:focus{outline:2px solid var(--accent,#2a5db0);outline-offset:1px;border-color:var(--accent,#2a5db0)}"
+    },
+    {
+      "name": "Field with a problem",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "The Problem Rule: an invalid field has an ink edge with a leading bar, and the words under it lead with the warning triangle, in ink. Never accent, never a colour of its own.",
+      "html": "<label class=\"ds-label\">Trip name<input class=\"ds-field ds-invalid\" aria-invalid=\"true\" aria-describedby=\"ds-p\"></label><p id=\"ds-p\" class=\"ds-problem\">Fill this in.</p>",
+      "css": ".ds-label{display:block;font:600 .75rem var(--font-body,system-ui);color:var(--ink-3,#566069);letter-spacing:.02em}.ds-field{display:block;width:100%;min-height:2.75rem;margin-top:.3rem;padding:.5rem .75rem;border-radius:.625rem;border:1px solid var(--control-edge,#81878e);background:var(--paper,#f5f6f7);color:var(--ink,#14181c);font:400 16px var(--font-body,system-ui)}.ds-invalid{border-color:var(--ink,#14181c);box-shadow:inset 0 0 0 1px var(--ink,#14181c),inset 4px 0 0 var(--ink,#14181c)}.ds-problem{display:flex;gap:.375rem;align-items:flex-start;margin:.25rem 0 0;color:var(--ink,#14181c);font:600 .875rem var(--font-body,system-ui)}.ds-problem::before{content:\"\";flex:none;width:1.125em;height:1.125em;margin-top:.1875em;background:currentColor;-webkit-mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E\") center/contain no-repeat;mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E\") center/contain no-repeat}"
+    },
+    {
+      "name": "Choice",
+      "kind": "custom",
+      "description": "A radio or checkbox in a card. Chosen: a sunken card with a doubled ink edge and a 600 label. Keyboard focus: a 3px ink outline clear of the card.",
+      "html": "<label class=\"ds-choice\"><input type=\"radio\" name=\"ds-c\" checked> <span>Chosen</span></label><label class=\"ds-choice\"><input type=\"radio\" name=\"ds-c\"> <span>Not chosen</span></label>",
+      "css": ".ds-choice{display:flex;align-items:center;gap:.75rem;min-height:3rem;margin-top:.5rem;padding:.625rem .875rem;border-radius:.875rem;border:1px solid var(--line-strong,#c5c9cd);background:var(--card,#fff);color:var(--ink,#14181c);font:400 .9375rem var(--font-body,system-ui);cursor:pointer}.ds-choice:has(input:checked){border-color:var(--ink,#14181c);box-shadow:inset 0 0 0 1px var(--ink,#14181c);background:var(--sunken,#e9eaeb)}.ds-choice:has(input:checked)>span{font-weight:600}.ds-choice:has(input:focus-visible){outline:3px solid var(--ink,#14181c);outline-offset:3px}.ds-choice input{accent-color:var(--ink,#14181c)}"
+    },
+    {
+      "name": "Filter chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "A filter; aria-pressed marks the chosen one.",
+      "html": "<button class=\"ds-chip\" aria-pressed=\"false\">A filter <span class=\"ds-chip-count\">4</span></button>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;gap:.375rem;height:2.25rem;padding:0 .75rem;border:1px solid var(--line-strong,#c5c9cd);border-radius:999px;background:transparent;color:var(--ink,#14181c);font:500 .8125rem var(--font-body,system-ui);cursor:pointer;transition:background-color 150ms ease,border-color 150ms ease}.ds-chip:hover{border-color:var(--ink-3,#566069)}.ds-chip:focus-visible{outline:2px solid var(--accent,#2a5db0);outline-offset:2px}.ds-chip-count{color:var(--ink-3,#566069)}"
+    },
+    {
+      "name": "Switch",
+      "kind": "custom",
+      "description": "On or off; ink when on, so it never reads as a state colour.",
+      "html": "<input type=\"checkbox\" role=\"switch\" class=\"ds-switch\" checked aria-label=\"A setting\">",
+      "css": ".ds-switch{appearance:none;position:relative;width:3rem;height:1.75rem;margin:0;border-radius:999px;background:var(--control-edge,#81878e);cursor:pointer;transition:background-color 150ms ease}.ds-switch::after{content:\"\";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--card,#fff);transition:transform 200ms cubic-bezier(.23,1,.32,1)}.ds-switch:checked{background:var(--ink,#14181c)}.ds-switch:checked::after{transform:translateX(20px)}.ds-switch:focus-visible{outline:2px solid var(--accent,#2a5db0);outline-offset:2px}"
+    },
+    {
+      "name": "Reader frame",
+      "kind": "custom",
+      "description": "A trip document read inside the app (phone): a top bar with Back and the title, a sunken well of pages with the document shadow, and a bottom bar with where you are, the language switch and Share. On a laptop it is one bar inside the app frame. The bars wear the header's look; the page is never recoloured.",
+      "html": "<div class=\"ds-reader\"><div class=\"ds-reader-bar\"><a class=\"ds-reader-back\" href=\"#\">&larr; Documents</a><h1 class=\"ds-reader-title\">Packing guide for the coast and the hills</h1></div><div class=\"ds-reader-well\" tabindex=\"0\" role=\"region\" aria-label=\"Packing guide\"><div class=\"ds-reader-note\">Offline: this is the copy saved on this device yesterday.</div><section class=\"ds-reader-page\"></section></div><div class=\"ds-reader-bar ds-reader-foot\"><span class=\"ds-reader-pos\">1 of 5</span><span class=\"ds-reader-seg\"><b>EN</b><i>ES</i></span><button class=\"ds-reader-btn\">Share</button></div></div>",
+      "css": ".ds-reader{display:flex;flex-direction:column;width:320px;height:560px;background:var(--sunken,#e9ecee);border-radius:16px;overflow:hidden;font:400 14px var(--font-body,system-ui);color:var(--ink,#14181c)}.ds-reader-bar{display:flex;align-items:center;gap:8px;min-height:56px;padding:0 16px 0 12px;background:color-mix(in srgb,var(--paper,#f5f6f7) 85%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--line,#dde1e5)}.ds-reader-foot{border-bottom:0;border-top:1px solid var(--line,#dde1e5)}.ds-reader-back{flex:none;color:var(--ink-3,#566069);text-decoration:none}.ds-reader-title{margin:0;flex:1;min-width:0;font:600 14px/1.25 var(--font-body,system-ui);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.ds-reader-well{flex:1;overflow:auto;padding:8px;outline:none}.ds-reader-well:focus-visible{outline:2px solid var(--accent,#2a5db0);outline-offset:-2px}.ds-reader-note{margin:0 0 8px;padding:12px 16px;border:1px solid var(--line,#dde1e5);border-radius:12px;background:var(--paper,#f5f6f7);color:var(--ink-2,#3b434b)}.ds-reader-page{aspect-ratio:595/842;background:var(--card,#fff);box-shadow:var(--shadow,0 1px 3px rgba(20,24,28,.09),0 12px 28px -12px rgba(20,24,28,.24))}.ds-reader-pos{color:var(--ink-2,#3b434b);font-variant-numeric:tabular-nums}.ds-reader-seg{margin-left:auto;display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:var(--sunken,#e9ecee)}.ds-reader-seg b,.ds-reader-seg i{font:500 13px var(--font-body,system-ui);padding:6px 12px;border-radius:999px}.ds-reader-seg b{background:var(--card,#fff);box-shadow:var(--shadow,0 1px 3px rgba(0,0,0,.1))}.ds-reader-btn{min-height:32px;padding:0 11px;border-radius:8px;border:1px solid var(--line-strong,#c4cad0);background:var(--card,#fff);font:550 13px var(--font-body,system-ui)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Trip Folder",
+    "overview": "The app is the folder someone keeps for a trip: tickets, a sheet for each day, notes in the margin, a stamped seal on the front. The page is paper. Cards are the documents in the folder. The seal, the backdrop lines and the heading font are what make one trip's folder plainly its own. Every screen should read as one of those documents, whatever colours a trip brings (decided 2026-12-05).\n\nThe layout and the parts never change between trips. A trip's look is data: two palettes of eight colour roles, a heading font, a body font, a backdrop pattern, a hero drawing and an optional seal. The engine derives every other colour from those roles and refuses a look whose text would be hard to read. So design work here is about layout, hierarchy, parts and states. It is never about a palette.\n\nTravelisto, the portal, is the shelf the folders sit on. It wears its own look (`PORTAL_THEME`): ink on warm paper with no colour of its own, so the only colour on the trips page is each trip's.\n\nThe app must not drift toward a booking site (dense deal cards, badges, urgency, upsell), a work dashboard (rows of metric tiles, grey admin tables as the main experience) or a generic AI-made app (gradient headings, glassy cards, glows, a grid of identical cards for every section) (decided 2026-12-05).",
+    "keyCharacteristics": [
+      "Paper, then documents on it. One page colour, cards above it, sheets above those.",
+      "One colour says \"act here\". Two support colours say \"decided\" and \"shortlisted\". Everything else is ink.",
+      "Headings in the trip's heading font, sentence case, with no small label above them.",
+      "The same parts at phone and laptop width; neither is the lesser version (`PRODUCT.md`).",
+      "Plain words. A page that needs explaining is wrong."
+    ],
+    "rules": [
+      {
+        "name": "The Roles Rule",
+        "body": "Code names a role, never a hue. Use the token utilities (`bg-paper`, `bg-card`, `text-ink-2`, `border-line`, `text-accent`, `bg-positive-soft`). A variable named after a trip's colour fails `app/src/shared/theme.test.ts`; a hex value in a component fails `app/scripts/no-raw-style-values.test.ts`, whose short allow-list gives a reason for each file. Fixed colours (map categories, weather, `--caution`, `--rail`, `--award`, `--person-4`, `--person-5`) are named for their meaning and each has a dark value (roadmap D.15).",
+        "section": "colors"
+      },
+      {
+        "name": "The Readable Look Rule",
+        "body": "A look is refused, on write and on read, when any of the seventeen text-and-surface pairs in `READABLE` falls under its minimum (4.5:1 for text, 3:1 for input edges). New text colours go on a surface that is in that list, or the list grows.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Voice Rule",
+        "body": "Accent is for the thing to act on. State is positive or highlight. Type is a tone tile. Do not use accent to decorate.",
+        "section": "colors"
+      },
+      {
+        "name": "The Stored Dark Rule",
+        "body": "Every part is checked in dark as well as light. Dark is not an inversion.",
+        "section": "colors"
+      },
+      {
+        "name": "The Problem Rule",
+        "body": "Something wrong (an invalid field, a failed save, \"over target\") is told by a mark, an edge and words, in ink, the same in every look and the portal: never by accent and never by a colour of its own. An invalid field (`aria-invalid=\"true\"`) gets an ink edge twice the hairline with a bar on its leading side; the words under it (`.problem`) are ink at weight 600, led by the warning triangle (`--problem-mark`), linked by `aria-describedby`. Several problems sit in a `.problem-box` (roadmap D.5, 2026-12-05).",
+        "section": "colors"
+      },
+      {
+        "name": "The No Eyebrow Rule",
+        "body": "No small, spaced-out, upper-case label over a heading or a list, anywhere (decided 2026-12-05). The heading says it, in sentence case. A group that needs no heading gets none, and an `aria-label` where a screen reader needs a name. `app/scripts/no-eyebrows.test.ts` fails on the `eyebrow` class or prop, `uppercase` with `tracking-`, or `text-transform: uppercase`, and `app/e2e/routes.spec.ts` checks the drawn pages.",
+        "section": "typography"
+      },
+      {
+        "name": "The Seven Sizes Rule",
+        "body": "Hierarchy comes from the scale, weight and the heading font. It never comes from capitals or letter-spacing. No one-off font sizes: `app/scripts/no-raw-style-values.test.ts` fails on `text-[…]` with a length or a `fontSize` in code outside its allow-list. Nothing is under 12px, the map's credit included. Headings are balanced and running text wraps pretty, so no paragraph ends on one word; a page's lede keeps a reading measure (`max-w-lg`, about 70 characters).",
+        "section": "typography"
+      },
+      {
+        "name": "The 16 Pixel Field Rule",
+        "body": "Text in an input is 16px, so a phone does not zoom on focus.",
+        "section": "typography"
+      },
+      {
+        "name": "The Two Shadows Rule",
+        "body": "There are two shadows and both are theme variables. Do not write a third by hand.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do name colours by role and let the look supply the value.",
+      "Do check every change at phone and laptop width, in light and dark, in two looks that differ (a serif look with a backdrop, and one without).",
+      "Do write headings in sentence case and let the heading say what a small label would have.",
+      "Do keep text readable for relatives who are not comfortable with apps: body text at 15px, nothing under 12px.",
+      "Do say what is saved, what is waiting to send and what failed, as three different things.",
+      "Do use the one word per decision: react, approve, choose."
+    ],
+    "donts": [
+      "Don't write a trip's name, place, person, currency or language into a component, its text or its styles. It comes from trip data (`CLAUDE.md` rule 3).",
+      "Don't add eyebrow text: no small upper-case, letter-spaced label over a heading or a list.",
+      "Don't write a hex value, a colour named after a hue, a third shadow or a font size outside the seven (`app/scripts/no-raw-style-values.test.ts`).",
+      "Don't drift toward a booking site: deal cards, badges, urgency, star ratings, upsell.",
+      "Don't drift toward a work dashboard: rows of metric tiles and grey tables as the main experience.",
+      "Don't drift toward a generic AI-made app: gradient headings, glassy cards, glows, emoji as icons, identical card grids.",
+      "Don't put a trip's backdrop or colours on Travelisto's own pages, or Travelisto's doodles inside a trip.",
+      "Don't say \"vote\" in interface text.",
+      "Don't write a currency into the engine: a trip's currencies are its data (`npm run trip-neutral`, roadmap D.3)."
+    ]
+  }
+}

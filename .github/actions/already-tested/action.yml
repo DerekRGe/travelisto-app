@@ -1,0 +1,62 @@
+# Has a pull request already passed its checks on exactly this code? Used by deploy.yml, so a merge to main does not
+# run the unit and Worker tests a second time on the tree its pull request just passed (decided 2026-12-07).
+#
+# `tested=true` only when all of these hold; anything else, an API error included, is `tested=false` and the caller
+# runs everything:
+#   1. the commit is the merge commit of a pull request into main;
+#   2. its tree is the tree of that pull request's head commit (the ruleset requires a branch to be up to date before
+#      it merges, so the merge adds nothing; this is checked here, not assumed);
+#   3. that pull request's own checks (pull-request.yml, whose last job is the required `PR gate`) ended in success
+#      on that head commit. A run of another pull request from the same branch does not count: the run's title
+#      carries the pull request's number (pull-request.yml's `run-name`), since GitHub empties a run's list of pull
+#      requests once they are merged.
+#   4. that passed run checked the code: a run for a label change (O.12) passes without doing so, so its jobs must show
+#      `What changed` or the gate's `Decide what to run` step was not skipped (the signal pr-kind.ts ranChecks reads).
+# The build and the smoke tests are not part of this: they always run on main, because the deploy ships that artifact.
+# It reads through the API only (no checkout history needed): contents, actions and pull-requests, read.
+name: Already tested
+description: Says whether a pull request passed its checks on the same tree as this commit.
+inputs:
+  sha:
+    description: The commit about to be verified
+    required: true
+  token:
+    description: A token that can read contents, actions and pull requests
+    required: true
+outputs:
+  tested:
+    description: "'true' when a pull request passed its checks on this tree, else 'false'"
+    value: ${{ steps.find.outputs.tested }}
+runs:
+  using: composite
+  steps:
+    - id: find
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        SHA: ${{ inputs.sha }}
+      run: |
+        no() { echo "tested=false" >> "$GITHUB_OUTPUT"; echo "Running every check: $1"; exit 0; }
+        pulls=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/pulls") || no "the pull request of ${SHA} could not be read."
+        pull=$(jq -c --arg sha "$SHA" '[.[] | select(.merge_commit_sha == $sha and .merged_at != null and .base.ref == "main")][0] // empty' <<< "$pulls") || no "the pull request list could not be read."
+        [ -n "$pull" ] || no "${SHA} is not the merge commit of a pull request into main."
+        number=$(jq -r .number <<< "$pull"); head=$(jq -r .head.sha <<< "$pull"); branch=$(jq -r .head.ref <<< "$pull")
+        mine=$(gh api "repos/${GITHUB_REPOSITORY}/git/commits/${SHA}" --jq .tree.sha) || no "the tree of ${SHA} could not be read."
+        theirs=$(gh api "repos/${GITHUB_REPOSITORY}/git/commits/${head}" --jq .tree.sha) || no "the tree of pull request #${number}'s head could not be read."
+        [ -n "$mine" ] && [ "$mine" != null ] && [ "$mine" = "$theirs" ] || no "the merge changed the tree pull request #${number} tested (${theirs} became ${mine})."
+        runs=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${head}&event=pull_request&status=success&per_page=100") || no "the runs of pull request #${number} could not be read."
+        passed=$(jq -r --arg head "$head" --arg branch "$branch" --arg title "PR #${number} " '.workflow_runs[] | select(.path == ".github/workflows/pull-request.yml" and .conclusion == "success" and .head_sha == $head and .head_branch == $branch and ((.display_title // "") | startswith($title))) | .id' <<< "$runs") || no "the run list could not be read."
+        [ -n "$passed" ] || no "pull request #${number} has no passed run of its checks on ${head}."
+        # A label change (O.12) is a passed run of the same workflow that checked no code. Only a run whose jobs show the
+        # checks ran counts: its `What changed` job (GitHub's runners) or its gate's `Decide what to run` step (the local
+        # runner) was not skipped. The same signal as app/scripts/pr-kind.ts ranChecks.
+        code=""
+        for id in $passed; do
+          [[ "$id" =~ ^[0-9]+$ ]] || no "a run id could not be read."
+          jobs=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/jobs?per_page=100") || no "the jobs of run ${id} could not be read."
+          ran=$(jq '[.jobs[] | select((.name == "What changed" and .conclusion != "skipped") or (.name == "PR gate" and ([(.steps // [])[] | select(.name == "Decide what to run" and .conclusion != "skipped")] | length > 0)))] | length' <<< "$jobs") || no "the jobs of run ${id} could not be read."
+          if [ "$ran" -gt 0 ] 2>/dev/null; then code=$id; break; fi
+        done
+        [ -n "$code" ] || no "pull request #${number}'s passed runs on ${head} only checked a label change, not the code."
+        echo "tested=true" >> "$GITHUB_OUTPUT"
+        echo "Pull request #${number} passed its checks on this tree (${mine}, run ${code}): the unit and Worker tests are not run again."

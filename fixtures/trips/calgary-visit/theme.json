@@ -1,0 +1,93 @@
+{
+  "light": {
+    "paper": "#f5f5f1",
+    "surface": "#fefefb",
+    "ink": "#1b2119",
+    "muted": "#565e54",
+    "line": "#e0e3db",
+    "accent": "#9a7400",
+    "positive": "#2f6b3f",
+    "highlight": "#9a3b2a"
+  },
+  "dark": {
+    "paper": "#111410",
+    "surface": "#1a1e18",
+    "ink": "#eef0e8",
+    "muted": "#a5ad9f",
+    "line": "#2a3027",
+    "accent": "#e7c24a",
+    "positive": "#8ccf9c",
+    "highlight": "#ef9a86"
+  },
+  "headingFont": "bigshoulders",
+  "bodyFont": "manrope",
+  "backdrop": "own",
+  "hero": "own",
+  "art": {
+    "hero": {
+      "strokes": [
+        "M4 48Q25 45 45 48Q61 50 75 47Q87 44 100 48Q112 52 124 47Q141 42 156 45",
+        "M18 46L20 30M24 30L26 46",
+        "M16 30V26Q22 22 28 26V30ZM22 24V14",
+        "M34 46V35H41V46M41 38H46V29H53V48M53 36H60V49M60 41H67V49",
+        "M36 40H39M48 33H51M48 37H51M55 40H58",
+        "M71 36L83 25L90 30L107 13L120 25L128 21L148 38",
+        "M98 22L105 20L109 23L113 19M77 31L83 30L87 33",
+        "M77 43Q88 37 101 40Q111 43 123 38Q133 34 141 38",
+        "M4 53Q23 50 44 55C61 60 75 58 91 55C113 51 132 58 156 51",
+        "M4 63Q22 59 42 63C68 69 82 62 102 61C122 60 137 65 156 57",
+        "M12 68Q21 66 29 68M116 68Q132 69 145 64"
+      ],
+      "dots": [
+        [
+          137,
+          12,
+          3.6
+        ],
+        [
+          9,
+          45,
+          0.85
+        ],
+        [
+          149,
+          64,
+          0.9
+        ]
+      ],
+      "mark": [
+        {
+          "d": "M20 54V24L28 14L36 24V54Z",
+          "paint": "glyph-fill"
+        },
+        {
+          "d": "M36 36H48V54H36Z",
+          "paint": "glyph-fill"
+        },
+        {
+          "d": "M28 26V32",
+          "paint": "tile-stroke",
+          "w": 3
+        },
+        {
+          "d": "M10 56H54",
+          "paint": "glyph-stroke",
+          "w": 4
+        }
+      ]
+    },
+    "backdrop": {
+      "size": [
+        32,
+        32
+      ],
+      "paths": [
+        "M0 8H32M0 12H32M0 24H32",
+        "M8 0V32M12 0V32M24 0V32",
+        "M-1 10H1M3 10H5M7 10H9M11 10H13M15 10H17M19 10H21M23 10H25M27 10H29M31 10H33",
+        "M10 -1V1M10 3V5M10 7V9M10 11V13M10 15V17M10 19V21M10 23V25M10 27V29M10 31V33"
+      ],
+      "width": 0.75
+    }
+  }
+}

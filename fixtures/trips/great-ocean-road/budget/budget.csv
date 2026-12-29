@@ -1,0 +1,8 @@
+category,item,city,date,est_local,est_usd,actual_local,actual_usd,status,notes,item_id
+transport,Fuel for the car over three days,Melbourne,2028-03-11,160,,,,planned,About 600 km in all; made-up estimate.,
+transport,Parking at the Twelve Apostles and Loch Ard Gorge,Port Campbell,2028-03-12,24,,,,planned,Made-up estimate.,pc-twelve-apostles
+transport,Melbourne tolls,Melbourne,2028-03-11,12,,,,planned,Made-up estimate.,tr-mel-torquay
+hotels,Lorne 1 night: Banksia Rise Cabins,Lorne,2028-03-11,260,,,,planned,Made-up estimate.,lo-banksia-cabins
+hotels,Port Campbell 1 night: Heathland Cottage,Port Campbell,2028-03-12,240,,,,planned,Made-up estimate.,pc-heathland-cottage
+food,Dinner at Cliff Table for the group,Port Campbell,2028-03-12,150,,,,planned,Made-up estimate.,pc-cliff-table
+food,Daily food and snacks,,,200,,,,idea,Lumped line with no item.,

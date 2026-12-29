@@ -1,0 +1,428 @@
+/**
+ * Changes to the days' stops (C1; migrations 0033, 0044, 0045 and 0047, src/shared/stop-edits.ts). Any traveler adds,
+ * drops, moves, retimes, notes or marks optional a stop at once, with no vote; Undo reverts the edit, and Undo of that
+ * restores it. The window is the group rule "Who can change a day's stops directly" (worker/group-rules.ts,
+ * `editableNow`): "near" is today and tomorrow (trip time, TRIP_TZ), or while the trip is under way every day from
+ * today to the last trip day, and a later day goes to the group as a proposal; "any" is every trip day from today on.
+ * Family members see the result only, in the plan file the worker serves them (worker/assets.ts): keys, names, times
+ * and kinds, never notes or who.
+ *
+ * Triage folds an edit into the day file once its day is over (triage-backlog step 3g): GET /api/triage/pending
+ * lists them as `stop_edits`, and POST /api/triage/stop-edits/applied marks them applied. An edit that put a stop on
+ * a day after tomorrow (any change there, judged when it was made) is also reviewed once (step 3h): `stop_reviews` lists those, and POST
+ * /api/triage/stop-edits/reviewed marks them, with the proposal triage opened when the edit was unreasonable.
+ */
+import { z } from "zod";
+import { tripSettings } from "../src/shared/trip-settings";
+import { isAdmin } from "./auth";
+import { mayEditAfterTrip } from "../src/shared/group-rules";
+import { ADDED_STOP_KINDS, addDays, editableNow, editWindowEnd, needsReview, STOP_EDIT_ACTIONS, STOP_EDIT_ID, STOP_TIME, type StopEdit } from "../src/shared/stop-edits";
+import { STOP_KEY } from "../src/shared/stops";
+import { requireKnownTarget } from "./catalog";
+import { all, markDirty, now, type Row } from "./db";
+import { formatPeople, parsePeople } from "../src/shared/plan/people";
+import { named, planNameText, resolvePerson } from "./people";
+import { renameOutcomeStmts } from "./stops";
+import type { App, Ctx } from "./env";
+import { shiftNow } from "../src/shared/deadline";
+import { tripToday } from "./fx";
+import { actionTime, err, parse } from "./http";
+import { commit, commitIfChanged, operation } from "./idempotency";
+import { log } from "./log";
+import { readGroupRules } from "./group-rules";
+import { tripData } from "./trip-context";
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const text = (max: number) => z.string().trim().min(1).max(max);
+const ITEM_ID = /^[a-z0-9][a-z0-9-]{0,80}$/;
+
+const editBody = z
+  .object({
+    id: z.string().regex(STOP_EDIT_ID, "not an edit id"),
+    date: z.string().regex(DATE, "not a date"),
+    action: z.enum(STOP_EDIT_ACTIONS),
+    stop_key: z.string().regex(STOP_KEY, "not a stop key").optional(),
+    item_id: z.string().regex(ITEM_ID, "not an item id").optional(),
+    title: text(120).optional(),
+    /** rename: "" takes an earlier local name away (an add never sends one empty). */
+    title_local: z.union([text(60), z.literal("")]).optional(),
+    kind: z.enum(ADDED_STOP_KINDS).optional(),
+    /** Who the stop is for: account ids joined with + (src/shared/plan/people.ts), or their names as the app lists them ("Blair, Casey"): stored as ids. */
+    stop_group: text(200).optional(),
+    time: z.string().regex(STOP_TIME, "time must be HH:MM").optional(),
+    note: text(300).optional(),
+    /** add: where an event is, as a traveler typed it; triage puts it on the map (migration 0102). */
+    address: z.union([text(200), z.literal("")]).optional(),
+    to_date: z.string().regex(DATE, "not a date").optional(),
+    /** add / retime: when it ends; retime "" takes the end away. */
+    end_time: z.union([z.string().regex(STOP_TIME, "end_time must be HH:MM"), z.literal("")]).optional(),
+    /** add: a block's places. */
+    refs: z.array(z.string().regex(ITEM_ID, "not an item id")).max(30).refine((r) => new Set(r).size === r.length, "refs lists a place twice").optional(),
+    /** block: put item_id in, or take it out. */
+    member: z.enum(["in", "out"]).optional(),
+    /** optional: mark the stop optional (true) or part of the day (false). */
+    optional: z.boolean().optional(),
+  })
+  .strict()
+  .superRefine((d, ctx) => {
+    const need = (ok: boolean, message: string) => ok || ctx.addIssue({ code: "custom", message });
+    const only = (fields: (keyof typeof d)[]) => {
+      const extra = (["stop_key", "item_id", "title", "title_local", "kind", "stop_group", "time", "note", "address", "to_date", "end_time", "refs", "member", "optional"] as const).filter((f) => d[f] !== undefined && !fields.includes(f));
+      need(!extra.length, `${d.action} doesn't take ${extra.join(", ")}`);
+    };
+    const endAfterStart = () => need(!d.end_time || (!!d.time && d.end_time > d.time), "end_time needs a time and comes after it");
+    if (d.action === "add") {
+      need(!!d.title, "add needs a title (the item's name or a typed one)");
+      need(d.title_local !== "" && d.address !== "", "add takes no empty title_local or address");
+      need(d.end_time !== "", "add takes no empty end_time");
+      endAfterStart();
+      if (d.refs) need(!!d.time && !!d.end_time, "a block needs a time and an end_time");
+      only(["item_id", "title", "title_local", "kind", "stop_group", "time", "note", "address", "end_time", "refs"]);
+      return;
+    }
+    need(!!d.stop_key, `${d.action} needs a stop_key`);
+    if (d.action === "block") {
+      need(!!d.item_id && !!d.member, "block needs an item_id and member (in or out)");
+      only(["stop_key", "item_id", "member"]);
+      return;
+    }
+    need(!!d.stop_key, `${d.action} needs a stop_key`);
+    if (d.action === "drop") only(["stop_key"]);
+    if (d.action === "move") {
+      need(!!d.to_date && d.to_date !== d.date, "move needs a to_date other than date");
+      only(["stop_key", "to_date"]);
+    }
+    if (d.action === "retime") {
+      need(!!d.time, "retime needs a time");
+      endAfterStart();
+      only(["stop_key", "time", "end_time"]);
+    }
+    if (d.action === "note") {
+      need(!!d.note, "note needs a note");
+      only(["stop_key", "note"]);
+    }
+    if (d.action === "optional") {
+      need(d.optional !== undefined, "optional needs optional (true or false)");
+      only(["stop_key", "optional"]);
+    }
+    if (d.action === "rename") {
+      need(!!d.title, "rename needs a title");
+      only(["stop_key", "title", "title_local", "kind", "address"]);
+    }
+  });
+
+/** Triage wrote these edits into the day files. `renames`: stop keys that changed in the file (old → new). */
+const appliedBody = z
+  .object({
+    applied: z.array(z.string().regex(STOP_EDIT_ID)).min(1).max(200),
+    renames: z.record(z.string().regex(STOP_KEY), z.string().regex(STOP_KEY)).optional(),
+  })
+  .strict();
+
+/** Triage put these events' typed addresses on the map: each add now refers to the place it made (`item_id`). */
+const placedBody = z
+  .object({
+    placed: z
+      .array(z.object({ id: z.string().regex(STOP_EDIT_ID), item_id: z.string().regex(ITEM_ID, "not an item id") }).strict())
+      .min(1)
+      .max(100),
+  })
+  .strict();
+
+/** Triage looked at these edits (step 3h). `changeset`: the proposal it opened about the edit, if it was unreasonable. */
+const reviewedBody = z
+  .object({
+    reviewed: z
+      .array(z.object({ id: z.string().regex(STOP_EDIT_ID), changeset: z.string().regex(/^\d{4}-\d{2}-\d{2}-\d{2,3}$/, "not a change set id").optional() }).strict())
+      .min(1)
+      .max(200),
+  })
+  .strict();
+
+/** The columns an insert writes, in order; the review columns are only ever set by triage. */
+const COLS = "id,date,action,stop_key,item_id,title,title_local,kind,stop_group,time,note,to_date,set_by_id,set_at,reverted_at,reverted_by_id,applied_at,end_time,refs,member,optional,address";
+export const READ_COLS = `${COLS},reviewed_at,review_changeset`;
+/** `refs` is stored as JSON text. */
+const parseRefs = (v: unknown): string[] | undefined => {
+  if (typeof v !== "string") return undefined;
+  try {
+    const a = JSON.parse(v) as unknown;
+    return Array.isArray(a) ? a.filter((x): x is string => typeof x === "string") : undefined;
+  } catch {
+    return undefined;
+  }
+};
+const out = (r: Row): StopEdit =>
+  Object.fromEntries(
+    Object.entries(named(r, { set_by_id: "set_by", reverted_by_id: "reverted_by" }))
+      .filter(([, v]) => v !== null && v !== undefined)
+      .map(([k, v]) => [k, k === "refs" ? parseRefs(v) : k === "optional" ? v === 1 || v === true : v]),
+  ) as unknown as StopEdit;
+/** A stored edit as the app reads it (the timer, worker/timer-stops.ts, reads the rows the same way). */
+export const stopEditOut = out;
+const byId = async (db: D1Database, id: string) => db.prepare(`SELECT ${READ_COLS} FROM stop_edits WHERE id=?`).bind(id).first<Row>();
+
+/**
+ * Judged at the moment the person acted (`x-action-at`, plausible only), so an edit made offline today still counts
+ * after midnight, by the group's stored rule for which days can be changed straight away.
+ */
+const outsideWindow = async (c: Ctx, dates: (string | null | undefined)[]) => {
+  const today = tripToday(shiftNow(actionTime(c).at));
+  const rules = await readGroupRules(tripData());
+  const scope = rules.stop_edits;
+  // After the trip the days are a record: only the administrator, and only if the group rule allows it.
+  const late = mayEditAfterTrip(rules, isAdmin(c));
+  if (dates.every((d) => !d || editableNow(d, today, scope, late))) return undefined;
+  if (today > tripSettings().dates.end) return c.json({ error: "The trip is over, so its days are closed.", code: "not_today_or_tomorrow" }, 422);
+  const wide = editWindowEnd(today, scope) !== addDays(today, 1);
+  const error = wide
+    ? "Only today and the trip days after it can be changed straight away. A day that has passed is closed."
+    : "Only today's and tomorrow's stops can be changed straight away. For a later day, suggest the change to the group.";
+  return c.json({ error, code: "not_today_or_tomorrow" }, 422);
+};
+
+/** Edits every reader lays over the plan: not reverted, and not yet in a day file (or written there in the last two days, until the deploy that has them is everywhere). */
+async function liveEdits(db: D1Database): Promise<StopEdit[]> {
+  const since = new Date(Date.now() - 2 * 86_400_000).toISOString();
+  const rows = await all<Row>(db, `SELECT ${READ_COLS} FROM stop_edits WHERE reverted_at IS NULL AND (applied_at IS NULL OR applied_at > ?) ORDER BY set_at ASC, id ASC`, since);
+  return rows.map(out);
+}
+
+/** For the family plan (worker/assets.ts). Throws on a database fault: the caller then serves the plan as it is. */
+export const servedStopEdits = liveEdits;
+
+/** The ids a group is written with, from ids or names ("a+b", "Blair, Casey", "Blair and Casey"); undefined when someone named is not on the trip. A placeholder stays one. */
+function groupIds(text: string): string | undefined {
+  const ids: string[] = [];
+  for (const part of text.split(/\s*(?:\+|,|&|\band\b)\s*/i).filter(Boolean)) {
+    const id = resolvePerson(part);
+    if (!id) return undefined;
+    ids.push(id);
+  }
+  return ids.length ? formatPeople(ids) : undefined;
+}
+
+/** For /api/state. Fails soft, so a preview ahead of migration 0033 still loads. The people a stop is for are named here, like every other person the app reads. */
+export async function stopEditState(db: D1Database): Promise<{ stop_edits: StopEdit[] }> {
+  try {
+    return { stop_edits: (await liveEdits(db)).map((e) => (e.stop_group ? { ...e, stop_group: planNameText(e.stop_group, "group"), stop_group_ids: parsePeople(e.stop_group) } : e)) };
+  } catch (e) {
+    log.warn("db.read_degraded", { part: "stop_edits" }, { err: e });
+    return { stop_edits: [] };
+  }
+}
+
+/** For /api/triage/pending: edits on days that are over and not yet written into the day files. Fails soft. */
+export async function pendingStopEdits(db: D1Database, t = shiftNow()): Promise<StopEdit[]> {
+  try {
+    const today = tripToday(t);
+    const rows = await all<Row>(
+      db,
+      `SELECT ${READ_COLS} FROM stop_edits WHERE reverted_at IS NULL AND applied_at IS NULL AND date < ? AND (to_date IS NULL OR to_date < ?) ORDER BY date ASC, set_at ASC, id ASC`,
+      today,
+      today,
+    );
+    return rows.map(out);
+  } catch (e) {
+    log.warn("db.read_degraded", { part: "stop_edits" }, { err: e });
+    return [];
+  }
+}
+
+/**
+ * Each of these events now refers to its place (`item_id`): the one write behind POST /triage/stop-edits/placed and the timer's own
+ * (worker/geo-fill.ts). Returns the ids it did not match (reverted, already placed, or not an add with an address).
+ */
+export async function placeStopEdits(db: D1Database, placed: readonly { id: string; item_id: string }[]): Promise<string[]> {
+  const results = await db.batch(placed.map((p) => db.prepare("UPDATE stop_edits SET item_id=? WHERE id=? AND action IN ('add','rename') AND address IS NOT NULL AND item_id IS NULL AND reverted_at IS NULL").bind(p.item_id, p.id)));
+  return placed.filter((_, i) => !results[i]?.meta.changes).map((p) => p.id);
+}
+
+/** The meta key that says the timer made a place for this event and is waiting for a publish to link it (worker/geo-fill.ts). */
+export const PLACE_MADE = "geo_place:";
+
+/**
+ * Only the address a stop has now: an add whose stop was since renamed with an address, or a rename a later one overtook, is not
+ * listed (planDay reads the latest rename only). SQL on `stop_edits`.
+ */
+const STOP_PLACE_CURRENT = `NOT (action='add' AND EXISTS (SELECT 1 FROM stop_edits r WHERE r.action='rename' AND r.reverted_at IS NULL AND r.address IS NOT NULL AND r.stop_key = stop_edits.date || '~' || stop_edits.id))
+  AND NOT (action='rename' AND EXISTS (SELECT 1 FROM stop_edits r WHERE r.action='rename' AND r.reverted_at IS NULL AND r.stop_key = stop_edits.stop_key AND (r.set_at > stop_edits.set_at OR (r.set_at = stop_edits.set_at AND r.id > stop_edits.id))))`;
+
+/**
+ * For /api/triage/pending: events added with a typed address (`address`, migration 0102) that no place stands for yet,
+ * not reverted and not yet in a day file, whatever their day: triage makes each a place and links it with POST
+ * /triage/stop-edits/placed, so the event has its pin and Directions before its day. An event the timer has already made a place for
+ * (waiting for a publish before it links it) is not listed. Fails soft.
+ */
+export async function pendingStopPlaces(db: D1Database): Promise<StopEdit[]> {
+  try {
+    const rows = await all<Row>(db, `SELECT ${READ_COLS} FROM stop_edits WHERE reverted_at IS NULL AND applied_at IS NULL AND action IN ('add','rename') AND address IS NOT NULL AND address <> '' AND item_id IS NULL AND id NOT IN (SELECT substr(key, ${PLACE_MADE.length + 1}) FROM meta WHERE key LIKE '${PLACE_MADE}%') AND ${STOP_PLACE_CURRENT} ORDER BY date ASC, set_at ASC, id ASC`);
+    return rows.map(out);
+  } catch (e) {
+    log.warn("db.read_degraded", { part: "stop_edits" }, { err: e });
+    return [];
+  }
+}
+
+/**
+ * For /api/triage/pending: live edits that change a day after tomorrow (an add, drop, retime, block or optional on
+ * that day, or a move to it; a note changes nothing), judged by when the edit was made, not yet reviewed, on days that
+ * haven't started.
+ * Before migration 0047 only adds and moves could reach that far (while the trip was under way); with the group rule
+ * "any" every kind of edit can. Fails soft.
+ */
+export async function pendingStopReviews(db: D1Database, t = shiftNow()): Promise<StopEdit[]> {
+  try {
+    const today = tripToday(t);
+    const rows = await all<Row>(
+      db,
+      `SELECT ${READ_COLS} FROM stop_edits WHERE reverted_at IS NULL AND applied_at IS NULL AND reviewed_at IS NULL AND action <> 'note' ORDER BY set_at ASC, id ASC`,
+    );
+    return rows.map(out).filter((e) => {
+      const target = e.action === "move" ? e.to_date : e.date;
+      return !!target && target > today && needsReview(target, tripToday(Date.parse(e.set_at)));
+    });
+  } catch (e) {
+    log.warn("db.read_degraded", { part: "stop_edits" }, { err: e });
+    return [];
+  }
+}
+
+/** Same edit sent again (a retry without its idempotency receipt): answer with the row; a different one under the same id is a conflict. */
+const sameEdit = (row: Row, d: z.infer<typeof editBody>, user: string) =>
+  row.set_by_id === user && row.action === d.action && row.date === d.date && (row.stop_key ?? undefined) === d.stop_key && (row.item_id ?? undefined) === d.item_id;
+
+/**
+ * Triage wrote these edits into the day files: mark them applied, and carry Went / Skip and later edits over to the keys that changed
+ * (`renames`, old key to new). What `POST /triage/stop-edits/applied` runs, and the timer (worker/timer-stops.ts).
+ */
+export function appliedStopEditStatements(db: D1Database, applied: readonly string[], renameMap: Record<string, string>, at: string): D1PreparedStatement[] {
+  const renames = Object.entries(renameMap).filter(([from, to]) => from !== to);
+  return [
+    ...applied.map((id) => db.prepare("UPDATE stop_edits SET applied_at=? WHERE id=? AND applied_at IS NULL AND reverted_at IS NULL").bind(at, id)),
+    // Two steps, so a swap (n2 ↔ n5) doesn't collide.
+    // A block's places carry their Went / Skip over too (`<key>#<item>`, renameOutcomeStmts).
+    ...renames.flatMap(([from, to]) => [renameOutcomeStmts(db, from, to).first, db.prepare("UPDATE stop_edits SET stop_key=? WHERE stop_key=?").bind(`~${to}`, from)]),
+    ...renames.flatMap(([from, to]) => [renameOutcomeStmts(db, from, to).second, db.prepare("UPDATE stop_edits SET stop_key=? WHERE stop_key=?").bind(to, `~${to}`)]),
+  ];
+}
+
+export function registerStopEditRoutes(app: App) {
+  app.post("/stops/edits", operation(), async (c) => {
+    const [d, bad] = await parse(c, editBody);
+    if (bad) return bad;
+    const db = tripData();
+    const user = c.get("userId");
+    const had = await byId(db, d.id);
+    if (had) return sameEdit(had, d, user) ? c.json(out(had)) : err(c, 409, "This edit id was used for another change");
+    const outside = await outsideWindow(c, [d.date, d.to_date]);
+    if (outside) return outside;
+    /** rename: the place the stop already has, when the rename keeps its address. */
+    let carried: string | undefined;
+    // A rename takes a stop added in the app (its key is its add's date and id), still waiting to go into a day file.
+    if (d.action === "rename") {
+      const add = await byId(db, d.stop_key!.slice(11));
+      if (!add || add.action !== "add" || d.stop_key !== `${add.date}~${add.id}`) return err(c, 400, "Only a stop added in the app can be renamed");
+      // On the stop's own day, so the window above was checked against the day the rename changes (and the fold reads it there).
+      if (d.date !== add.date) return err(c, 400, "date: a rename is made on the day of the stop it renames");
+      if (add.reverted_at) return err(c, 409, "That stop was taken out");
+      if (add.applied_at) return err(c, 409, "This stop is already in the plan. Suggest another change to the group instead.");
+      // A place from our list keeps its own address: only a typed-in stop or an event takes a "Where".
+      if (add.item_id && !add.address && d.address) return err(c, 400, "address: a place from our list keeps its own address");
+      // The same address the stop has now keeps its place (a name-only change resends it): the rename carries that place along, so it
+      // is not listed as a new address to put on the map.
+      if (d.address) {
+        const last = await db.prepare(`SELECT ${READ_COLS} FROM stop_edits WHERE action='rename' AND stop_key=? AND reverted_at IS NULL ORDER BY set_at DESC, id DESC LIMIT 1`).bind(d.stop_key!).first<Row>();
+        const lastAddress = (last?.address as string | null | undefined) ?? undefined;
+        const lastItem = (last?.item_id as string | null | undefined) ?? undefined;
+        const addAddress = (add.address as string | null | undefined) ?? undefined;
+        const addItem = (add.item_id as string | null | undefined) ?? undefined;
+        const address = last && lastAddress !== undefined ? lastAddress : addAddress;
+        const place = last ? (lastItem ?? (lastAddress !== undefined && lastAddress !== addAddress ? undefined : addItem)) : addItem;
+        if (place && d.address === address) carried = place;
+      }
+    }
+    for (const id of [d.item_id, ...(d.refs ?? [])]) {
+      if (!id) continue;
+      const unknown = await requireKnownTarget(c, id, "items");
+      if (unknown) return unknown;
+    }
+    // Who a stop is for is stored as account ids, like the plan's own stops (a rename shows at once); the app sends the names it lists, or ids.
+    const group = d.stop_group ? groupIds(d.stop_group) : undefined;
+    if (d.stop_group && !group) return err(c, 400, "stop_group: only people on this trip can be named");
+    const row: StopEdit = { ...d, ...(carried ? { item_id: carried } : {}), set_by: c.get("user"), set_by_id: c.get("userId"), set_at: now() };
+    const values = [row.id, row.date, row.action, d.stop_key ?? null, d.item_id ?? carried ?? null, d.title ?? null, d.title_local ?? null, d.kind ?? null, group ?? null, d.time ?? null, d.note ?? null, d.to_date ?? null, user, row.set_at, d.end_time ?? null, d.refs ? JSON.stringify(d.refs) : null, d.member ?? null, d.optional === undefined ? null : d.optional ? 1 : 0, d.address ?? null];
+    const placeholders = "?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,NULL,?,?,?,?,?";
+    if (d.action === "rename") {
+      // Only while its add is still waiting: an add that went into a day file (or was undone) since the check above takes no rename.
+      const guarded = db
+        .prepare(`INSERT INTO stop_edits (${COLS}) SELECT ${placeholders} WHERE EXISTS (SELECT 1 FROM stop_edits WHERE id=? AND action='add' AND applied_at IS NULL AND reverted_at IS NULL)`)
+        .bind(...values, d.stop_key!.slice(11));
+      const sent = await commitIfChanged(c, [guarded], { status: 201, body: row });
+      if (sent.kind === "unchanged") return err(c, 409, "This stop changed meanwhile: it is in the plan now, or was taken out. Open the day again.");
+      if (sent.kind === "stored") await markDirty(db);
+      return sent.response;
+    }
+    const insert = db.prepare(`INSERT INTO stop_edits (${COLS}) VALUES (${placeholders})`).bind(...values);
+    const done = await commit(c, [insert], { status: 201, body: row });
+    if (done.kind === "stored") await markDirty(db);
+    return done.response;
+  });
+
+  /** Undo (`revert`) and Undo of the Undo (`restore`): while the edit's day isn't over. */
+  for (const action of ["revert", "restore"] as const) {
+    app.post(`/stops/edits/:id/${action}`, operation(), async (c) => {
+      const id = c.req.param("id");
+      if (!STOP_EDIT_ID.test(id)) return err(c, 400, "not an edit id");
+      const db = tripData();
+      const row = await byId(db, id);
+      if (!row) return err(c, 404, "No such change");
+      if (row.applied_at) return err(c, 409, "This change is already in the plan. Suggest another change to the group instead.");
+      const outside = await outsideWindow(c, [row.date as string, row.to_date as string | null]);
+      if (outside) return outside;
+      const reverted = action === "revert";
+      // Already so: nothing changes, and a retry works that out again.
+      if (Boolean(row.reverted_at) === reverted) return c.json(out(row));
+      const next = { ...row, reverted_at: reverted ? now() : null, reverted_by_id: reverted ? c.get("userId") : null };
+      const update = db.prepare("UPDATE stop_edits SET reverted_at=?, reverted_by_id=? WHERE id=?").bind(next.reverted_at, next.reverted_by_id, id);
+      const done = await commit(c, [update], { status: 200, body: out(next) });
+      if (done.kind === "stored") await markDirty(db);
+      return done.response;
+    });
+  }
+
+  // Triage wrote these edits into the day files (step 3g). Keys that changed carry Went / Skip and later edits over.
+  app.post("/triage/stop-edits/applied", async (c) => {
+    const [d, bad] = await parse(c, appliedBody);
+    if (bad) return bad;
+    const db = tripData();
+    const at = now();
+    const stmts = appliedStopEditStatements(db, d.applied, d.renames ?? {}, at);
+    const results = await db.batch(stmts);
+    const unmatched = d.applied.filter((_, i) => !results[i]?.meta.changes);
+    return c.json({ ok: true, applied: d.applied.length - unmatched.length, unmatched });
+  });
+
+  // Triage made places for events' typed addresses: each add refers to its place from now on, so readers get the pin at
+  // once, and once the event is in its day file the usual check (same item) keeps it from showing twice.
+  app.post("/triage/stop-edits/placed", async (c) => {
+    const [d, bad] = await parse(c, placedBody);
+    if (bad) return bad;
+    const db = tripData();
+    const unmatched = await placeStopEdits(db, d.placed);
+    if (unmatched.length < d.placed.length) await markDirty(db);
+    return c.json({ ok: true, placed: d.placed.length - unmatched.length, unmatched });
+  });
+
+  // Triage looked at edits that put a stop on a day after tomorrow (step 3h). Once each; `changeset` links the proposal it opened.
+  app.post("/triage/stop-edits/reviewed", async (c) => {
+    const [d, bad] = await parse(c, reviewedBody);
+    if (bad) return bad;
+    const db = tripData();
+    const at = now();
+    const results = await db.batch(d.reviewed.map((r) => db.prepare("UPDATE stop_edits SET reviewed_at=?, review_changeset=? WHERE id=? AND reviewed_at IS NULL").bind(at, r.changeset ?? null, r.id)));
+    const unmatched = d.reviewed.filter((_, i) => !results[i]?.meta.changes).map((r) => r.id);
+    if (unmatched.length < d.reviewed.length) await markDirty(db);
+    return c.json({ ok: true, reviewed: d.reviewed.length - unmatched.length, unmatched });
+  });
+}

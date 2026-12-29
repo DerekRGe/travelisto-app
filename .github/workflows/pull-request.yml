@@ -1,0 +1,360 @@
+# Pull request checks: every PR, docs-only ones too, re-run on each push to it (an older run on the same PR is cancelled).
+#
+# On GitHub's runners (CI_RUNNER_MODE unset or "hosted"):
+#
+#   changes ─▶ Verify ─┬ check         ┐
+#                      ├ worker-tests  ┼─▶ PR gate: the one check the `main` ruleset requires
+#                      └ smoke         ┘
+#
+# On the local runner (CI_RUNNER_MODE "local"), `PR gate` is the only job: it works out the scope and runs the checks
+# itself, in one checkout and one install (.github/actions/verify-local). The Mac takes one job at a time, so separate
+# jobs would only queue, each with its own runner start. `changes` and Verify show as skipped there.
+#
+# A pull request from a fork runs on GitHub's runners whatever CI_RUNNER_MODE says (roadmap O.18): every runner choice
+# and every per-mode condition below, and in verify.yml, holds the same three expressions, and workflow-gate.test.ts
+# checks that they do and what they choose for a fork's pull request and for one from this repository's own branch:
+#
+#   runs-on   [(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'hosted' || vars.CI_RUNNER_MODE || 'hosted']
+#   local     vars.CI_RUNNER_MODE == 'local' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+#   hosted    (vars.CI_RUNNER_MODE != 'local' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
+#
+# A pull request runs its own copy of this file, so a fork could still edit it to ask for the local runner: GitHub holds
+# an outside contributor's run until a maintainer approves it (.github/settings/actions.json), and the runner's own job
+# guard, which no pull request can change, refuses a fork's pull request anyway (ci/runner-guard.sh).
+#
+# There is no path filter on the trigger: a filtered-out run reports no check, and a required check that never reports
+# blocks the pull request for good. Instead the scope step sorts what the PR touches (.github/actions/pr-scope, which
+# runs app/scripts/pr-scope.ts), and the same table decides in both modes:
+#
+#   code    anything outside the three below           types, lint, unit tests, the build and smoke tests; and the
+#                                                      Worker tests, unless every code file is client-side only
+#   claude  anything under .claude/ (skills, hooks)    types, lint and the unit tests, which read the skills, the
+#                                                      hooks and settings.json (claude-config.test.ts, trip-skills)
+#   e2e     anything under app/e2e/ (browser tests)    the same: the e2e project is typechecked and linted there
+#   docs    docs/, a markdown file in the root           nothing but the gate, whose docs-drift step runs on every PR
+#
+# `PR gate` always reports: it fails unless the scope was worked out and every check the scope calls for passed. A
+# scope that is not plainly true or false fails the gate. The scope step also refuses an evidence manifest whose commit
+# is not the PR's head (app/scripts/evidence.ts). Deploying is separate (deploy.yml): validating a PR and shipping a
+# push to main are two decisions, and a push of docs, .claude/ or app/e2e/ alone ships nothing.
+#
+# The full browser suite does not run on PR pushes: it runs every night on the local runner (browser-tests.yml), and a
+# session runs the core journeys locally before a pull request is pushed. Merging to main deploys (deploy.yml).
+#
+# Both sides of a rename are classified (`git diff --no-renames`), so code moved into docs/ still needs Verify (Q.4).
+#
+# Preview versions are not wired (preview_urls is off in the Worker config; docs/hosting/deploy-pipeline.md).
+#
+# The scripts that decide are the BASE branch's: the scope step runs `git show "$BASE_SHA:app/scripts/pr-scope.ts"` (and
+# the base's evidence.ts), never the PR's copies, so a PR cannot edit pr-scope.ts to print code=false and skip Verify.
+# The gate's fix-or-feature check and label-change guard likewise run the base's app/scripts/pr-kind.ts.
+# With no base copy (the PR that introduces it), or one that prints an older format (no `claude=` or `e2e=` line), the
+# scope fails closed: every class is true. A PR that edits THIS file, or an action under .github/actions/, can still
+# change what runs: that is inherent to `pull_request` workflows (they run the PR's own workflow files), so a PR that
+# touches .github/ is read by a person before it merges (the ruleset does not enforce an approving review today).
+#
+# The checkouts leave out the evidence screenshots and the contents of old files (roadmap T.18): no job reads them, and
+# they were 89 MB of every fetch. The base's two scripts are then fetched by the scope action's first step when the PR
+# changed them.
+#
+# Secrets: none. Every job here runs PR code. The job's own read-only token goes to the scope action's first step and
+# to the gate's pr-kind steps, which run no PR code (the base's pr-kind.ts; only when the base has none, in the pull
+# request that brings it in, does the label-change guard run the pull request's own copy).
+name: Pull request checks
+run-name: "PR #${{ github.event.pull_request.number }} · ${{ github.event.pull_request.title }}"
+
+# `unlabeled` is in the list so the fix-or-feature check (O.12) re-runs when a label is taken off, which a swap from `fix`
+# to `feature` does. `labeled` is not (2026-12-29): opening a pull request with its label sends `opened` and `labeled`
+# together, so every one got a second run, which failed when it started before the first had finished. Nothing is lost for
+# a pull request opened with no label: its first run fails, and is re-run once the label is on (a label run would fail too,
+# since it needs a passed code run). The steps' conditions still name `labeled`, so adding it back would be safe.
+# On a label change only the "Fix or feature" step runs: `changes` and the install, build and test steps are skipped (the commit is
+# the same tree, which the run for its head commit already checked), and `PR gate` still reports so the required check
+# is never missing. A label run checks no code, so its gate also fails unless the newest earlier run for the same head
+# commit that ran the checks has finished and passed (`Code run before this label change`; a green label run can never
+# hide a red code run). Only runs of the same pull request count: another pull request with the same head commit cannot
+# stand in. If that run is still going, or was red and is re-run, re-run the label run's job afterwards. Label runs have
+# a concurrency group of their own (below), so they never cancel, displace or wait for a code run. Put the label on
+# when opening (`gh pr create --label fix`). Both steps run the base branch's app/scripts/pr-kind.ts (the gate's steps).
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, unlabeled]
+
+permissions:
+  contents: read
+
+# Code runs (a push, an open, a reopen) share `pull-request-<number>`, and a push cancels an older one. Label runs share
+# `pull-request-<number>-labels`: in the code runs' group a label event could take the one pending place and cancel a
+# code run waiting there. Within their own group a label run cancels nothing running (only a waiting label run, whose
+# answer the newer one gives again: it reads the labels from the API).
+concurrency:
+  group: ${{ format('pull-request-{0}{1}', github.event.pull_request.number, github.event.action == 'labeled' && '-labels' || github.event.action == 'unlabeled' && '-labels' || '') }}
+  cancel-in-progress: ${{ github.event.action != 'labeled' && github.event.action != 'unlabeled' }}
+
+jobs:
+  changes:
+    name: What changed
+    if: (vars.CI_RUNNER_MODE != 'local' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && github.event.action != 'labeled' && github.event.action != 'unlabeled'
+    runs-on: ${{ fromJSON('{"hosted":["ubuntu-latest"],"local":["trip-ci-verify"]}')[(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'hosted' || vars.CI_RUNNER_MODE || 'hosted'] }}
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+      claude: ${{ steps.scope.outputs.claude }}
+      e2e: ${{ steps.scope.outputs.e2e }}
+      worker: ${{ steps.scope.outputs.worker }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the manifest check walks the commits between a manifest's commit and the head
+          persist-credentials: false
+          filter: blob:none # no old file contents and no evidence screenshots: nothing here reads them (roadmap T.18)
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/evidence/**/*.webp
+            !/docs/evidence/**/*.png
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/.nvmrc
+      - id: scope
+        uses: ./.github/actions/pr-scope
+        with:
+          base: ${{ github.event.pull_request.base.sha }}
+          head: ${{ github.event.pull_request.head.sha }}
+          token: ${{ github.token }}
+
+  # Types, lint and the unit tests for any PR that is not docs-only; the Worker tests and the smoke build as the scope
+  # calls for them (the table in the header).
+  verify:
+    name: Verify
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.claude == 'true' || needs.changes.outputs.e2e == 'true'
+    uses: ./.github/workflows/verify.yml
+    with:
+      worker: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.worker != 'false' }}
+      smoke: ${{ needs.changes.outputs.code == 'true' }}
+
+  # The check the `main` ruleset requires (.github/settings/main-ruleset.json). Its name must not change without the file.
+  gate:
+    name: PR gate
+    needs: [changes, verify]
+    # It reports whatever happened to the jobs before it (a skipped or failed one must not leave the required check
+    # missing), but not `always()`: a job with `always()` cannot be cancelled, and on the local runner this job is ten
+    # minutes of work that a newer push to the pull request must be able to stop.
+    if: ${{ !cancelled() }}
+    runs-on: ${{ fromJSON('{"hosted":["ubuntu-latest"],"local":["trip-ci-verify"]}')[(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'hosted' || vars.CI_RUNNER_MODE || 'hosted'] }}
+    # On GitHub's runners: reading the results, and the install and docs-drift check (O.20); on the local runner this job
+    # is all of Verify.
+    timeout-minutes: ${{ vars.CI_RUNNER_MODE == 'local' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 25 || 6 }}
+    # `pull-requests: read` is for the fix-or-feature step, which reads the pull request's labels and changed files.
+    # `actions: read` is for the label-change guard, which reads the earlier runs for the commit and their jobs.
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    steps:
+      # Fix or feature (O.12, CONTRIBUTING.md): the pull request needs exactly one of the labels `fix` and `feature`, and
+      # a feature that changes the app's screens or components must add a `useSwitch(` call there. It runs first so its
+      # message is not hidden behind a failure below. The checkout and Node are for it (and, on the local runner, for
+      # everything after it).
+      - if: vars.CI_RUNNER_MODE == 'local' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the manifest check and the pages' "updated" dates read git history
+          persist-credentials: false
+          filter: blob:none # no old file contents and no evidence screenshots: nothing here reads them (roadmap T.18)
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/evidence/**/*.webp
+            !/docs/evidence/**/*.png
+      - if: (vars.CI_RUNNER_MODE != 'local' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          filter: blob:none # no old file contents and no evidence screenshots: nothing here reads them (roadmap T.18)
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/evidence/**/*.webp
+            !/docs/evidence/**/*.png
+      - if: (vars.CI_RUNNER_MODE != 'local' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/.nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      # The label check and the label-change guard run the BASE branch's app/scripts/pr-kind.ts, never the pull request's
+      # copy: a pull request that edits only pr-kind.ts must not change the required gate's verdict (as with pr-scope.ts,
+      # .github/actions/pr-scope). This step gets that copy from the API by its git id into the runner's temporary folder,
+      # and checks the bytes against the id. A base with no pr-kind.ts (the pull request that brings the check in) gives
+      # `base=false`; anything it cannot read fails the job, so "could not be read" is never taken for "the base has none".
+      - name: The base branch's pr-kind.ts
+        id: kind-script
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          fail() { echo "::error title=Fix or feature::$1 Re-run the job."; exit 1; }
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || fail "The base commit '$BASE_SHA' is not a commit id."
+          id=$(gh api "repos/${REPO}/contents/app/scripts?ref=${BASE_SHA}" --jq '[.[] | select(.type == "file" and .name == "pr-kind.ts") | .sha][0] // ""') || fail "The base's app/scripts could not be listed."
+          if [ -z "$id" ]; then echo "base=false" >> "$GITHUB_OUTPUT"; echo "The base has no app/scripts/pr-kind.ts."; exit 0; fi
+          [[ "$id" =~ ^[0-9a-f]{40}$ ]] || fail "The base's pr-kind.ts has no git id ('$id')."
+          gh api "repos/${REPO}/git/blobs/${id}" -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/pr-kind.ts" || fail "The base's pr-kind.ts ($id) could not be fetched."
+          got=$(git hash-object "$RUNNER_TEMP/pr-kind.ts") || fail "The base's pr-kind.ts could not be hashed."
+          [ "$got" = "$id" ] || fail "The base's pr-kind.ts: asked for $id and received $got."
+          echo "base=true" >> "$GITHUB_OUTPUT"
+          echo "The base's pr-kind.ts was fetched ($id)."
+      # With no base copy, this is the pull request that brings the check in: its label is not checked (it would be judged
+      # by its own new rule, CONTRIBUTING.md), with a notice saying so.
+      - name: Fix or feature
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_KIND: ${{ steps.kind-script.outputs.base }}
+        run: |
+          case "$BASE_KIND" in
+            true) node "$RUNNER_TEMP/pr-kind.ts" ;;
+            false) echo "::notice title=Fix or feature::The base branch has no app/scripts/pr-kind.ts: this pull request brings the check in, so its own label is not checked (CONTRIBUTING.md)." ;;
+            *) echo "::error title=Fix or feature::No answer on the base's pr-kind.ts ('$BASE_KIND')."; exit 1 ;;
+          esac
+      # Tests weakened (V.6, CONTRIBUTING.md): a pull request that takes an `expect`, a test or a test file out, or loosens a
+      # matcher, needs a `Tests weakened:` section in its body with a reason line per file. Like pr-kind.ts, the script is
+      # the BASE branch's, fetched by its git id and checked against it; with none (the pull request that brings it in) the
+      # check is skipped with a notice. It reads the body from the API each time, so editing the body and re-running the
+      # job is enough (a body edit starts no run by itself); it also runs on a label change, which costs nothing.
+      - name: The base branch's test-weakened.ts
+        id: weakened-script
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          fail() { echo "::error title=Tests weakened::$1 Re-run the job."; exit 1; }
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || fail "The base commit '$BASE_SHA' is not a commit id."
+          id=$(gh api "repos/${REPO}/contents/app/scripts?ref=${BASE_SHA}" --jq '[.[] | select(.type == "file" and .name == "test-weakened.ts") | .sha][0] // ""') || fail "The base's app/scripts could not be listed."
+          if [ -z "$id" ]; then echo "base=false" >> "$GITHUB_OUTPUT"; echo "The base has no app/scripts/test-weakened.ts."; exit 0; fi
+          [[ "$id" =~ ^[0-9a-f]{40}$ ]] || fail "The base's test-weakened.ts has no git id ('$id')."
+          gh api "repos/${REPO}/git/blobs/${id}" -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/test-weakened.ts" || fail "The base's test-weakened.ts ($id) could not be fetched."
+          got=$(git hash-object "$RUNNER_TEMP/test-weakened.ts") || fail "The base's test-weakened.ts could not be hashed."
+          [ "$got" = "$id" ] || fail "The base's test-weakened.ts: asked for $id and received $got."
+          echo "base=true" >> "$GITHUB_OUTPUT"
+          echo "The base's test-weakened.ts was fetched ($id)."
+      - name: Tests weakened
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_WEAKENED: ${{ steps.weakened-script.outputs.base }}
+        run: |
+          case "$BASE_WEAKENED" in
+            true) node "$RUNNER_TEMP/test-weakened.ts" ;;
+            false) echo "::notice title=Tests weakened::The base branch has no app/scripts/test-weakened.ts: this pull request brings the check in, so it is not checked (CONTRIBUTING.md)." ;;
+            *) echo "::error title=Tests weakened::No answer on the base's test-weakened.ts ('$BASE_WEAKENED')."; exit 1 ;;
+          esac
+      # A label change checks no code, so this run's green would be empty. It fails unless the newest earlier run of this
+      # pull request for this same commit that ran the checks (a push, an open or a reopen) finished and passed
+      # (pr-kind.ts guardLabelRun). The base's copy; with none (the pull request that brings it in, which changes this file
+      # and so is read by a person before it merges) the pull request's own, so a label run is never left unguarded.
+      - name: Code run before this label change
+        if: github.event.action == 'labeled' || github.event.action == 'unlabeled'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_KIND: ${{ steps.kind-script.outputs.base }}
+        run: |
+          case "$BASE_KIND" in
+            true) node "$RUNNER_TEMP/pr-kind.ts" guard ;;
+            false) node app/scripts/pr-kind.ts guard ;;
+            *) echo "::error title=Code run::No answer on the base's pr-kind.ts ('$BASE_KIND')."; exit 1 ;;
+          esac
+      # GitHub's runners: the other two jobs did the work, and this one reads their results.
+      - if: (vars.CI_RUNNER_MODE != 'local' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && github.event.action != 'labeled' && github.event.action != 'unlabeled'
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          VERIFY: ${{ needs.verify.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          CLAUDE: ${{ needs.changes.outputs.claude }}
+          E2E: ${{ needs.changes.outputs.e2e }}
+        run: |
+          if [ "$CHANGES" != "success" ]; then echo "The scope check did not pass ($CHANGES)."; exit 1; fi
+          for v in "$CODE" "$CLAUDE" "$E2E"; do
+            if [ "$v" != "true" ] && [ "$v" != "false" ]; then echo "The scope check gave no clear answer (code='$CODE' claude='$CLAUDE' e2e='$E2E')."; exit 1; fi
+          done
+          # Verify whenever the PR is not docs-only; it runs the parts the scope calls for.
+          if [ "$CODE" = "true" ] || [ "$CLAUDE" = "true" ] || [ "$E2E" = "true" ]; then
+            if [ "$VERIFY" != "success" ]; then echo "Verify did not pass ($VERIFY)."; exit 1; fi
+          elif [ "$VERIFY" != "skipped" ]; then echo "Verify ran for a docs-only pull request ($VERIFY)."; exit 1; fi
+          echo "Passed: code=$CODE claude=$CLAUDE e2e=$E2E (Verify $VERIFY)."
+      # The local runner: the scope and the checks, in the checkout made at the top of the job.
+      - id: scope
+        if: vars.CI_RUNNER_MODE == 'local' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.event.action != 'labeled' && github.event.action != 'unlabeled'
+        uses: ./.github/actions/pr-scope
+        with:
+          base: ${{ github.event.pull_request.base.sha }}
+          head: ${{ github.event.pull_request.head.sha }}
+          token: ${{ github.token }}
+      - name: Decide what to run
+        id: plan
+        if: vars.CI_RUNNER_MODE == 'local' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.event.action != 'labeled' && github.event.action != 'unlabeled'
+        env:
+          CODE: ${{ steps.scope.outputs.code }}
+          CLAUDE: ${{ steps.scope.outputs.claude }}
+          E2E: ${{ steps.scope.outputs.e2e }}
+          WORKER: ${{ steps.scope.outputs.worker }}
+        run: |
+          for v in "$CODE" "$CLAUDE" "$E2E" "$WORKER"; do
+            if [ "$v" != "true" ] && [ "$v" != "false" ]; then echo "The scope check gave no clear answer (code='$CODE' claude='$CLAUDE' e2e='$E2E' worker='$WORKER')."; exit 1; fi
+          done
+          checks=false; worker=false; smoke=false
+          if [ "$CODE" = "true" ] || [ "$CLAUDE" = "true" ] || [ "$E2E" = "true" ]; then checks=true; fi
+          if [ "$CODE" = "true" ]; then smoke=true; worker=$WORKER; fi
+          printf 'checks=%s\nworker=%s\nsmoke=%s\n' "$checks" "$worker" "$smoke" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE claude=$CLAUDE e2e=$E2E worker=$WORKER: unit checks $checks, Worker tests $worker, build and smoke $smoke."
+      - if: vars.CI_RUNNER_MODE == 'local' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.event.action != 'labeled' && github.event.action != 'unlabeled' && steps.plan.outputs.checks == 'true'
+        uses: ./.github/actions/verify-local
+        with:
+          unit: 'true'
+          worker: ${{ steps.plan.outputs.worker }}
+          smoke: ${{ steps.plan.outputs.smoke }}
+      # Docs drift (O.20, app/scripts/docs-drift.ts): AGENTS.md's map, links, `npm run` names, the configuration reference
+      # and the skills' headers. On every pull request, docs-only ones included (they run no unit tests, which also run
+      # it), in both runner modes; not on a label change, which changes no file. It reads the skills' headers with a
+      # package, so it needs the install: last in the job, so that on the local runner a pull request with code reuses
+      # Verify's; otherwise scripts/ci-install.ts installs here (the runner's own cache on the local runner, `npm ci` on
+      # GitHub's).
+      - name: Docs drift
+        if: github.event.action != 'labeled' && github.event.action != 'unlabeled'
+        working-directory: app
+        run: |
+          if [ ! -d node_modules ]; then node scripts/ci-install.ts; fi
+          npm run docs-drift
+      # Dependencies are watched (A.4, audit CI-01), with .github/dependabot.yml. `npm audit` reads only package-lock.json and
+      # asks the registry, so it needs no install and no secret; it runs on every pull request in both runner modes, not on a
+      # label change. It fails on a high or critical advisory in what ships (`--omit=dev`); a lower one is Dependabot's to
+      # raise. Not `npm run audit`: that is the repository's test-quality audit.
+      - name: Dependency audit
+        if: github.event.action != 'labeled' && github.event.action != 'unlabeled'
+        working-directory: app
+        run: npm audit --omit=dev --audit-level=high
+      # GitHub's dependency review needs a public repository (or a paid security plan), so it is skipped while this one is
+      # private (roadmap O.23 turns it on with the rest of the public-repository settings). It reads the pull request's
+      # dependency diff from the API with the job's read-only token, runs no pull request code, and posts no comment.
+      - name: Dependency review
+        if: github.event.repository.private != true && github.event.action != 'labeled' && github.event.action != 'unlabeled'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: never
+      - if: failure() && vars.CI_RUNNER_MODE == 'local' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-traces
+          path: app/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

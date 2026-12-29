@@ -1,0 +1,8 @@
+id,topic,kind,title,body,phrase,steps,source_type,source_url,checked,added_by,added_on,backlog_id,status,reason,decided_on
+tip-fuel,around,do,Fill up before the coast,"There are few petrol stations between Lorne and Port Campbell, and they close early.",,,research,,,seed-alex,2026-12-10,,active,,
+tip-bends,around,know,Allow extra time on the bends,"The coast road looks short on the map but is slow; pull over to let faster cars pass.",,,research,,,,2026-12-10,,active,,
+tip-parking,money,know,Parking at the lookouts is paid,"Use a card at the machine; keep a few coins in case it is down.",,,research,,,,2026-12-10,,active,,
+tip-layers,packing,do,Pack layers,"The coast is windy even on a warm day.",,,research,,,,2026-12-10,,active,,
+tip-signal,phone,fix,No signal on the cliffs,,,Open the offline map before you leave town | Share the route with someone at home,research,,,,2026-12-10,,active,,
+tip-roo,around,avoid,Avoid driving at dusk in the forest,"Kangaroos and wallabies cross the road after sunset.",,,research,,,,2026-12-10,,active,,
+tip-old-pass,around,avoid,Buy a parks pass,"A pass is not needed for the lookouts.",,,research,,,,2026-12-10,,rejected,There is no entry fee for the lookouts,2026-12-11

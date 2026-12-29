@@ -1,0 +1,13 @@
+# Browser journeys (`app/e2e/`)
+
+- **One project by default.** A spec with no tag runs in the phone project only. Tag a test `@layout` when its answer depends on the screen (it runs on both), `@laptop` when the thing exists only on a laptop (the sidebar, a keyboard shortcut). Never skip by project, `isMobile` or browser, and never gate a test on an environment variable: `scripts/test-audit.ts` fails on both.
+- **A changed behaviour changes its test in the same commit.** Before you change what a page shows or does, search this folder for the words, roles and addresses involved. Update the test that pinned the old behaviour, or delete it. A test that asserts something is absent proves nothing once no code can draw that thing: delete it.
+- **Cheapest layer first.** A rule (who may do what, what a function answers, how a list sorts) is a unit or Worker test. A journey is for what only a browser shows: a person getting through real pages, layout, offline, two devices. If a unit test already holds the rule, do not repeat it here.
+- **Core (`@core`) is for journeys the trip cannot work without:** sign-in and invitations, one trip not seeing another, money, publishing the plan, a write made offline. A pull request runs them, so each must earn its seconds. Everything else runs in the full suite.
+- **A deleted or weakened test gets one line of reason in the pull request.** No asking first (decided 2026-12-11). The reason goes in the body's `Tests weakened:` section, one line per file: the `PR gate` counts dropped `expect`s, removed tests, deleted test files and loosened matchers against the base, and fails without it (`app/scripts/test-weakened.ts`, CONTRIBUTING.md).
+- **Run only the specs you wrote or touched,** one run at a time: `npx playwright test e2e/<file>.spec.ts`. A run builds the app once when it starts (`e2e/serve-built.ts`), so it tests the code as it was then; its server's output is in `.e2e/server.log`.
+- **Which specs a change can affect:** `npm run e2e:related -- <files>` (add `--list` to only print). It reads `e2e/related-map.json` (which pages each spec opens); a shared file answers the core journeys. After adding a spec or a page, remake the map with `npm run e2e:map` (a full run); the command says when the map is older than a spec.
+- **Shared state.** Journeys share one database per trip. Make what you need through the API with a unique name, and remove it in `finally` or `afterEach`. A journey that replaces or publishes the second trip's plan takes the lock in `plan-trip-lock.ts`.
+- **No screenshot scripts here.** A script that only takes pictures goes under `app/scripts/`.
+
+Why and what was measured: `docs/development/testing.md`.

@@ -1,0 +1,35 @@
+{
+  "trips": [
+    {
+      "name": "lisbon-porto",
+      "shape": "many-cities",
+      "primary": true,
+      "summary": "Six days in Portugal (Lisbon, Sintra, Porto) at the start of a trip from Melbourne to Portugal and Spain: flights, a hire car, three places to stay."
+    },
+    {
+      "name": "portugal-spain",
+      "shape": "many-cities",
+      "summary": "The full three weeks from Melbourne: Lisbon (with Sintra), Porto, Seville, Granada, Madrid and Barcelona, with long-haul flights, trains between cities and a place to stay in each."
+    },
+    {
+      "name": "osaka-days",
+      "shape": "one-base",
+      "summary": "Eight nights in one Osaka hotel with day trips by train to Kyoto, Nara and Kobe, from Toronto via Tokyo; places also in Japanese."
+    },
+    {
+      "name": "southwest-loop",
+      "shape": "road-trip-long",
+      "summary": "Seventeen nights by hire car from Los Angeles through eleven desert towns (Grand Canyon, Monument Valley, Moab, Bryce, Zion, Las Vegas, Death Valley), across three time zones, flown in from Toronto."
+    },
+    {
+      "name": "great-ocean-road",
+      "shape": "road-trip-short",
+      "summary": "A Labour Day long weekend drive from Melbourne along the Great Ocean Road: our own car, two nights (Lorne, Port Campbell), the Twelve Apostles and home inland."
+    },
+    {
+      "name": "calgary-visit",
+      "shape": "visitors",
+      "summary": "Ten days in Calgary in July: two visitors fly in from Mexico City and Sydney to stay at the hosts' home, with a day in the badlands and one night in Banff and Lake Louise."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+# An idea for the app, filed by hand. The app's own "Send feedback" makes an issue with the same sections (app/worker/feedback-issue.ts):
+# Idea, Where, Reporter. This is about the app itself; a trip's own Ideas are made inside the trip.
+name: An idea for the app
+description: Something you wish the app did, or did better.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Idea
+      description: What you would like. The first line becomes the title, so start with a short sentence.
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where
+      description: "Where in the app it would help, as a list: area (portal, trip, admin, sign-in or email), the page, the app version, language, role, device, browser and screen width. Never an email address, a name or a booking reference."
+  - type: input
+    id: reporter
+    attributes:
+      label: Reporter
+      description: "Your account id and role, if you have them. Never a name or an email address."

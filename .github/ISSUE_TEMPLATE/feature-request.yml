@@ -1,0 +1,27 @@
+name: A feature for the engine
+description: Something the app could do that it does not, or do better.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is a small personal project, built for one family's trips and shared as it is. A new feature is welcome when it fits the product's purpose (PRODUCT.md); some things were left out on purpose (docs/development/architecture.md, "Left out"). Never paste personal data.
+  - type: textarea
+    id: need
+    attributes:
+      label: What you are trying to do
+      description: The situation first, before the solution. Who is doing it, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+  - type: dropdown
+    id: help
+    attributes:
+      label: Would you build it?
+      options:
+        - No, I am only asking
+        - Yes, with guidance
+        - Yes, I already have a pull request

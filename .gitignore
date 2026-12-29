@@ -1,0 +1,56 @@
+# Secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+!.dev.vars.example
+*.p8
+*.pem
+
+# Sensitive documents: never commit
+private/
+
+# Real trips' people and places for the trip-neutral check (app/scripts/trip-neutral.rules.ts): kept on the maintainer's machine only
+app/scripts/trip-neutral.private.json
+
+# Local Claude settings and worktrees
+.claude/settings.local.json
+.claude/worktrees/
+.claude/scheduled_tasks.lock
+
+# A self-hoster's own deployment configuration: a copy of app/wrangler.example.jsonc (docs/hosting/self-hosting.md)
+app/wrangler.deploy.jsonc
+
+# Build and tools
+node_modules/
+dist/
+.wrangler/
+test-results/
+playwright-report/
+
+# OS
+.DS_Store
+
+# Trip database exports and backups (scripts/trip-db.ts): they hold personal data. Keep them outside the repository.
+*-????????T??????.sql
+*.sql.gz
+
+# CodeGraph index (local tool, built per machine)
+.codegraph/
+
+# Impeccable (design skill): local and run-time files only. Its shared files stay committable:
+# .impeccable/config.json, design.json, surfaces/, live/config.json and critique/ignore.md.
+.impeccable/config.local.json
+.impeccable/hook.cache.json
+.impeccable/screenshots/
+.impeccable/review/
+.impeccable/questions/
+.impeccable/mocks/
+.impeccable/build/
+.impeccable/live/*
+!.impeccable/live/config.json
+.impeccable/critique/*
+!.impeccable/critique/ignore.md
+
+# The maintainer's personal Claude Code workflow (AGENTS.md holds the shared rules)
+CLAUDE.local.md

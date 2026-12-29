@@ -1,0 +1,58 @@
+/** The journal as a conversation: photos first, reactions and replies, translations, and what's new. */
+export const journal = {
+  // Composer, photos first
+  addPhotosFirst: "Add photos",
+  addPhotosHint: "From your camera roll, or take one now",
+  optional: "(optional)",
+  needsSomething: "Add a photo or a few words to post.",
+  photo: "Photo",
+  photoButton: "Add photos to the journal",
+  // Shared posts
+  addYourPhotos: "Add your photos",
+  addYourPhotosTo: (author: string) => `Add your photos to ${author}'s post`,
+  addYourPhotosBody: "They'll show on this post with your name on them.",
+  addPhotosSubmit: (n: number) => (n === 1 ? "Add 1 photo" : `Add ${n} photos`),
+  photoBy: (name: string) => `Photo: ${name}`,
+  addingTo: (author: string) => `Adding your photos to ${author}'s post`,
+  removePhoto: "Remove this photo",
+  removePhotoAsk: "Remove this photo from the post?",
+  removePhotoFailed: "That photo couldn't be removed.",
+  photosQueued: "Your photos will be added as soon as they've sent.",
+  // Reactions and replies
+  reactionsLabel: "Reactions",
+  reactionNames: { heart: "Love", laugh: "Funny", wow: "Wow", clap: "Applause" },
+  react: (name: string, by: string) => (by ? `${name}: ${by}` : name),
+  reactFailed: "That reaction couldn't be saved. Check your connection.",
+  replies: "Replies",
+  replyLabel: "Write a reply",
+  replyPlaceholder: "Write a reply",
+  send: "Send",
+  replyFailed: "Your reply couldn't be sent. Check your connection and try again.",
+  deleteReply: "Delete reply",
+  replyDeleteFailed: "That reply couldn't be deleted.",
+  charsLeft: (n: number) => `${n} characters left`,
+  // Translation
+  translated: "Translated",
+  seeOriginal: "See original",
+  original: "Original",
+  seeTranslation: "See translation",
+  // Freshness
+  order: "Order",
+  latest: "Latest",
+  byDay: "By day",
+  newSince: (n: number) => (n === 1 ? "1 new since your last visit" : `${n} new since your last visit`),
+  earlier: "Earlier",
+  newTag: "New",
+  about: (day: string) => `About ${day}`,
+  postedLater: (n: number) => (n === 1 ? "posted the next day" : `posted ${n} days later`),
+  /** One meta line on a post: "posted 1 Dec" when it came later, "posted 10:35 pm" on the day. Tap shows both clocks. */
+  postedOn: (day: string) => `posted ${day}`,
+  postedAtTime: (time: string) => `posted ${time}`,
+  showTimes: "Show when it was posted",
+  reply: "Reply",
+  replyTo: (author: string) => `Reply to ${author}`,
+  activity: (n: number) => (n === 1 ? "1 new" : `${n} new`),
+  activityLabel: (posts: number, responses: number) =>
+    [posts ? (posts === 1 ? "1 new post" : `${posts} new posts`) : "", responses ? (responses === 1 ? "1 new reaction or reply" : `${responses} new reactions and replies`) : ""].filter(Boolean).join(", "),
+  dayCount: (posts: number, photos: number) => [posts === 1 ? "1 post" : `${posts} posts`, photos ? (photos === 1 ? "1 photo" : `${photos} photos`) : ""].filter(Boolean).join(" · "),
+};

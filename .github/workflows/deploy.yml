@@ -1,0 +1,242 @@
+# Deploy the engine: every push to main (and "Run workflow" to redeploy by hand).
+#
+#   Already tested? ─▶ Verify ─┬ check         ┐
+#                              ├ worker-tests  ┼─▶ Deploy: D1 migrations → the exact artifact smoke tested
+#                              └ smoke         ┘
+#
+# A merge to main carries code its pull request has just passed, so the first job asks whether that is so
+# (.github/actions/already-tested: the merge commit's tree is the pull request head's tree, and the pull request's
+# checks passed there). When it is, Verify runs only the build and the smoke tests, whose artifact is what ships;
+# when it is not, or cannot be told, Verify runs everything (decided 2026-12-07, docs/decisions.md). Only a push
+# reuses a result: "Run workflow" always runs everything, so there is a way to test main in full by hand.
+#
+# On the local runner (CI_RUNNER_MODE "local") Verify is one job that runs the same commands (verify.yml).
+#
+# Pull requests have their own run (pull-request.yml); the full browser suite runs every night on the local runner, and by hand (browser-tests.yml).
+#
+# The switch: Verify always runs; the Deploy job runs only when the repository VARIABLE DEPLOY_ENABLED is "true"
+# (Settings → Secrets and variables → Actions → Variables; it is "true" since the first deploy). Without it the job
+# shows as skipped and the run is green. A variable is used because a job-level `if` cannot read a secret. Once it is "true", a missing or wrong
+# secret fails the run loudly, as it should. Setup, in order: docs/hosting/deploy-pipeline.md.
+#
+# Secrets: they sit in the main-only `production` environment and on the single steps that need them; no install
+# or build runs with them (the build already happened in Verify: its smoke job, or the one job on the local runner).
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    # Docs, agent setup and the browser tests change nothing that is built or deployed. Validating
+    # is separate: a pull request that changes only .claude/ or app/e2e/ already ran its checks (pull-request.yml)
+    # and the ruleset admits nothing to main without them, so a push of only these needs no Verify and no deploy.
+    # Whether this filter also looks at the OLD path of a renamed file is not documented by GitHub. A push that does
+    # nothing but move live code into one of these paths may therefore start no run: it deploys with the next merge
+    # that changes code, or by hand ("Run workflow"). A second workflow watched for that case on every push to main
+    # until 2026-12-07 (docs/decisions.md); it was removed so that main shows one run per push.
+    paths-ignore: ["docs/**", ".claude/**", "app/e2e/**", "*.md"]
+  workflow_dispatch:
+    inputs:
+      verify_only:
+        description: Verify and check artifact transfer without deploying
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One policy (H.14): the latest eligible SHA wins.
+#  - One run at a time (the group is the whole workflow, so Verify queues too), and a running run is never
+#    cancelled (cancel-in-progress stays false): a deploy must not stop between its migration and its upload.
+#  - GitHub keeps only the NEWEST waiting run of a group and cancels the older waiting ones, so a burst of pushes
+#    deploys the first (already running) and the last. Not every push deploys; that is intended, since the last one
+#    contains the others.
+#  - Eligibility is checked again inside the serialized Deploy job, before the migration: it deploys only if its SHA
+#    is still the tip of main, or main has moved on only by files this workflow ignores (paths-ignore above; such a
+#    push starts no run of its own, so nothing newer would deploy). Otherwise it ends green with a notice and the
+#    newer run deploys.
+concurrency:
+  # Verification trials cannot displace a pending production run.
+  group: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_only && format('verify-artifact-{0}', github.ref) || 'deploy-production' }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  # Its script never fails on a doubt: any answer but a proven yes is "no", and Verify then runs everything. If the job
+  # itself fails (the runner, the checkout), the run stops red before Verify and nothing deploys: re-run it.
+  tested:
+    name: Already tested?
+    runs-on: ${{ fromJSON('{"hosted":["ubuntu-latest"],"local":["trip-ci-verify"]}')[vars.CI_RUNNER_MODE || 'hosted'] }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      tested: ${{ steps.find.outputs.tested }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          filter: blob:none # no old file contents and no evidence screenshots: nothing here reads them (roadmap T.18)
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/evidence/**/*.webp
+            !/docs/evidence/**/*.png
+      - id: find
+        uses: ./.github/actions/already-tested
+        with:
+          sha: ${{ github.sha }}
+          token: ${{ github.token }}
+
+  verify:
+    name: Verify
+    needs: [tested]
+    uses: ./.github/workflows/verify.yml
+    with:
+      unit: ${{ github.event_name != 'push' || needs.tested.outputs.tested != 'true' }}
+      worker: ${{ github.event_name != 'push' || needs.tested.outputs.tested != 'true' }}
+
+  check-artifact:
+    name: Verify artifact transfer
+    needs: [verify]
+    if: github.event_name == 'workflow_dispatch' && inputs.verify_only
+    runs-on: ${{ fromJSON('{"hosted":["ubuntu-latest"],"local":["trip-ci-verify"]}')[vars.CI_RUNNER_MODE || 'hosted'] }}
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: app-dist
+          path: app
+      - run: cd app && sha256sum --quiet -c dist.sha256
+        working-directory: .
+
+  deploy:
+    name: Deploy
+    needs: [verify]
+    if: github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true' && inputs.verify_only != true
+    # The deploy secrets live in this environment, which only main may use (docs/hosting/deploy-pipeline.md).
+    environment:
+      name: production
+    runs-on: ${{ fromJSON('{"hosted":["ubuntu-latest"],"local":["trip-ci-deploy"]}')[vars.DEPLOY_RUNNER_MODE || 'hosted'] }}
+    timeout-minutes: 20
+    steps:
+      # Eligibility, again, now that this run holds the deploy slot (read-only: the default token has contents: read).
+      # An API error fails the job loudly; it never guesses.
+      # This step is first, before the checkout and before any secret is in scope, so `app/` does not exist yet on the
+      # fresh runner: it must not inherit the workflow's `working-directory: app` (bash could not even start).
+      - name: Check this commit is still the one to deploy
+        id: eligible
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cmp=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${SHA}...main")
+          status=$(jq -r .status <<<"$cmp")
+          # Files main has gained since this SHA that would start a run of this workflow (the paths-ignore list above).
+          # Only a file's NEW path counts. A rename of code into docs/ may start no run of its own (see the trigger),
+          # and standing down for a run that never comes would leave this commit undeployed too.
+          live=$(jq '[(.files // [])[] | .filename | select((test("^(docs|\\.claude|app/e2e)/") or test("^[^/]+\\.md$")) | not)] | length' <<<"$cmp")
+          # The compare API lists at most 300 files, so a list that long may hide a file that starts a run.
+          full=$(jq '((.files // []) | length) >= 300' <<<"$cmp")
+          if [ "$status" = identical ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            echo "deploy=true: this commit is main's tip"
+          elif [ "$status" = ahead ] && [ "$live" = 0 ] && [ "$full" = false ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            echo "deploy=true: main moved on only by files the deploy ignores"
+          elif [ "$status" = ahead ] && [ "$live" = 0 ]; then
+            # Only ignored files in the part of the list we can see, but the list is cut off. Deploy: if a newer run
+            # exists it follows and replaces this one (migrations are additive), and if none does, nothing else would.
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::${SHA}: main has gained 300 or more files, so the list is cut off and cannot be proven to be only ignored files. Deploying this commit; a newer run, if there is one, deploys after it."
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::${SHA} is no longer the tip of main (${status}, ${live} newer changed files that start a run); the newer run deploys it. Nothing was migrated or uploaded."
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.eligible.outputs.deploy == 'true'
+        with:
+          persist-credentials: false
+          filter: blob:none # no old file contents and no evidence screenshots: nothing here reads them (roadmap T.18)
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/evidence/**/*.webp
+            !/docs/evidence/**/*.png
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.eligible.outputs.deploy == 'true'
+        with:
+          node-version-file: app/.nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci --ignore-scripts
+        if: steps.eligible.outputs.deploy == 'true'
+      # The artifact the smoke job tested. Nothing is built here.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: steps.eligible.outputs.deploy == 'true'
+        with:
+          name: app-dist
+          path: app
+      - run: sha256sum --quiet -c dist.sha256
+        if: steps.eligible.outputs.deploy == 'true'
+      # Migrations are additive only (docs/development/architecture.md → Releases), so the running worker keeps working until
+      # the new one is live. The database is named by its binding (DB), not its name, so a deployment with its own
+      # database name needs no change here (roadmap O.17). The script passes the repository variable WRANGLER_CONFIG on
+      # as `--config` when it is set (scripts/wrangler-run.ts), the file the build read; unset, plain wrangler as before.
+      - name: Apply D1 migrations
+        if: steps.eligible.outputs.deploy == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_CONFIG: ${{ vars.WRANGLER_CONFIG }}
+        run: npm run db:migrate:remote
+      # Nothing has written to dist since the first check; this one is the last word before the upload.
+      - run: sha256sum --quiet -c dist.sha256
+        if: steps.eligible.outputs.deploy == 'true'
+      - name: Deploy the tested artifact
+        if: steps.eligible.outputs.deploy == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy
+      # The deploy is judged after it is live (roadmap A.3): the health route reads the shared D1 and answers 503 when it cannot,
+      # so a deploy that uploads and then fails is a red run, not something a person finds. The address is the repository
+      # variable HEALTH_URL (the PORTAL's full address, https://<portal host>/api/health: it has no trip lookup in front of it),
+      # read through `env:` and never put into the script text. Unset, the step says so and passes, so a fork's pipeline is
+      # unchanged. A 200 only counts when its body carries this build's id (the first 8 characters of the commit, which is what
+      # the build stamps as `version`): the previous version can answer 200 for a few seconds while the new one spreads, and an
+      # old Worker has no `version` at all. Retries cover those seconds.
+      - name: Check the live deploy is healthy
+        if: steps.eligible.outputs.deploy == 'true'
+        env:
+          HEALTH_URL: ${{ vars.HEALTH_URL }}
+        run: |
+          set -u
+          if [ -z "${HEALTH_URL:-}" ]; then
+            echo "::notice::The repository variable HEALTH_URL is not set, so the live deploy was not checked. Set it to the health address (docs/hosting/deploy-pipeline.md)."
+            exit 0
+          fi
+          want=$(printf '%s' "$GITHUB_SHA" | cut -c1-8)
+          for attempt in 1 2 3 4 5 6; do
+            out=$(curl --silent --write-out '\n%{http_code}' --max-time 15 -- "$HEALTH_URL" || true)
+            code=$(printf '%s' "$out" | tail -n 1)
+            body=$(printf '%s' "$out" | head -n 1)
+            echo "attempt ${attempt}: HTTP ${code}"
+            if [ "$code" = 200 ]; then
+              if printf '%s' "$body" | grep -qF "\"version\":\"${want}\""; then
+                echo "The live deploy answers 200 and is build ${want}."
+                exit 0
+              fi
+              echo "It answers 200, but not as build ${want} yet: the previous version may still be serving."
+            fi
+            sleep 10
+          done
+          echo "::error::The health address never answered 200 as build ${want} after the deploy. The Worker is live: check it, or roll back (docs/hosting/deploy-pipeline.md section 6)."
+          exit 1

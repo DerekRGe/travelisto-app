@@ -1,0 +1,32 @@
+# A problem filed by hand. The app's own "Send feedback" makes an issue with the same sections (app/worker/feedback-issue.ts):
+# What happened, Expected, Where, Reporter. Keep the two in step.
+name: Something is wrong
+description: "A problem with the app: something broke, looked wrong or did not do what you expected."
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did and what you saw. The first line becomes the title, so start with a short sentence.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What you expected to happen instead.
+  - type: textarea
+    id: where
+    attributes:
+      label: Where
+      description: "Where in the app, as a list: area (portal, trip, admin, sign-in or email), the page, the app version, language, role, device, browser, screen width, online or offline, and the time. Never an email address, a name or a booking reference."
+      placeholder: |
+        - Area: trip
+        - Page: …
+        - Version: …
+  - type: input
+    id: reporter
+    attributes:
+      label: Reporter
+      description: "Your account id and role, if you have them. Never a name or an email address."

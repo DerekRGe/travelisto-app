@@ -1,0 +1,9 @@
+id,status,decided_on,reason,source,suggested_by,name_en,name_local,lat,lng,order,arrive,depart,nights,day_trip_from,weather_note,summary
+dest-lisbon,chosen,2026-12-10,,research/destinations/lisbon.md,triage,Lisbon,,38.7139,-9.1394,1,2028-04-18,2028-04-22,4,,"Warm and bright, about 12-22 C","Portugal's capital on the Tagus: four nights with trams, tiles and a day out to Sintra."
+dest-sintra,chosen,2026-12-10,,research/destinations/sintra.md,triage,Sintra,,38.7979,-9.3876,2,2028-04-20,,,lisbon,Cooler and misty in the hills,A day out by train from Lisbon: palaces in the forest above the coast.
+dest-porto,chosen,2026-12-10,,research/destinations/porto.md,triage,Porto,,41.1496,-8.6109,3,2028-04-22,2028-04-25,3,,"Mild with showers, about 10-20 C","The city on the Douro: a river cruise, cellars across the water and a hillside of tiles."
+dest-seville,chosen,2026-12-10,,research/destinations/seville.md,triage,Seville,,37.3891,-5.9845,4,2028-04-25,2028-04-28,3,,"Warm and dry, about 12-27 C","Orange blossom, the Alcázar and flamenco in Triana."
+dest-granada,chosen,2026-12-10,,research/destinations/granada.md,triage,Granada,,37.1773,-3.5986,5,2028-04-28,2028-04-30,2,,"Sunny days, cool nights, about 7-22 C",The Alhambra at the foot of the Sierra Nevada and the white lanes of the Albaicín.
+dest-madrid,chosen,2026-12-10,,research/destinations/madrid.md,triage,Madrid,,40.4168,-3.7038,6,2028-04-30,2028-05-04,4,,"Warm and dry, about 9-24 C","Four nights for the Prado, late dinners and a day in the Retiro."
+dest-barcelona,chosen,2026-12-10,,research/destinations/barcelona.md,triage,Barcelona,,41.3874,2.1686,7,2028-05-04,2028-05-07,3,,"Mild and bright, about 11-21 C","The last three nights: Gaudí, the old Born district and the sea."
+dest-valencia,rejected,2026-12-11,Too much travel for three weeks,research/destinations/_candidates.md,triage,Valencia,,39.4699,-0.3763,,,,,,,A coastal city that would have squeezed the other stops.

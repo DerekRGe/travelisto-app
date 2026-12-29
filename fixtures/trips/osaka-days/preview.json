@@ -1,0 +1,6 @@
+{
+  "idea": { "as": "blair@example.com", "title": "Early morning at the fish market", "body": "Is there a market open before breakfast we could fit in before the Nara train?" },
+  "booking": { "as": "casey@example.com", "target_id": "os-namba-hotel", "provider": "Sample Stays", "confirmation_ref": "SAMPLE1", "cost": 152000, "currency": "JPY", "paid_on": "2026-12-10" },
+  "journal": { "as": "alex@example.com", "body": "Packed the cabin bags early. Namba looks lively at night." },
+  "document": { "as": "alex@example.com" }
+}

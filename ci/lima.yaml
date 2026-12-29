@@ -1,0 +1,30 @@
+# Dedicated Docker daemon. No checkout mounts, home mounts, application port forwarding or SSH agent forwarding.
+minimumLimaVersion: 2.3.0
+base: [template:_images/ubuntu-24.04]
+vmType: vz
+plain: true
+# Eight of the Mac's ten cores while a job runs (measured 2026-12-07, docs/decisions.md); the VM idles between jobs.
+cpus: 8
+memory: 12GiB
+disk: 28GiB
+mounts: []
+ssh:
+  forwardAgent: false
+containerd:
+  system: false
+  user: false
+provision:
+  - mode: system
+    script: |
+      #!/bin/sh
+      set -eu
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get -q update
+      apt-get -qy install docker.io docker-buildx
+      systemctl enable --now docker
+probes:
+  - mode: readiness
+    script: |
+      #!/bin/sh
+      sudo docker info >/dev/null
+    hint: Check the isolated VM's Docker service and provisioning log.

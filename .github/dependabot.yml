@@ -1,0 +1,24 @@
+# Dependabot (roadmap A.4, audit CI-01): security advisories only, for app/'s npm packages. Decided 2026-12-21 (docs/decisions.md),
+# narrowing the 2026-12-04 decision that pinned workflow actions are refreshed by hand: every Dependabot pull request runs the
+# pull-request pipeline, which on the local runner takes the one Mac for ten minutes, so there are no routine version updates.
+#
+# `open-pull-requests-limit: 0` turns version updates off for this ecosystem. Dependabot security updates are a separate
+# feature (repository settings: "Dependabot alerts" and "Dependabot security updates", the maintainer's step) with their own
+# limit; they still read this file's other options, so a security pull request carries the `fix` label the `PR gate` needs
+# (.github/settings/labels.json). There is no github-actions entry: workflow actions stay pinned and refreshed by hand
+# (`npm run pins`, docs/hosting/deploy-pipeline.md).
+#
+# Playwright is updated by hand together with the smoke job's container image: workflow-gate.test.ts fails when
+# @playwright/test and the image's tag differ, so a Dependabot pull request for it would only fail.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    labels: [fix]
+    ignore:
+      - dependency-name: "@playwright/test"
+      - dependency-name: playwright
+      - dependency-name: playwright-core

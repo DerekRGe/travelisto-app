@@ -1,0 +1,5 @@
+id,status,decided_on,reason,source,suggested_by,lat,lng,name_local,address_local,city,name_en,kind,what,hours,metro,date,url,notes
+os-shinsaibashi,chosen,2026-12-05,,research/destinations/osaka.md,triage,34.6738,135.5014,心斎橋筋商店街,"大阪市中央区心斎橋筋",osaka,Shinsaibashi covered arcade,street,Clothes; sweets; gifts,10:00-21:00,,2027-11-20,,A long covered shopping street a short walk from the hotel.
+os-den-den,shortlisted,,,research/destinations/osaka.md,triage,34.6595,135.5055,日本橋電気街,"大阪市浪速区日本橋",osaka,Nipponbashi electronics street,street,Games; gadgets; figures,11:00-20:00,,,,A back-up for a rainy afternoon.
+ky-nishiki,chosen,2026-12-05,,research/destinations/kyoto.md,triage,35.0050,135.7650,錦市場,"京都市中京区錦小路通",kyoto,Nishiki Market,market,Pickles; sweets; knives,10:00-18:00,,2027-11-16,,A narrow covered market of food stalls; many close by 17:30.
+ko-sannomiya-centergai,chosen,2026-12-05,,research/destinations/kobe.md,triage,34.6925,135.1930,三宮センター街,"神戸市中央区三宮町",kobe,Sannomiya arcade,street,Cakes; bags; gifts,10:00-20:00,,2027-11-19,,A covered street running from the station toward the old town.

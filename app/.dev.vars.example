@@ -1,0 +1,19 @@
+# Copy to .dev.vars for local dev (git-ignored). CI's browser suite copies this file too.
+# Every value here is FAKE and for this machine only: never put a real key or secret in a file that is committed.
+#
+# DEV_USER_EMAIL is the local-development shortcut (worker/dev.ts): with it set, and no COOKIE_DOMAIN, on localhost / 127.0.0.1 /
+# *.test, a request is signed in as this seeded account (x-dev-user and the dev_user cookie pick another seeded account), and the
+# mail the Worker "sends" is kept in memory and readable at /api/dev/mail. The accounts are rows seeded by `npm run db:local`
+# (src/test/seed-people.ts). It must never be set on a deployed Worker.
+DEV_USER_EMAIL=alex@example.com
+# Signs the session cookie. Only needs to be set here to try sign-in with a real code; local dev falls back to a fixed dev secret.
+BETTER_AUTH_SECRET=dev-only-fake-secret-for-this-machine-0123456789
+TRIAGE_TOKEN=dev-triage-token
+# The base booking address (worker/booking-address.ts): each trip's own is bookings+<token>@mail.example.test. Nothing is delivered locally.
+BOOKINGS_EMAIL=bookings@mail.example.test
+# Real mail (leave unset locally: mail is captured instead, never sent). Names for what a deployment sets:
+# RESEND_API_KEY=re_fake_not_a_key
+# SIGN_IN_FROM=Travelisto <signin@mail.example.test>
+# The portal (sign-in, My trips, the new-trip form) answers at this host: *.localhost resolves to this machine, so open
+# http://portal.localhost:<port> (the port `npm run dev` prints) to make a trip locally. COOKIE_DOMAIN is NOT set locally: the cookie is host-only.
+PORTAL_HOST=portal.localhost

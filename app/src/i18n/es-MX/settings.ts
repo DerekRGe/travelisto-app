@@ -1,0 +1,81 @@
+import { tripSettings } from "../../shared/trip-settings";
+import type { settings as en } from "../en/settings";
+
+export const settings: typeof en = {
+  title: "Ajustes",
+  sections: {
+    display: { label: "Pantalla e idioma", blurb: "Idioma, apariencia, precios, el botón Añadir" },
+    notifications: { label: "Notificaciones", blurb: "De qué te avisamos y en qué dispositivo" },
+    trip: { label: "Este viaje", blurb: "Personas, aspecto del viaje, idiomas, monedas, reglas del grupo, historial" },
+    account: { label: "Ayuda y cuenta", blurb: "Ayuda, comentarios, otros viajes, cerrar sesión" },
+  },
+  tripSummaryOwner: "Personas, aspecto del viaje, reglas",
+  tripSummaryTraveler: "Personas, perfil del viaje, reglas",
+  accountSummary: "Ayuda, comentarios, cerrar sesión",
+  account: "Tu cuenta",
+  accountFooter: "Te sigue en todos los dispositivos donde inicias sesión.",
+  version: (v: string) => `Versión ${v}`,
+  device: "Este dispositivo",
+  deviceFooter: "Se guarda solo en este dispositivo.",
+  language: "Idioma",
+  languageSync: {
+    saving: "Guardando en tu cuenta…",
+    failed: "Cambió solo en este dispositivo. No se pudo guardar en tu cuenta.",
+  },
+  appearance: "Apariencia",
+  pricesHint: `Se convierten de ${tripSettings().money.localCurrency} (${tripSettings().money.localSymbol}) con los tipos de cambio del plan.`,
+  showAddButton: "Mostrar el botón Añadir",
+  showAddButtonHint: "El + redondo en la parte de arriba de la pantalla del teléfono. Sin él, agrega desde las páginas mismas: Ideas, Diario y Gastos.",
+  tripScope: "Compartido por todas las personas de este viaje.",
+  pageBlurbs: {
+    people: "Invitaciones y roles",
+    look: "Colores, tipografías y fondo",
+    profile: "Intereses, estilo y límites",
+    history: "Cambios al plan",
+  },
+  tripLanguages: "Idiomas de este viaje",
+  tripLanguagesFooter: "Cada persona elige su idioma entre estos. Deja al menos uno.",
+  tripLanguagesSave: "Guardar idiomas",
+  tripLanguagesCancel: "Cancelar",
+  tripLanguagesSaved: "Idiomas guardados. La app se recarga para usarlos.",
+  tripLanguagesFailed: "No se pudieron guardar los idiomas. No se cambió nada.",
+  tripCurrencies: "Monedas",
+  tripCurrenciesFooter: "Todas las personas pueden ver precios y anotar montos en estas.",
+  previewFamily: "Vista previa de familia",
+  previewFamilyHint: "Mira lo que ve la familia que sigue el viaje, en este dispositivo. Tu rol no cambia.",
+  viewingAsFamily: "Estás en la vista previa de familia",
+  backToMyView: "Salir de la vista previa",
+  groupRules: {
+    title: "Reglas del grupo",
+    proposal: {
+      name: "Las propuestas entran",
+      options: {
+        majority: { label: "Con mayoría", hint: "A las 48 horas, si más de ustedes aprueban que piden cambios. Sin respuestas, espera." },
+        "no-objection": { label: "Salvo que alguien se oponga", hint: "A las 48 horas, si nadie pide cambios." },
+        everyone: { label: "Cuando todos aprueban", hint: "Solo cuando todos aprueban. Si no, se cierra a las 48 horas." },
+      },
+    },
+    stops: {
+      name: "Cambiar las paradas de un día",
+      options: {
+        any: { label: "Cualquier día del viaje", hint: "Cualquiera de ustedes, al momento. Los días más adelante se revisan otra vez." },
+        near: { label: "Solo hoy y mañana", hint: "Los días posteriores pasan por una propuesta hasta que empiece el viaje." },
+      },
+    },
+    afterTrip: {
+      name: "Después del viaje",
+      options: {
+        locked: { label: "Cerrado para todos", hint: "Los días quedan como los dejó el viaje." },
+        admin: { label: "Solo quien organiza el viaje puede editar", hint: "Para corregir lo que faltó anotar en el camino." },
+      },
+    },
+    adminFooter: "Los cambios aplican a todas las personas de este viaje. Una propuesta que ya se cerró conserva su resultado.",
+    offline: "No tienes conexión. Conéctate para cambiar las reglas del grupo.",
+    pending: "Todavía sin aplicar.",
+    apply: "Aplicar cambios",
+    applying: "Aplicando…",
+    saved: "Aplicado para todos.",
+    saveFailed: "No se pudieron aplicar los cambios. No se cambió nada. Inténtalo de nuevo.",
+    readOnlyFooter: "Quien organiza el viaje fija estas reglas.",
+  },
+};

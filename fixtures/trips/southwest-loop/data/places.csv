@@ -1,0 +1,4 @@
+id,city,kind,name_en,name_local,address_local,lat,lng,notes
+la-rental-centre,los-angeles,airport,Los Angeles Airport (LAX) car rental centre,,"Century Blvd, Los Angeles",33.9455,-118.3955,A shuttle from each terminal; the return is here too.
+gc-visitor-centre,grand-canyon,station,Grand Canyon visitor centre,,South Rim Village,36.0585,-112.1095,The shuttle buses to the rim lookouts start here.
+zi-shuttle-stop,zion,station,Zion park shuttle stop,,"Zion Park Blvd, Springdale",37.1995,-112.9895,A free shuttle in the park; cars are not allowed in the canyon.

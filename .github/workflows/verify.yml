@@ -1,0 +1,228 @@
+# Verify: the gate in front of every deploy. Called by deploy.yml and pull-request.yml.
+#
+# On GitHub's runners (CI_RUNNER_MODE unset or "hosted"), three jobs side by side:
+#
+#   ┌ check         content validation, types, lint, the audit, client and script tests
+#   ├ worker-tests  the Worker against a local D1 and R2, in two halves (not when the caller passes worker: false)
+#   └ smoke         builds the artifact once and tests it in workerd and real browsers (not when smoke: false)
+#
+# On the local runner (CI_RUNNER_MODE "local"), one job, `local`, runs the same commands in that order
+# (.github/actions/verify-local): the Mac takes one job at a time, so side-by-side jobs would only queue there.
+# A pull request from a fork always takes GitHub's runners, whatever the variable says (roadmap O.18; the expressions
+# are explained in pull-request.yml's header).
+#
+# WRANGLER_CONFIG (a repository variable, roadmap O.17): the Worker configuration the build reads, for a deployment
+# whose own file is not app/wrangler.jsonc. Unset, the build reads app/wrangler.jsonc. The deploy ships what was built,
+# and its migrations read the same configuration. Only the build that can ship reads it (a push or a run by hand): a
+# pull request's build and smoke tests use the tracked app/wrangler.jsonc, in both runner modes.
+#
+# Each piece of work runs once in either mode (app/scripts/smoke/workflow-gate.test.ts fails on a repeat, on a job
+# with no time limit, and when the two modes stop running the same commands). Run `npm run check` locally before
+# pushing: it is all of this in one go.
+#
+# A caller leaves out the Worker tests for a change no Worker test can see, and the smoke build for one that changes
+# nothing built (pull-request.yml decides). deploy.yml leaves out the unit and Worker tests when the push is a merge
+# whose pull request passed its checks on the same tree (.github/actions/already-tested); it always builds and smokes.
+#
+# Secrets: PR code is installed and built only in jobs that hold no secret and a read-only token
+# (docs/hosting/deploy-pipeline.md). Nothing here uses a secret.
+name: Verify
+
+on:
+  workflow_call:
+    inputs:
+      unit:
+        description: Run content validation, types, lint and the unit tests
+        type: boolean
+        default: true
+      worker:
+        description: Run the Worker and trip database tests
+        type: boolean
+        default: true
+      smoke:
+        description: Build the artifact and smoke-test it
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  check:
+    name: Content, types, lint & unit tests
+    if: (vars.CI_RUNNER_MODE != 'local' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && inputs.unit
+    runs-on: ${{ fromJSON('{"hosted":["ubuntu-latest"],"local":["trip-ci-verify"]}')[(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'hosted' || vars.CI_RUNNER_MODE || 'hosted'] }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # page "updated" dates come from git history
+          persist-credentials: false
+          filter: blob:none # no old file contents and no evidence screenshots: nothing here reads them (roadmap T.18)
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/evidence/**/*.webp
+            !/docs/evidence/**/*.png
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/.nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      # No production build here: smoke builds the artifact, once.
+      - run: npm run check:unit
+
+  # The slow half of the unit suite, on its own runner: every test file starts workerd.
+  worker-tests:
+    # Two halves on two runners: with phase 4 the whole suite passed the ten-minute limit on one two-core runner and the
+    # job was cancelled (2026-12-04). The limit stays at ten, so a half that grows past it fails and gets split again.
+    name: Worker tests (${{ matrix.half }} of 2)
+    # A pull request that changes only client-side files passes worker: false (decided 2026-12-04, to save Actions
+    # minutes), so no runner starts for it. A run by hand always runs the suite; a push to main does unless its pull
+    # request passed its checks on the same tree (deploy.yml).
+    if: (vars.CI_RUNNER_MODE != 'local' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && inputs.worker
+    runs-on: ${{ fromJSON('{"hosted":["ubuntu-latest"],"local":["trip-ci-verify"]}')[(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'hosted' || vars.CI_RUNNER_MODE || 'hosted'] }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          filter: blob:none # no old file contents and no evidence screenshots: nothing here reads them (roadmap T.18)
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/evidence/**/*.webp
+            !/docs/evidence/**/*.png
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/.nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm run content
+      - run: npx vitest run --project worker --shard=${{ matrix.half }}/2
+      # The trip database's own tests (workerd) ride with the second half.
+      - if: matrix.half == 2
+        run: npx vitest run --project trip-db
+
+  # The release gate: starts the built Worker and assets in workerd and tests them in Chromium and WebKit.
+  # On a push or a manual run, what passed here is the artifact the deploy ships.
+  smoke:
+    name: Production build & smoke tests
+    if: (vars.CI_RUNNER_MODE != 'local' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && inputs.smoke
+    runs-on: ${{ fromJSON('{"hosted":["ubuntu-latest"],"local":["trip-ci-verify"]}')[(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'hosted' || vars.CI_RUNNER_MODE || 'hosted'] }}
+    # Playwright's own image: the browsers and their system packages are already in it, so this job downloads no
+    # browser and runs no apt (whose mirror stalled three runs on 2026-12-04). The tag must be the installed
+    # @playwright/test version: workflow-gate.test.ts checks it against package-lock.json.
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # page "updated" dates come from git history
+          persist-credentials: false
+          filter: blob:none # no old file contents and no evidence screenshots: nothing here reads them (roadmap T.18)
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/evidence/**/*.webp
+            !/docs/evidence/**/*.png
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/.nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      # The checkout belongs to another user inside the container; without this git refuses to read its history.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # Nothing to download when the image matches the installed version; it keeps the job right if the tag lags.
+      - run: npx playwright install chromium webkit
+      # Types are checked in the check job, which the deploy also waits for.
+      - run: npm run build:artifact
+        env:
+          WRANGLER_CONFIG: ${{ github.event_name != 'pull_request' && vars.WRANGLER_CONFIG || '' }}
+      # The smoke asks for portal.localhost and second.localhost from Node too (Playwright's request client), and inside
+      # this container Node resolves them through the runner's DNS, which once answered ENOTFOUND (2026-12-05, a run that
+      # had passed an hour before on the same code). Naming them here keeps the smoke off the network's DNS.
+      # workflow-gate.test.ts keeps this list equal to the names the smoke uses.
+      - run: printf '127.0.0.1 portal.localhost second.localhost\n::1 portal.localhost second.localhost\n' >> /etc/hosts
+      - run: npm run test:smoke
+      # Every file the deploy will upload. The deploy job checks this list before each upload.
+      - name: Record what was tested
+        if: github.event_name != 'pull_request'
+        run: find dist -type f -print0 | sort -z | xargs -0 sha256sum > dist.sha256
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-dist
+          path: |
+            app/dist
+            app/.wrangler/deploy/config.json
+            app/dist.sha256
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-traces
+          path: app/test-results/
+          retention-days: 7
+
+  # The three jobs above as one, on the local runner. Its limit is the three limits together, less the two installs
+  # and runner starts it saves.
+  local:
+    name: All checks, on the local runner
+    if: vars.CI_RUNNER_MODE == 'local' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON('{"hosted":["ubuntu-latest"],"local":["trip-ci-verify"]}')[(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'hosted' || vars.CI_RUNNER_MODE || 'hosted'] }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # page "updated" dates come from git history
+          persist-credentials: false
+          filter: blob:none # no old file contents and no evidence screenshots: nothing here reads them (roadmap T.18)
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/evidence/**/*.webp
+            !/docs/evidence/**/*.png
+      - uses: ./.github/actions/verify-local
+        with:
+          unit: ${{ inputs.unit }}
+          worker: ${{ inputs.worker }}
+          smoke: ${{ inputs.smoke }}
+          wrangler-config: ${{ github.event_name != 'pull_request' && vars.WRANGLER_CONFIG || '' }}
+      # Every file the deploy will upload. The deploy job checks this list before each upload.
+      - name: Record what was tested
+        if: inputs.smoke && github.event_name != 'pull_request'
+        run: find dist -type f -print0 | sort -z | xargs -0 sha256sum > dist.sha256
+      - if: inputs.smoke && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-dist
+          path: |
+            app/dist
+            app/.wrangler/deploy/config.json
+            app/dist.sha256
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-traces
+          path: app/test-results/
+          retention-days: 7

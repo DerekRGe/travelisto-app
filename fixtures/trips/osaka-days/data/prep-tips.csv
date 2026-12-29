@@ -1,0 +1,11 @@
+id,topic,kind,title,body,phrase,steps,source_type,source_url,checked,added_by,added_on,backlog_id,status,reason,decided_on
+tip-official-site,entry,avoid,Use only the official arrival site,Look-alike sites charge extra for the same form. Use the government page linked in the guide.,,,official,https://example.test/entry,2026-12-05,,2026-12-05,,active,,
+tip-no-tipping,money,know,Do not tip,Tipping is not expected and can cause confusion. Say thank you instead.,,,research,,,,2026-12-05,,active,,
+tip-cash,money,know,Carry some cash,Most places take cards but small restaurants and shrines often do not. Convenience-store machines take foreign cards.,,,research,,,,2026-12-05,,active,,
+tip-hello,money,phrase,Say excuse me and thank you,,Sumimasen and arigato,,research,,,,2026-12-05,,active,,
+tip-esim-fix,phone,fix,eSIM will not connect,,,Turn on data roaming for the eSIM | Restart the phone | Select the network by hand,research,,,,2026-12-05,,active,,
+tip-quiet-trains,around,do,Keep trains quiet,Phones on silent and no calls on trains or the subway.,,,research,,,,2026-12-05,,active,,
+tip-escalator,around,know,Stand on the right in Osaka,People stand on the right and walk on the left in Osaka. It is the other way round in Tokyo and Kyoto.,,,group,,,seed-blair,2026-12-05,,active,,
+tip-layers,packing,do,Pack layers,Cool mornings in Nara and Kyoto; Osaka afternoons are mild.,,,research,,,,2026-12-05,,active,,
+tip-shoes,packing,do,Wear slip-on shoes,You take your shoes off at temples and many restaurants.,,,research,,,,2026-12-05,,active,,
+tip-old-pass,around,avoid,Buy a regional rail pass,A pass is not worth it: the day trips are short and cost less by the ride.,,,research,,,,2026-12-05,,rejected,Single tickets on the tap card cost less than the pass,2026-12-06

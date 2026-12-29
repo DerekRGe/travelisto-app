@@ -1,0 +1,6 @@
+{
+  "idea": { "as": "blair@example.com", "title": "Hot springs after the gondola", "body": "Could we fit the pool in on the Banff night, or is that too much for one afternoon?" },
+  "booking": { "as": "casey@example.com", "target_id": "tr-in-casey", "provider": "Sample Air", "confirmation_ref": "SAMPLE2", "cost": 2100, "currency": "AUD", "paid_on": "2027-01-15" },
+  "journal": { "as": "alex@example.com", "body": "Spare room made up and the sofa bed tested. Both flights land within the hour." },
+  "document": { "as": "alex@example.com" }
+}

@@ -1,0 +1,159 @@
+/**
+ * The importer (roadmap 3.6, scripts/import-trip.ts) against the real Worker in the Node harness: an older app's database dump is
+ * converted and loaded through the operator import route, the row counts are checked against the trip's own, plan photos and
+ * tickets and journal photos are stored through the operator file route (roadmap 3.12), and a plan is uploaded.
+ The plan goes through the real plan routes with the triage token (worker/plan/routes.ts).
+ */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { FIXTURE_ROOT } from "../scripts/content-root";
+import { oldDump } from "../scripts/import/test-dump";
+import { run } from "../scripts/import-trip";
+import { fixtureSettings } from "../src/test/trip-settings";
+import worker from "./index";
+import { ADMIN_TOKEN, createHarness, type Harness, TRIAGE_TOKEN } from "./test-harness";
+
+const TRIP = { id: "imported", host: "imported.test" };
+const SETTINGS = path.join(FIXTURE_ROOT, "trip.json");
+const scratch: string[] = [];
+const tmp = () => {
+  const d = mkdtempSync(path.join(tmpdir(), "import-trip-worker-"));
+  scratch.push(d);
+  return d;
+};
+
+let h: Harness;
+beforeAll(async () => {
+  h = await createHarness();
+  await h.addTrip(TRIP.id, TRIP.host, fixtureSettings());
+}, 60_000);
+afterAll(async () => {
+  await h?.dispose();
+  for (const d of scratch) rmSync(d, { recursive: true, force: true });
+});
+
+
+let tamperStats = false;
+const world = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = new URL(String(input));
+  const req = new Request(`http://${TRIP.host}${url.pathname}${url.search}`, { ...(init as RequestInit), headers: { "cf-connecting-ip": "203.0.113.7", ...((init?.headers as Record<string, string>) ?? {}) } });
+  const res = await worker.fetch(req, h.env, { waitUntil() {}, passThroughOnException() {}, props: {} } as unknown as ExecutionContext);
+  if (tamperStats && url.pathname.endsWith("/db/stats")) {
+    const body = (await res.json()) as { tables: Record<string, number> };
+    body.tables.votes = (body.tables.votes ?? 0) + 1;
+    return new Response(JSON.stringify(body), { status: res.status, headers: res.headers });
+  }
+  return res;
+}) as typeof fetch;
+
+async function cli(argv: string[]) {
+  const lines: string[] = [];
+  const code = await run(argv, { env: { TRIP_ADMIN_TOKEN: ADMIN_TOKEN, TRIAGE_TOKEN }, fetch: world, out: (l) => lines.push(l), now: () => new Date("2026-12-25T00:00:00Z") });
+  return { code, text: lines.join("\n") };
+}
+
+const roster = () => {
+  const f = path.join(tmp(), "roster.json");
+  writeFileSync(f, JSON.stringify([{ id: "seed-alex", name: "Alex", email: "alex@example.test" }, { id: "seed-blair", name: "Blair" }]));
+  return f;
+};
+const dump = () => {
+  const f = path.join(tmp(), "old.sql");
+  writeFileSync(f, oldDump());
+  return f;
+};
+const TICKET = "uploads/item-1/at-1-ticket.pdf";
+const PHOTO = "journal/j-1/ph-1";
+const filesDir = () => {
+  const d = tmp();
+  for (const k of [TICKET, PHOTO]) {
+    mkdirSync(path.dirname(path.join(d, k)), { recursive: true });
+    writeFileSync(path.join(d, k), `object ${k}`);
+  }
+  return d;
+};
+const base = (extra: string[]) => [FIXTURE_ROOT, "--trip", TRIP.id, "--url", "http://localhost", "--settings", SETTINGS, "--out", tmp(), ...extra];
+
+beforeEach(async () => {
+  await h.reset();
+  tamperStats = false;
+  // `reset` empties the sample trip; the imported trip's own database is replaced too.
+  const keys = (await h.files.list({ prefix: "trips/" })).objects.map((o) => o.key);
+  if (keys.length) await h.files.delete(keys);
+});
+
+describe("import-trip against the Worker", () => {
+  it("loads an older app's database through the operator route, with people as account ids and every count checked", async () => {
+    const { code, text } = await cli(base(["--database", dump(), "--roster", roster(), "--only", "database"]));
+    expect(text).toMatch(/Importing the database into imported/);
+    expect(text).toMatch(/row counts in the trip's database: match the file/);
+    expect(code, text).toBe(0);
+    const q = async (sql: string) => (await h.tripDbFor(TRIP.id).prepare(sql).all()).results as Record<string, unknown>[];
+    expect((await q("SELECT user_id FROM votes ORDER BY user_id")).map((r) => r.user_id)).toEqual(["ghost:Dana", "seed-alex", "seed-blair"]);
+    expect((await q("SELECT paid_by_id, split_ids FROM expenses"))[0]).toEqual({ paid_by_id: "seed-alex", split_ids: '["seed-alex","seed-blair"]' });
+    expect((await q("SELECT author_id FROM journal_posts"))[0].author_id).toBe("seed-alex");
+    expect(text).toMatch(/placeholders to assign: 1/); // Dana
+  });
+
+  it("stops with a nonzero exit when the trip's counts differ from the file's after the import", async () => {
+    tamperStats = true;
+    const { code, text } = await cli(base(["--database", dump(), "--roster", roster(), "--only", "database"]));
+    expect(code).toBe(1);
+    expect(text).toMatch(/votes: 3 written, 4 in the trip's database/);
+    expect(text).toMatch(/NOT DONE: 1 table\(s\) differ after the import/);
+  });
+
+  it("refuses to import a database into a trip that already holds data", async () => {
+    await cli(base(["--database", dump(), "--only", "database"]));
+    await expect(cli(base(["--database", dump(), "--only", "database"]))).rejects.toThrow(/import refused|409/);
+  });
+
+  it("uploads the plan, checks it with the engine, and refuses to replace a draft that is not empty unless asked", async () => {
+    const first = await cli(base(["--only", "plan", "--publish"]));
+    expect(first.code, first.text).toBe(0);
+    expect(first.text).toMatch(/the engine's check: ok/);
+    expect(first.text).toMatch(/published as version 1/);
+    expect((await h.tripDbFor(TRIP.id).prepare("SELECT COUNT(*) AS n FROM plan_items WHERE kind='hotel'").first<{ n: number }>())?.n).toBeGreaterThan(0);
+
+    const again = await cli(base(["--only", "plan"]));
+    expect(again.code).toBe(1);
+    expect(again.text).toMatch(/draft plan is not empty. Nothing was uploaded/);
+
+    const replaced = await cli(base(["--only", "plan", "--replace"]));
+    expect(replaced.code, replaced.text).toBe(0);
+  });
+
+  it("puts tickets and journal photos through the admin file route under their old keys, resumably, and lists every key back", async () => {
+    const args = base(["--database", dump(), "--roster", roster(), "--files", filesDir()]);
+    const first = await cli(args.concat(["--only", "database,files"]));
+    expect(first.text).toMatch(/tickets and journal photos \(2\): 2 uploaded, 0 already on the trip, 0 problem/);
+    expect(first.text).toMatch(/tickets that open through the engine: 1 of 1/);
+    expect(first.code, first.text).toBe(0);
+    expect(first.text).not.toMatch(/r2-put|wrangler/);
+    const stored = await h.files.get(`trips/${TRIP.id}/${TICKET}`);
+    expect(await stored?.text()).toBe(`object ${TICKET}`);
+    expect(stored?.httpMetadata?.contentType).toBe("application/pdf");
+    expect((await h.files.get(`trips/${TRIP.id}/${PHOTO}`))?.httpMetadata?.contentType).toBe("image/webp");
+
+    // A second run finds both there at the file's size and sends nothing.
+    const second = await cli(args.concat(["--only", "files"]));
+    expect(second.text).toMatch(/0 uploaded, 2 already on the trip/);
+    expect(second.code, second.text).toBe(0);
+
+    // A key that holds something else is reported, never overwritten.
+    await h.files.put(`trips/${TRIP.id}/${PHOTO}`, "someone else's bytes, longer than the file");
+    const third = await cli(args.concat(["--only", "files"]));
+    expect(third.code).toBe(1);
+    expect(third.text).toMatch(/the trip already holds it at \d+ bytes/);
+    expect(await (await h.files.get(`trips/${TRIP.id}/${PHOTO}`))?.text()).toBe("someone else's bytes, longer than the file");
+  });
+
+  it("reads the trip's settings with the admin token when --settings is not given", async () => {
+    const out = tmp();
+    const { code, text } = await cli([FIXTURE_ROOT, "--trip", TRIP.id, "--url", "http://localhost", "--out", out, "--only", "files"]);
+    expect(code, text).toBe(0);
+    expect(text).toMatch(/Plan:/);
+  });
+});

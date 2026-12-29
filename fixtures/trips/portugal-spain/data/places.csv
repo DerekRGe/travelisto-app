@@ -1,0 +1,4 @@
+id,city,kind,name_en,name_local,address_local,lat,lng,notes
+lx-airport,lisbon,airport,Lisbon Airport (LIS),,"Alameda das Comunidades Portuguesas, Lisboa",38.7742,-9.1342,The metro station is in the arrivals hall.
+se-station,seville,station,Sevilla Santa Justa station,,"Avenida de Kansas City, Sevilla",37.392,-5.975,Trains to Granada and Madrid leave from here.
+ma-atocha,madrid,station,Madrid Atocha station,,"Plaza del Emperador Carlos V, Madrid",40.4065,-3.6893,Arrive early: bags are scanned before the platform.

@@ -1,0 +1,103 @@
+// @vitest-environment jsdom
+/** Roadmap 5.16: an idea's closing note says who wrote it. The assistant is Robotita (its tappable name); a person is the name the roster gives their id. */
+import { cleanup, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { BacklogItem } from "@/shared/api";
+import { expectSentenceCase } from "@/test/sentence-case";
+import { BacklogSheet } from "./BacklogSheet";
+import type { ContentMock, ContentResult, ItemsMock, PeopleData, PeopleMock } from "@/test/typed-mocks";
+
+vi.mock("@/lib/people", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/people")>()),
+  usePeople: () => ({
+    readOnly: false,
+    isMe: () => false,
+    state: { people: { "u-blair": { name: "Blair" } } },
+    commentsFor: () => [],
+    deleteBacklog: vi.fn(),
+  } satisfies PeopleData),
+} satisfies PeopleMock));
+const clock = vi.hoisted(() => ({ now: 0 }));
+vi.mock("@/lib/clock", () => ({ useNow: () => clock.now, onClock: () => () => {}, onWake: () => () => {} }));
+vi.mock("@/lib/content", () => ({ useContent: () => ({ data: { changesets: [] } } satisfies ContentResult) } satisfies ContentMock));
+vi.mock("@/lib/items", () => ({ useCities: () => [], cityName: () => ({ en: "" }), useItemIndex: () => new Map(), usePlanLinks: () => new Map(), KIND_META: {} } satisfies ItemsMock));
+vi.mock("@/components/CommentThread", () => ({ CommentThread: () => null }));
+vi.mock("@/components/Translatable", () => ({ Translatable: ({ text }: { text: string }) => text }));
+vi.mock("@/components/ItemSheet", () => ({ SheetStepper: () => null, useSheetKeys: () => {} }));
+
+beforeAll(() => {
+  // jsdom has neither a modal <dialog> nor element scrolling.
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value(this: HTMLDialogElement) { this.setAttribute("open", ""); } });
+  Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value(this: HTMLDialogElement) { this.removeAttribute("open"); } });
+  Element.prototype.scrollTo = () => {};
+});
+afterEach(cleanup);
+
+const idea = (over: Partial<BacklogItem>): BacklogItem => ({
+  id: "bl-1", type: "idea", title: "Tea house", created_by: "Blair", created_by_id: "u-blair", created_at: "2026-11-24T00:00:00.000Z", updated_at: "2026-11-25T00:00:00.000Z",
+  status: "done", resolution_note: "Added to day 2.", ...over,
+});
+const sheet = (over: Partial<BacklogItem>) =>
+  render(
+    <MemoryRouter>
+      <BacklogSheet item={idea(over)} open onClose={() => {}} />
+    </MemoryRouter>,
+  );
+const author = () => screen.queryByTestId("note-author");
+
+describe("who wrote an idea's closing note", () => {
+  it("shows Robotita, as the name that opens who Robotita is, on a note the routine wrote", () => {
+    sheet({ resolution_note_by_id: "triage" });
+    expect(author()?.textContent).toBe("Written by Robotita");
+    expect(author()?.querySelector("button")?.textContent).toBe("Robotita");
+    expect(author()?.querySelector("button")?.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(author()?.querySelector("[data-assistant]")).not.toBeNull();
+    expectSentenceCase(author()!);
+  });
+
+  it("shows the owner by name, with no assistant button, on a note the owner wrote", () => {
+    sheet({ status: "declined", resolution_note: "Closed that week", resolution_note_by_id: "u-blair" });
+    // The person's avatar (their initial, hidden from screen readers) sits before the sentence.
+    expect(author()?.lastElementChild?.textContent).toBe("Written by Blair");
+    expect(author()?.querySelector("button")).toBeNull();
+  });
+
+  it("says nothing for a note older than the field, an id nobody knows, or an author with no note", () => {
+    sheet({});
+    expect(author()).toBeNull();
+    cleanup();
+    sheet({ resolution_note_by_id: "u-gone" });
+    expect(author()).toBeNull();
+    cleanup();
+    sheet({ resolution_note: null, resolution_note_by_id: "triage" });
+    expect(author()).toBeNull();
+  });
+});
+
+describe("a new idea nobody has read (roadmap O.10g)", () => {
+  const fresh = (over: Partial<BacklogItem> = {}): Partial<BacklogItem> => ({ status: "new", resolution_note: null, created_at: "2026-12-03T10:00:00.000Z", ...over });
+
+  it("says nothing in the first day", () => {
+    clock.now = Date.parse("2026-12-04T09:00:00Z");
+    sheet(fresh());
+    expect(screen.queryByTestId("idea-waiting")).toBeNull();
+    expect(document.querySelector("[data-idea-waiting]")).toBeNull();
+  });
+
+  it("after a day, says it waits for the assistant under New, and that everyone can still react", () => {
+    clock.now = Date.parse("2026-12-04T11:00:00Z");
+    sheet(fresh());
+    expect(document.querySelector("[data-idea-waiting]")?.textContent).toBe("· Waiting for Robotita");
+    const note = screen.getByTestId("idea-waiting");
+    expect(note.textContent).toBe("Robotita has not read this yet. Everyone can still react to it, and the owner can add it to the plan in Edit plan.");
+    expect(note.querySelector("button")?.textContent).toBe("Robotita");
+    expectSentenceCase(note);
+  });
+
+  it("is only for an idea still New", () => {
+    clock.now = Date.parse("2026-12-13T00:00:00Z");
+    sheet(fresh({ status: "triaging" }));
+    expect(screen.queryByTestId("idea-waiting")).toBeNull();
+  });
+});

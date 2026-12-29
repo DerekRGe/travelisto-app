@@ -1,0 +1,10 @@
+category,item,city,date,est_local,est_usd,actual_local,actual_usd,status,notes,item_id
+flights,Long flights to Osaka for the group,Osaka,2027-11-13,,3600,,,planned,Made-up estimate in dollars.,tr-flight-out
+flights,Long flights home for the group,Osaka,2027-11-22,,3600,,,planned,Made-up estimate in dollars.,tr-flight-home
+hotels,Osaka 8 nights: Naniwa Garden Hotel,Osaka,2027-11-14,152000,,,,planned,Made-up estimate.,os-namba-hotel
+transport,Day trips by train for the group,Osaka,2027-11-16,18000,,,,planned,Made-up estimate.,tr-os-kyoto
+experiences,Harbour aquarium for the group,Osaka,2027-11-18,10800,,,,planned,Made-up estimate.,os-aquarium
+experiences,Tea ceremony for the group,Kyoto,2027-11-16,18000,,,,planned,Made-up estimate.,ky-tea-ceremony
+food,Sushi counter on the last night,Osaka,2027-11-21,60000,,,,planned,Made-up estimate.,os-sushi-kaede
+food,Kobe beef dinner,Kobe,2027-11-19,48000,,,,planned,Made-up estimate.,ko-beef-kitano
+food,Daily food and snacks,,,90000,,,,idea,Lumped line with no item.,

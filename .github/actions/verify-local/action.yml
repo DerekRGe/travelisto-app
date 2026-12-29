@@ -1,0 +1,87 @@
+# All of Verify in one job, for the local runner (CI_RUNNER_MODE=local). The Mac runs one job at a time, so the three
+# side-by-side jobs of verify.yml would queue there, each with its own checkout, install and runner start. Here there is
+# one of each. The runner image (ci/Dockerfile) already holds the Node of app/.nvmrc and the Playwright browsers, so
+# nothing is set up or downloaded but the packages, and GitHub's npm cache is not used (its 300 MB download took longer
+# than the install it saves). The packages come from the runner's own cache when it holds this lockfile's, else from
+# `npm ci` in full (app/scripts/ci-install.ts, roadmap T.12). The caller checks the repository out with full history first.
+# The smoke tests run beside the unit and Worker suites, not after them (roadmap T.17).
+# app/scripts/smoke/workflow-gate.test.ts keeps these commands the same as verify.yml's jobs.
+name: Verify on the local runner
+description: Install once, then run the checks the change calls for in the local runner image.
+inputs:
+  unit:
+    description: Run content validation, types, lint and the unit tests ('true' or 'false')
+    required: true
+  worker:
+    description: Run the Worker and trip database tests ('true' or 'false')
+    required: true
+  smoke:
+    description: Build the artifact and smoke-test it ('true' or 'false')
+    required: true
+  wrangler-config:
+    description: The Worker configuration the build reads (the repository variable WRANGLER_CONFIG); empty for app/wrangler.jsonc
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Install
+      shell: bash
+      working-directory: app
+      run: |
+        test "$(node --version)" = "v$(cat .nvmrc)"
+        node scripts/ci-install.ts
+    # The build and the smoke tests come first, and the smoke tests run beside the other suites (roadmap T.17): they are
+    # one worker on one core, and used to start only after everything else had finished, on an idle machine. The step
+    # below starts them and returns; "Smoke tests, the result" waits for them and fails if they failed.
+    - name: Production build
+      if: inputs.smoke == 'true'
+      shell: bash
+      working-directory: app
+      env:
+        WRANGLER_CONFIG: ${{ inputs.wrangler-config }}
+      run: npm run build:artifact
+    # The same two lines as verify.yml's smoke job: nothing to download when the image matches, and the smoke's
+    # hostnames stay off the network's DNS.
+    - name: Smoke tests, started
+      id: smoke
+      if: inputs.smoke == 'true'
+      shell: bash
+      working-directory: app
+      run: |
+        npx playwright install chromium webkit
+        printf '127.0.0.1 portal.localhost second.localhost\n::1 portal.localhost second.localhost\n' >> /etc/hosts
+        rm -f "$RUNNER_TEMP/smoke.exit"
+        # The exit code appears under its name only once it is written (a rename), so the step that waits never reads an empty file.
+        ( set +e
+          npm run test:smoke > "$RUNNER_TEMP/smoke.log" 2>&1
+          echo "$?" > "$RUNNER_TEMP/smoke.exit.part"
+          mv "$RUNNER_TEMP/smoke.exit.part" "$RUNNER_TEMP/smoke.exit" ) > /dev/null 2>&1 &
+    - name: Content, types, lint & unit tests
+      if: inputs.unit == 'true'
+      shell: bash
+      working-directory: app
+      run: npm run check:unit
+    - name: Worker tests
+      if: inputs.worker == 'true'
+      shell: bash
+      working-directory: app
+      run: |
+        npm run content
+        npx vitest run --project worker
+    - name: Trip database tests
+      if: inputs.worker == 'true'
+      shell: bash
+      working-directory: app
+      run: npx vitest run --project trip-db
+    # Its output is printed here in one piece, so the suites' logs do not interleave. No exit code after 15 minutes is a failure.
+    # It runs when another suite failed too (not when the job was cancelled): the smoke log is still printed, and nothing
+    # after this action reads the smoke tests' files while they are being written.
+    - name: Smoke tests, the result
+      if: (success() || failure()) && steps.smoke.outcome == 'success'
+      shell: bash
+      run: |
+        for _ in $(seq 900); do [ -f "$RUNNER_TEMP/smoke.exit" ] && break; sleep 1; done
+        cat "$RUNNER_TEMP/smoke.log"
+        [ -f "$RUNNER_TEMP/smoke.exit" ] || { echo "The smoke tests did not finish in 15 minutes."; exit 1; }
+        exit "$(cat "$RUNNER_TEMP/smoke.exit")"

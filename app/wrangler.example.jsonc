@@ -1,0 +1,81 @@
+{
+  // A made-up deployment configuration (roadmap O.17): copy it to the git-ignored app/wrangler.deploy.jsonc, fill in every value marked "yours" and select it with WRANGLER_CONFIG=wrangler.deploy.jsonc (docs/hosting/self-hosting.md); never edit the tracked wrangler.jsonc.
+  // The names (the Worker, the D1 database, the R2 bucket), the D1 database id (`npx wrangler d1 create <name>` prints it) and the
+  // placement region are yours; the domain, the portal's hostname, the sign-in From and the issues repository are not in this file
+  // at all: they are Worker variables or secrets you set yourself (docs/hosting/configuration.md). `npm run deployment-neutral` fails when
+  // one of them is written into the code or into a config other than this kind of file. Checked by a dry run:
+  //   WRANGLER_CONFIG=wrangler.example.jsonc npm run bundle && npx wrangler deploy --dry-run --outdir <a temporary folder>
+  // (the build writes the deployable configuration, and `wrangler deploy` follows it; scripts/deployment-config.test.ts reads this file)
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "my-trips-app",
+  // Off: no workers.dev address. Trips and the portal are reached through Custom Domains attached by hand (docs/hosting/trip-addresses.md).
+  "workers_dev": false,
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Run the Worker near the shared database, not near the phone. Yours: the region nearest your D1 database. One
+  // request reads it several times in a row, so from another continent each read crossed an ocean: about six times slower inside
+  // the Worker than from nearby (docs/reports/android-install-failure-2026-12-09.md). Pinned, not "smart": Smart Placement needs
+  // steady traffic from several places to decide, which a few travelers do not give. Only fetch handlers move; cron does not.
+  "placement": { "region": "aws:eu-west-1" },
+  "assets": {
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "my-trips-db",
+      "database_id": "11111111-2222-4333-8444-555555555555",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // Sign-in is Better Auth (worker/auth-instance.ts). Three values complete it, and they are the deployment's own, so they are
+    // added in a pull request when sign-in is switched on (docs/hosting/self-hosting.md → "Give it an address"); none is a secret:
+    //   "COOKIE_DOMAIN": the parent domain the session cookie is set for, so one sign-in covers the portal and every trip address under it,
+    //   "PORTAL_HOST": the portal's hostname (a subdomain of that domain),
+    //   "SIGN_IN_FROM": the From of the code and invitation emails, e.g. "Travelisto <signin@mail.<domain>>".
+    // Never add DEV_USER_EMAIL here: it is the local-development shortcut (worker/dev.ts) and worker/dev.test.ts fails if it appears.
+    // The sign-in check's two values, TURNSTILE_SITE_KEY and TURNSTILE_SECRET, are secrets (docs/hosting/self-hosting.md → "The sign-in check (Turnstile)"), not here; both unset = no check.
+    // The booking email address is the secret BOOKINGS_EMAIL (docs/hosting/self-hosting.md → "Booking emails"): it is the deployment's own, so it is not here.
+    // Which place photos this deployment stores (src/shared/photo-rule.ts, docs/hosting/configuration.md). Left out, it is `open`:
+    // photos people upload and openly licensed ones. `credited` also takes a photo found online with its credit and source page: leave the line out unless you mean to take that on.
+    "PHOTO_RULE": "open"
+  },
+  // Notification email, for a person whose push reaches no device (worker/notify.ts). Cloudflare Email Sending must be on for the
+  // domain of the From address, and that address is the secret NOTIFY_FROM (docs/hosting/self-hosting.md → "Notifications"): without it nothing is sent.
+  "send_email": [{ "name": "SEND_EMAIL" }],
+  // One SQLite-backed Durable Object per trip, addressed idFromName(trips.id): that trip's data (worker/trip-db/), read in a
+  // request through tripData() (worker/trip-context.ts). The D1 above keeps only what belongs to no trip (worker/table-homes.ts).
+  // The class is exported from worker/index.ts.
+  "durable_objects": {
+    "bindings": [
+      { "name": "TRIP_DB", "class_name": "TripDatabase" },
+      // One object for the whole platform: a write that gives a trip waiting work wakes the routine shortly after (worker/routine-waker.ts).
+      { "name": "ROUTINE_WAKER", "class_name": "RoutineWaker" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1-trip-database", "new_sqlite_classes": ["TripDatabase"] },
+    { "tag": "v2-routine-waker", "new_sqlite_classes": ["RoutineWaker"] }
+  ],
+  // Tickets and booking files. Private: no public or r2.dev access; served only by the worker to travelers.
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "my-trips-files" }],
+  // Workers AI: translates comments and ideas when someone taps "Traducir" / "Translate" (free daily allocation).
+  // remote: false keeps local dev and tests offline (no Cloudflare login); there the endpoint says translation is unavailable.
+  "ai": { "binding": "AI", "remote": false },
+  // Automated triage: every 5 minutes, start the cloud agent if new items have been quiet for 10 min (worker/triage.ts; docs/development/architecture.md §9).
+  "triggers": { "crons": ["*/5 * * * *"] },
+  // Workers Logs: every line from worker/log.ts (one JSON object each, the header of worker/log.ts). Free keeps 3 days, Paid 7;
+  // warn/error lines and daily roll-ups are also kept in D1 (log_lines 90 days, log_rollup 400 days).
+  "observability": { "enabled": true },
+  // No version URLs: there are no pull-request previews, and the account's workers.dev address names another trip.
+  "preview_urls": false
+  // Secrets (wrangler secret put …): RESERVED_LABELS (optional, docs/hosting/configuration.md), BETTER_AUTH_SECRET, RESEND_API_KEY, TRIAGE_TOKEN, ADMIN_TOKEN (the command line's way in), AGENT_TOKEN (the routine's way in, worker/agent.ts).
+  // LOG_ACTOR_KEY (optional): the secret behind each log line's pseudonymous `actor` id (the header of worker/log.ts).
+  // Unset = no actor on any line, never the email. Optional var LOG_LEVEL=debug writes debug lines too.
+  // Optional var D1_QUERY_LIMIT: D1 queries a cron tick may make. Unset = 50 (Workers Free); 1000 on Workers Paid (worker/d1-budget.ts).
+  // Local dev: .dev.vars with DEV_USER_EMAIL, BETTER_AUTH_SECRET, TRIAGE_TOKEN (.dev.vars.example)
+}

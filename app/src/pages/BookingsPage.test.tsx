@@ -1,0 +1,193 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { MemoryRouter, useLocation } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ToBook } from "@/lib/before-trip";
+import type { InboundEmail } from "@/shared/api";
+import type { ContentMock, ContentResult, ItemsMock, PageResult, PeopleData, PeopleMock } from "@/test/typed-mocks";
+
+const today = "2026-10-12";
+const item = (id: string, name: string, city: string, status: "chosen" | "shortlisted", date: string): ToBook => ({
+  entry: { id, kind: "restaurant", name_en: name, city, status, item: { date } } as unknown as ToBook["entry"],
+  due: date,
+  dueKind: "date",
+  sortKey: date,
+  maybe: status === "shortlisted",
+});
+const TODO: ToBook[] = [
+  item("r1", "Peking Duck Place", "lisbon", "chosen", "2026-11-09"),
+  item("r2", "Dumpling House", "faraway", "chosen", "2026-11-15"),
+  item("m1", "Maybe Noodles", "lisbon", "shortlisted", "2026-11-10"),
+];
+
+let people: PeopleData;
+const email = (id: string, subject: string, synced: boolean): InboundEmail => ({
+  id,
+  user: "Blair",
+  subject,
+  attachments: [],
+  received_at: "2026-10-11T10:00:00Z",
+  synced_at: synced ? "2026-10-11T11:00:00Z" : null,
+  result: synced ? "Filed under the hotel" : null,
+});
+const setPeople = (over: { isFamily?: boolean; address?: string | null; emails?: InboundEmail[] } = {}) => {
+  people = {
+    isFamily: over.isFamily ?? false,
+    isTraveler: !over.isFamily,
+    readOnly: false,
+    state: { bookings: [], triage: { bookings_email: over.address === undefined ? "bookings@trip.example" : over.address } },
+    emails: over.emails ?? [],
+    attachments: [],
+    filesFor: () => [],
+    itemOwners: new Map(),
+    isMe: () => false,
+    online: true,
+  };
+};
+
+vi.mock("@/lib/people", async (orig) => ({ ...(await orig<typeof import("@/lib/people")>()), usePeople: () => people } satisfies PeopleMock));
+vi.mock("@/lib/content", () => ({
+  useContent: () => ({ data: {}, status: "ready", reload: () => {}, private: { status: "ready" } } satisfies ContentResult),
+  usePage: () => ({ page: undefined } satisfies PageResult),
+} satisfies ContentMock));
+vi.mock("@/components/FeatureScaffold", () => ({ FeatureScaffold: ({ children }: { children: ReactNode }) => <main>{children}</main> }));
+vi.mock("@/components/BookingReportDialog", () => ({ BookingReportDialog: () => null }));
+vi.mock("@/components/DueCalendar", () => ({ DueCalendar: () => <div>calendar</div>, dueDates: () => [] }));
+vi.mock("@/lib/trip", () => ({ useToday: () => today }));
+let mode: "planning" | "trip" | "after" = "planning";
+vi.mock("@/lib/phase", async (orig) => ({ ...(await orig<typeof import("@/lib/phase")>()), usePhase: () => ({ mode, end: "2026-11-21" }) }));
+vi.mock("@/lib/items", async (orig) => ({ ...(await orig<typeof import("@/lib/items")>()), useCities: () => [] } satisfies ItemsMock));
+vi.mock("@/components/collab/bookings", async (orig) => ({
+  ...(await orig<typeof import("@/components/collab/bookings")>()),
+  bookedRows: () => [],
+}));
+// The one list of what is left (lib/before-trip.ts): everyone's to book is TODO, and nothing is mine.
+vi.mock("@/lib/before-trip", async (orig) => ({
+  ...(await orig<typeof import("@/lib/before-trip")>()),
+  useBeforeTrip: () => ({ rows: [], toBook: TODO, ready: true }),
+}));
+
+const { default: BookingsPage } = await import("./BookingsPage");
+
+function Where() {
+  return <output data-testid="search">{useLocation().search}</output>;
+}
+const renderAt = (url = "/bookings") =>
+  render(
+    <MemoryRouter initialEntries={[url]}>
+      <BookingsPage />
+      <Where />
+    </MemoryRouter>,
+  );
+const tabs = () => within(screen.getByRole("group", { name: "Bookings" }));
+
+beforeEach(() => {
+  localStorage.clear();
+  setPeople();
+  mode = "planning";
+});
+
+describe("Bookings: forward strip", () => {
+  it("sits at the top, above the tabs, with a Copy button", () => {
+    renderAt();
+    const strip = screen.getByRole("region", { name: "Forward a confirmation" });
+    expect(strip).toHaveTextContent("bookings@trip.example");
+    expect(within(strip).getByRole("button", { name: "Copy the address" })).toBeInTheDocument();
+    // Document order: strip before the tabs.
+    expect(strip.compareDocumentPosition(screen.getByRole("group", { name: "Bookings" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("is hidden for family members, and so is the Emails tab", () => {
+    setPeople({ isFamily: true, emails: [email("e1", "Hotel booking", false)] });
+    renderAt("/bookings?tab=emails");
+    expect(screen.queryByRole("region", { name: "Forward a confirmation" })).toBeNull();
+    expect(tabs().queryByRole("button", { name: /Emails/ })).toBeNull();
+    expect(tabs().getByRole("button", { name: /To book/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("is hidden when no address is set up", () => {
+    setPeople({ address: null });
+    renderAt();
+    expect(screen.queryByRole("region", { name: "Forward a confirmation" })).toBeNull();
+    expect(tabs().queryByRole("button", { name: /Emails/ })).toBeNull();
+  });
+
+  it("says how many emails are being added and opens the Emails tab", () => {
+    setPeople({ emails: [email("e1", "Hotel booking", false), email("e2", "Train tickets", true)] });
+    renderAt();
+    fireEvent.click(screen.getByRole("button", { name: /1 email being added/ }));
+    expect(screen.getByTestId("search")).toHaveTextContent("?tab=emails");
+    expect(tabs().getByRole("button", { name: /Emails/ })).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("Bookings: Emails tab", () => {
+  it("?tab=emails lists emails being added first, then the filed ones; the count is the pending ones", () => {
+    setPeople({ emails: [email("e2", "Train tickets", true), email("e1", "Hotel booking", false), email("e3", "Show tickets", false)] });
+    renderAt("/bookings?tab=emails");
+    expect(tabs().getByRole("button", { name: /Emails/ })).toHaveTextContent("2");
+    const rows = within(screen.getByRole("list", { name: "Forwarded emails" })).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining("Hotel booking"), expect.stringContaining("Show tickets"), expect.stringContaining("Train tickets")]);
+    expect(screen.queryByText("Peking Duck Place")).toBeNull();
+  });
+
+  it("counts all emails once none are pending", () => {
+    setPeople({ emails: [email("e2", "Train tickets", true)] });
+    renderAt("/bookings?tab=emails");
+    expect(tabs().getByRole("button", { name: /Emails/ })).toHaveTextContent("1");
+    expect(screen.queryByRole("button", { name: /being added/ })).toBeNull();
+  });
+
+  it("shows how to forward when nothing has arrived", () => {
+    renderAt("/bookings?tab=emails");
+    expect(screen.getByText("No forwarded emails yet")).toBeInTheDocument();
+    expect(screen.getByText(/Forward the confirmation email to bookings@trip.example and it's added/)).toBeInTheDocument();
+  });
+});
+
+describe("Bookings: maybes", () => {
+  it("are hidden by default and don't count in To book", () => {
+    renderAt();
+    expect(tabs().getByRole("button", { name: /To book/ })).toHaveTextContent("2");
+    expect(screen.queryByText("Maybe Noodles")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Maybes ?1$/ })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("join their city after its chosen rows when shown, with a Maybe label, and the choice is remembered", () => {
+    const { unmount } = renderAt();
+    fireEvent.click(screen.getByRole("button", { name: /^Maybes ?1$/ }));
+    expect(screen.getByRole("button", { name: /^Maybes ?1$/ })).toHaveAttribute("aria-pressed", "true");
+    const lisbon = screen.getByRole("heading", { name: /Lisbon/ }).closest("section")!;
+    const names = within(lisbon).getAllByRole("button").filter((b) => b.hasAttribute("aria-haspopup")).map((b) => b.textContent);
+    expect(names[0]).toContain("Peking Duck Place");
+    expect(names[1]).toContain("Maybe Noodles");
+    expect(names[1]).toContain("Maybe: Shortlisted, not chosen yet");
+    // the group count and the tab count still only count chosen rows
+    expect(lisbon.querySelector("h2")).toHaveTextContent("· 1");
+    expect(tabs().getByRole("button", { name: /To book/ })).toHaveTextContent("2");
+    unmount();
+    renderAt();
+    expect(screen.getByText("Maybe Noodles")).toBeInTheDocument();
+  });
+
+  it("the toggle isn't there on the other tabs", () => {
+    renderAt("/bookings?tab=booked");
+    expect(screen.queryByRole("button", { name: /Maybes/ })).toBeNull();
+  });
+});
+
+describe("Bookings: the tab it opens on", () => {
+  it("To book while planning, Booked once the trip is under way", () => {
+    renderAt();
+    expect(tabs().getByRole("button", { name: /To book/ })).toHaveAttribute("aria-pressed", "true");
+  });
+  for (const m of ["trip", "after"] as const)
+    it(`Booked ${m === "trip" ? "on" : "after"} the trip, and To book is still one tap away`, () => {
+      mode = m;
+      renderAt();
+      expect(tabs().getByRole("button", { name: /Booked/ })).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(tabs().getByRole("button", { name: /To book/ }));
+      expect(screen.getByTestId("search")).toHaveTextContent("?tab=tobook");
+    });
+});

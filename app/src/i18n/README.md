@@ -1,0 +1,20 @@
+# Interface text (English + Mexican Spanish)
+
+Glossary and style: the engine's starter glossary, `app/scripts/i18n/glossary.es-MX.md` (the plan's translator uses it for every trip; a trip adds its own terms in its plan note `i18n/glossary.es-MX.md`).
+
+## Rules
+1. **No visible English in components.** Every string a person can see or hear goes in a catalog: text, `placeholder`, `aria-label`, `title`, `alt`, toast messages, dialog titles, empty states, error sentences shown to people. `app/scripts/i18n.test.ts` fails on hard-coded English in a component (JSX text and the visible attributes), apart from a short list of names and symbols that are the same in both languages.
+2. **Two files per area:** `en/<area>.ts` (the source) and `es-MX/<area>.ts`, typed `typeof en`. A missing Spanish key is a type error, so `npm run typecheck` (and `npm run check`, the full build) fails until both exist. The same test fails on a Spanish entry left empty. The areas (18, each registered in `en/index.ts` and `es-MX/index.ts`): `aftertrip`, `capture`, `collab`, `common`, `explore`, `family`, `help`, `home`, `itinerary`, `journal`, `map`, `money`, `notify`, `people`, `prepare`, `settings`, `shell`, `transport`.
+3. **Use it:** `import { t } from "@/i18n";` then `t.home.title`. Strings with values are functions: `answersLeft: (n: number) => \`${n} answers left\``. Handle plurals inside the function (`n === 1 ? … : …`).
+4. **Read `t` only while rendering or in a handler.** Never store `t.x` in a module-level constant: it would keep the first language. Turn such constants into functions (`const tabs = () => [...]`) or look labels up by key at render time.
+5. **Data stays English ids.** Status values, kinds, routes and CSV fields don't change; only their labels are looked up (`t.common.status[s]`).
+6. **Plan content is not interface text.** Names, notes and markdown come from the trip's data and are translated by `npm run translate-published`, so pass them through untouched. A place's local-script name (`name_local`) and addresses are never translated.
+7. **Dates and numbers:** use `fmtDay`/`fmtDate`/`relDays`/`timeAgo` from `@/lib/dates` (already language-aware) and `locale()` from `@/i18n` for `Intl` / `toLocaleString`.
+8. **Spanish:** Mexican, informal *tú*, short and plain like the English; follow the glossary. Keep people's names and brand names as they are.
+9. Words used everywhere (Save, Cancel, statuses, dates) are in `common.ts`. Don't duplicate them.
+10. **One name per destination.** A page has exactly one label per language: its entry in `shell.nav` (`t.shell.nav.<key>.label`). The phone tab, sidebar, hub tile, More list, search, Home shortcuts, the page's h1 and the browser tab title all read that string; never add a second name (a tab label, a page `title`) for the same page, and never rename by phase or role. Verbs for actions ("Drop an idea", "Settle up") may differ. `app/src/app/nav.names.test.tsx` fails on drift. One exception is on purpose: the family's home page is a different page from the travelers' Home, and its one name is `t.family.nav.now`. If a label is too long for the tab bar, fix the layout, not the name.
+11. **One glossary for deciding**. Three verbs, never mixed:
+    - You **react** to options: **Top pick / Yes / No** (stored as votes 2 / 1 / -1; `collab.votes`). The app only asks for reactions inside a **ballot** (`collab.ballots`, `lib/ballots.ts`): "Hotel in Westfield · 3 options · closes Fri".
+    - You **approve** proposals: **Approve / Ask for changes**, and you can **take your answer back**. A proposal "needs your answer" and is "waiting for answers"; it **passes** or **expires** (`collab.approval`).
+    - You **choose** in a group decision: **Choose / Your pick**; it's **decided** (`collab.approval.decidedAs`).
+    Never say "vote" for proposals or group decisions. Status words people see: items have four (**Idea · Shortlist · Chosen · Not going**, `common.status`; booked items read Chosen with the ticket mark), ideas three (**Open · In the plan · Not this time**, `collab.ideaStates`; every stage before a decision is Open, and "accepted" and "done" are both In the plan).

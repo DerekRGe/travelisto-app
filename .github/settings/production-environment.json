@@ -1,0 +1,7 @@
+{
+  "environment": "production",
+  "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true },
+  "branch_policies": ["main"],
+  "can_admins_bypass": false,
+  "reviewers": [{ "type": "User", "login": "@owner" }]
+}

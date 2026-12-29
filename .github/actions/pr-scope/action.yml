@@ -1,0 +1,91 @@
+# What a pull request touches, and whether its evidence manifests are of its head. Used by pull-request.yml: by the
+# `changes` job on GitHub's runners, and by `PR gate` itself on the local runner (one job does everything there).
+# The caller checks the repository out with full history first (commits and folders; file contents of old commits may
+# be left out, see the first step).
+name: PR scope
+description: Classify a pull request's changed files with the base branch's scripts, and check its evidence manifests.
+inputs:
+  base:
+    description: The pull request's base commit
+    required: true
+  head:
+    description: The pull request's head commit
+    required: true
+  token:
+    description: A token that can read the repository's contents, for the first step alone
+    required: true
+outputs:
+  code:
+    description: Anything built or deployed changed
+    value: ${{ steps.scope.outputs.code }}
+  claude:
+    description: Something under .claude/ changed
+    value: ${{ steps.scope.outputs.claude }}
+  e2e:
+    description: Something under app/e2e/ changed
+    value: ${{ steps.scope.outputs.e2e }}
+  worker:
+    description: Code outside the client-only folders changed, so the Worker tests are due
+    value: ${{ steps.scope.outputs.worker }}
+runs:
+  using: composite
+  steps:
+    # The checkouts leave out the contents of old files (`filter: blob:none`, roadmap T.18) and drop their token when
+    # they finish, so git cannot get a file it left out. The two steps below read the BASE's copy of two scripts, and
+    # the checkout holds those only when the pull request left them alone. This step gets a missing one from the API
+    # by its git id. `git hash-object -w` stores the bytes under their own id, so a wrong answer is caught here.
+    # The token is in this step only, and this step runs nothing from the pull request. If it cannot get a script the
+    # base has, it fails: the steps below must never take "could not be read" for "the base has none".
+    - id: base-scripts
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        BASE_SHA: ${{ inputs.base }}
+        GIT_NO_LAZY_FETCH: "1"
+        GIT_TERMINAL_PROMPT: "0"
+      run: |
+        if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then echo "The base commit $BASE_SHA is not in this checkout. The checkout needs full history (fetch-depth: 0)."; exit 1; fi
+        for path in app/scripts/pr-scope.ts app/scripts/evidence.ts; do
+          if ! id=$(git rev-parse --quiet --verify "$BASE_SHA:$path"); then echo "The base has no $path."; continue; fi
+          if git cat-file -e "$id" 2>/dev/null; then echo "The base's $path is in the checkout."; continue; fi
+          if ! gh api "repos/${GITHUB_REPOSITORY}/git/blobs/${id}" -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/base-script"; then echo "The base's $path ($id) could not be fetched. Re-run the job."; exit 1; fi
+          got=$(git hash-object -w "$RUNNER_TEMP/base-script")
+          if [ "$got" != "$id" ]; then echo "The base's $path: asked for $id and received $got. Re-run the job."; exit 1; fi
+          echo "The base's $path was fetched ($id)."
+        done
+    # The classes are described in pull-request.yml's header and in app/scripts/pr-scope.ts.
+    - id: scope
+      shell: bash
+      env:
+        BASE_SHA: ${{ inputs.base }}
+        HEAD_SHA: ${{ inputs.head }}
+      run: |
+        everything() { printf 'code=true\nclaude=true\ne2e=true\nworker=true\n' >> "$GITHUB_OUTPUT"; }
+        if git show "$BASE_SHA:app/scripts/pr-scope.ts" > "$RUNNER_TEMP/pr-scope.ts" 2>/dev/null; then
+          # --no-renames: a rename is listed as a deletion of the old path and an addition of the new one, so moving
+          # code into docs/ (or the reverse) is classified by BOTH paths. Plain --name-only lists only the new path.
+          out=$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" | node "$RUNNER_TEMP/pr-scope.ts")
+          if grep -q '^code=' <<< "$out" && grep -q '^claude=' <<< "$out" && grep -q '^e2e=' <<< "$out"; then
+            echo "$out" >> "$GITHUB_OUTPUT"
+            # A base whose pr-scope.ts has no `worker=` line yet: the Worker tests run whenever code changed.
+            if ! grep -q '^worker=' <<< "$out"; then echo "worker=$(sed -n 's/^code=//p' <<< "$out")" >> "$GITHUB_OUTPUT"; fi
+          else
+            echo "The base branch's pr-scope.ts prints an older format: treating this pull request as everything (all of Verify runs)."
+            everything
+          fi
+        else
+          echo "The base branch has no app/scripts/pr-scope.ts: treating this pull request as everything (all of Verify runs)."
+          everything
+        fi
+    # Only when the PR adds or changes a manifest: it must be of the PR's head commit, or of an older one followed by
+    # nothing but docs/evidence changes. The base's evidence.ts when it has one; else (the PR that introduces it) the
+    # head's, since there is no earlier rule to get around and failing closed would block that PR for good.
+    - shell: bash
+      env:
+        BASE_SHA: ${{ inputs.base }}
+        HEAD_SHA: ${{ inputs.head }}
+      run: |
+        mapfile -t manifests < <(git diff --name-only --no-renames --diff-filter=AM "$BASE_SHA...$HEAD_SHA" -- 'docs/evidence/manifests/*.json')
+        checker=app/scripts/evidence.ts
+        if git show "$BASE_SHA:app/scripts/evidence.ts" > "$RUNNER_TEMP/evidence.ts" 2>/dev/null; then checker="$RUNNER_TEMP/evidence.ts"; fi
+        if [ "${#manifests[@]}" -gt 0 ]; then node "$checker" check --head "$HEAD_SHA" "${manifests[@]}"; else echo "No evidence manifest in this pull request."; fi

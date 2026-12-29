@@ -1,0 +1,30 @@
+{
+  // The Worker the trip-db vitest project runs in (vitest.config.ts): only the Durable Object classes and a local
+  // reference D1, so the tests can compare the DO's schema with the same migrations applied to D1. Never deployed.
+  "name": "trip-engine-trip-db-test",
+  "main": "./test-entry.ts",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [
+      { "name": "TRIP_DB", "class_name": "TripDatabase" },
+      { "name": "TRIP_DB_TOGGLE", "class_name": "TripDatabaseToggle" },
+      { "name": "SCRATCH", "class_name": "Scratch" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TripDatabase", "TripDatabaseToggle", "Scratch"] }],
+  // Local only (miniflare); the id is a placeholder and is never used remotely.
+  "d1_databases": [
+    { "binding": "REFERENCE_DB", "database_name": "trip-engine-trip-db-test", "database_id": "00000000-0000-0000-0000-000000000000" },
+    // The shared database of the real Worker that isolation.test.ts drives (the trips index, logs, rate limits).
+    { "binding": "DB", "database_name": "trip-engine-db", "database_id": "00000000-0000-0000-0000-000000000001" }
+  ],
+  // The real Worker (test-entry.ts re-exports it) needs its other bindings too: files, the built plan as static assets, and a sign-in that names the account in a header (the dev path: worker/dev.ts, for the `.test` hostnames the tests use). The accounts are rows the tests seed (src/test/seed-people.ts).
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "trip-engine-files" }],
+  "assets": { "binding": "ASSETS", "directory": "../../public", "not_found_handling": "single-page-application", "run_worker_first": true },
+  "vars": {
+    "DEV_USER_EMAIL": "outsider@example.com",
+    "BETTER_AUTH_SECRET": "isolation-test-only-secret-0123456789abcdef",
+    "TRIAGE_TOKEN": "isolation-test-token"
+  }
+}

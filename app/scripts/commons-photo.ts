@@ -1,0 +1,118 @@
+/**
+ * An openly licensed photo of a place, from Wikimedia Commons, with no agent choosing it (roadmap O.9, decided 2026-12-15). Commons'
+ * API answers each file's licence, licence link and author (`extmetadata`), so the record writes itself; only a licence that permits
+ * reuse with attribution is taken (CC0, public domain, CC BY, CC BY-SA), never a non-free one, an NC or ND one, or one with no author to
+ * credit. `npm run images -- auto` (scripts/images.ts) runs it for every place that has no photo, and stores a copy.
+ *
+ *   const found = await commonsPhoto("Harbour Walk Lisbon", { fetch });
+ *   if (found.photo) …found.photo.record (credit, license, license_url, creator, source_url, permission, evidence, checked_on)
+ *   else found.refused   // the files looked at and why each was not taken
+ *
+ * Every call has a timeout (`timeoutMs`, 15 s each), so a slow answer never holds a run up.
+ */
+import type { ImageRow } from "../src/shared/schema";
+import { MODIFICATIONS } from "./image-provenance";
+
+export type Fetch = (input: string | URL, init?: RequestInit) => Promise<Response>;
+const UA = "trip-engine-planner/1.0 (private trip app)";
+
+/** What a licence lets us do with a photo we resize and crop, credited: `null` is never. */
+export function reusableLicence(short: string): "public-domain" | "open-license" | null {
+  const s = short.trim();
+  if (/^(cc0|cc-zero)\b/i.test(s) || /^(public domain|pd(m)?\b|pd-)/i.test(s)) return "public-domain";
+  // CC BY and CC BY-SA, any version; never NC (non-commercial terms to track) or ND (we crop), and nothing else.
+  if (/^cc[ -]by(-sa)?[ -]\d(\.\d)?( [a-z]{2,})?$/i.test(s)) return "open-license";
+  return null;
+}
+
+export interface OpenPhoto {
+  /** "File:…" on Commons. */
+  file: string;
+  /** A ~1600 px rendition to download. */
+  url: string;
+  /** The photo's record, without its item id and stored file name. */
+  record: Omit<ImageRow, "id" | "file">;
+}
+
+export interface Lookup {
+  photo?: OpenPhoto;
+  /** Each file looked at and not taken, with why. */
+  refused: { file: string; why: string }[];
+}
+
+const strip = (html?: string) => html?.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim() || undefined;
+
+async function get(fetch: Fetch, host: string, params: Record<string, string>, timeoutMs: number): Promise<Record<string, unknown>> {
+  const u = new URL(`https://${host}/w/api.php`);
+  for (const [k, v] of Object.entries({ format: "json", formatversion: "2", origin: "*", ...params })) u.searchParams.set(k, v);
+  const r = await fetch(u, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(timeoutMs) });
+  if (!r.ok) throw new Error(`${host} answered ${r.status}`);
+  return (await r.json()) as Record<string, unknown>;
+}
+
+type Page = { title?: string; index?: number; pageimage?: string; imageinfo?: Record<string, unknown>[] };
+const pages = (j: Record<string, unknown>) => ((j.query as { pages?: Page[] } | undefined)?.pages ?? []) as Page[];
+
+/** The best openly licensed photo Commons has for `query`: the lead image of the matching Wikipedia article first, then a Commons search. */
+export async function commonsPhoto(query: string, o: { fetch: Fetch; timeoutMs?: number; today?: string; minWidth?: number }): Promise<Lookup> {
+  const timeoutMs = o.timeoutMs ?? 15_000;
+  const today = o.today ?? new Date().toISOString().slice(0, 10);
+  const files: string[] = [];
+  const add = (f: string) => {
+    if (!files.includes(f)) files.push(f);
+  };
+  const lead = await get(o.fetch, "en.wikipedia.org", { action: "query", generator: "search", gsrsearch: query, gsrlimit: "3", prop: "pageimages", piprop: "name" }, timeoutMs);
+  for (const p of pages(lead).sort((a, b) => (a.index ?? 0) - (b.index ?? 0))) if (p.pageimage) add(`File:${p.pageimage.replace(/_/g, " ")}`);
+  const search = await get(o.fetch, "commons.wikimedia.org", { action: "query", list: "search", srsearch: `${query} filetype:bitmap`, srnamespace: "6", srlimit: "8" }, timeoutMs);
+  for (const s of (search.query as { search?: { title: string }[] } | undefined)?.search ?? []) add(s.title);
+  const refused: Lookup["refused"] = [];
+  if (!files.length) return { refused };
+  const info = await get(o.fetch, "commons.wikimedia.org", { action: "query", titles: files.slice(0, 20).join("|"), prop: "imageinfo", iiprop: "url|extmetadata|size", iiurlwidth: "1600" }, timeoutMs);
+  const byTitle = new Map(pages(info).map((p) => [p.title ?? "", p.imageinfo?.[0]]));
+  for (const file of files) {
+    const ii = byTitle.get(file);
+    if (!ii) continue;
+    const md = (ii.extmetadata ?? {}) as Record<string, { value?: string }>;
+    const licence = strip(md.LicenseShortName?.value) ?? "";
+    const basis = reusableLicence(licence);
+    if (!basis) {
+      refused.push({ file, why: `licence "${licence || "none"}" does not permit reuse with attribution` });
+      continue;
+    }
+    if (/\.(svg|gif|tiff?)$/i.test(file) || Number(ii.width ?? 0) < (o.minWidth ?? 800)) {
+      refused.push({ file, why: "not a photo big enough to show" });
+      continue;
+    }
+    const author = strip(md.Attribution?.value) || strip(md.Artist?.value);
+    const name = author?.match(/taken by ([^.]+)\./i)?.[1]?.trim() ?? author;
+    if (basis === "open-license" && !name) {
+      refused.push({ file, why: "no author on the file page to credit" });
+      continue;
+    }
+    const licenceUrl = md.LicenseUrl?.value;
+    if (basis === "open-license" && !licenceUrl) {
+      refused.push({ file, why: "no link to the licence text" });
+      continue;
+    }
+    return {
+      refused,
+      photo: {
+        file,
+        url: String(ii.thumburl || ii.url),
+        record: {
+          credit: name ? `Photo: ${name.slice(0, 80)} / Wikimedia Commons` : "Wikimedia Commons",
+          license: licence,
+          ...(licenceUrl ? { license_url: licenceUrl } : {}),
+          ...(name ? { creator: name } : {}),
+          source_url: String(ii.descriptionurl),
+          title: file.replace(/^File:/, "").replace(/\.[a-z0-9]+$/i, ""),
+          modifications: MODIFICATIONS,
+          permission: basis,
+          evidence: `Commons file page metadata: ${licence}`,
+          checked_on: today,
+        },
+      },
+    };
+  }
+  return { refused };
+}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <!--
+    One shell for every trip. It is trip-neutral on purpose: the Worker rewrites it on every request
+    (worker/theme-delivery.ts) with the trip's title, colours, fonts, icons, manifest and theme data, and gives every
+    script and style the request's CSP nonce. Opened without the Worker (Vite dev, the file as built) it shows the neutral
+    theme. Edit the placeholders below together with that file.
+  -->
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Trip Planner</title>
+    <meta name="description" content="Plan and follow a trip together." />
+    <meta name="theme-color" content="#f5f6f7" data-dark="#0f1215" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Trip Planner" />
+    <!-- With credentials: the manifest sits behind the site gate (worker/assets.ts), and a manifest fetched without them would lose the app name and icons. -->
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <style>
+      /* Before the stylesheet loads, so a dark-mode launch doesn't flash paper-white after the splash. */
+      html { background: var(--paper, #f5f6f7); }
+      html[data-theme="dark"] { background: var(--paper, #0f1215); }
+    </style>
+    <script>
+      // Apply the saved/system light or dark mode before first paint (no flash). The storage key is the trip's
+      // (the Worker writes it on <html data-theme-key>).
+      (function () {
+        try {
+          var d = document.documentElement;
+          var m = localStorage.getItem(d.dataset.themeKey || "theme");
+          var dark = m ? m === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+          d.dataset.theme = dark ? "dark" : "light";
+          var t = document.querySelector('meta[name="theme-color"]');
+          if (t && dark) t.setAttribute("content", t.getAttribute("data-dark") || t.getAttribute("content"));
+        } catch (e) {}
+      })();
+    </script>
+    <!-- The trip's theme as data (a data block does not execute): which drawing and seal letters to draw. src/lib/trip-theme.ts reads it. -->
+    <script type="application/json" id="trip-theme">{}</script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

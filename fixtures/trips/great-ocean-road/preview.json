@@ -1,0 +1,6 @@
+{
+  "idea": { "as": "blair@example.com", "title": "Cape Otway lighthouse stop", "body": "Is it worth the detour between Apollo Bay and Port Campbell, or too long a day?" },
+  "booking": { "as": "casey@example.com", "target_id": "lo-banksia-cabins", "provider": "Sample Stays", "confirmation_ref": "SAMPLE1", "cost": 260, "currency": "AUD", "paid_on": "2026-12-12" },
+  "journal": { "as": "alex@example.com", "body": "Filled the tank and packed the boot. Sunset at the Apostles is the plan." },
+  "document": { "as": "alex@example.com" }
+}

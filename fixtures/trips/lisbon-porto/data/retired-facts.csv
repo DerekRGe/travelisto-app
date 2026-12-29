@@ -1,0 +1,3 @@
+pattern,unless,reason,since,allow
+TT999,/was|first|replac|instead|chose/,"Old flight to Madrid (TT999, 17:00). We fly TT202, Sun 14 Feb 18:00",2026-11-02,logistics/flights.md
+/Mon 8 – Sat 13 Feb/,/was|first|not chosen|moved|replaced/,Old trip dates. The trip is Tue 9 – Sun 14 February 2027,2026-11-02,

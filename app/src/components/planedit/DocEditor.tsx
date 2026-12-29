@@ -1,0 +1,343 @@
+import { Plus, Trash2 } from "lucide-react";
+import { useMemo, useReducer, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { t } from "@/i18n";
+import { usePeople } from "@/lib/people";
+import { type DraftData, type PlanOp, useDraft } from "@/lib/plan-draft";
+import { changesetFields, dayFields, type Field, optionFields, pageFields } from "@/lib/plan-fields";
+import { sortProblems, type Values } from "@/lib/plan-forms";
+import { editHref } from "@/lib/plan-links";
+import { cleanStop, stopsOf, stopsReducer } from "@/lib/plan-stops";
+import { refusalOf, type Refusal, usePlanWrite } from "@/lib/plan-writes";
+import { toast } from "@/lib/toast";
+import { EmptyState } from "../EmptyState";
+import { ErrorSummary } from "../ErrorSummary";
+import { SkeletonList } from "../Skeleton";
+import { ConflictPanel } from "./Conflict";
+import { FieldInput, fieldLabel } from "./FieldInput";
+import { MarkdownPreview } from "./MarkdownPreview";
+import { StopsEditor } from "./StopsEditor";
+
+export type DocKind = "days" | "pages" | "changesets" | "notes";
+type Doc = Record<string, unknown>;
+
+interface Found {
+  data: Doc;
+  body: string;
+  stamp?: string;
+}
+
+/** The text of a front matter value in a form field: lists one item per line, numbers as written. */
+const asText = (v: unknown): string => (Array.isArray(v) ? v.filter((x) => typeof x === "string").join("\n") : v === undefined || v === null ? "" : String(v));
+const asList = (v: string): string[] => v.split("\n").map((s) => s.trim()).filter(Boolean);
+
+function find(kind: DocKind, key: string, d: DraftData): Found | undefined {
+  const s = d.source;
+  if (kind === "days") {
+    const x = s.days.find((y) => y.name === `${key}.md`);
+    return x && { data: x.data, body: x.body, stamp: d.stamps.days[key] };
+  }
+  if (kind === "changesets") {
+    const x = s.changesets.find((y) => String(y.data.id) === key);
+    return x && { data: x.data, body: x.body, stamp: d.stamps.changesets[key] };
+  }
+  if (kind === "pages") {
+    const x = s.pages.find((y) => y.path === key);
+    return x && { data: x.data, body: x.body, stamp: d.stamps.pages[key] };
+  }
+  const x = s.notes.find((y) => y.path === key);
+  return x && { data: {}, body: x.body, stamp: d.stamps.notes[key] };
+}
+
+export function DocEditor({ kind, docKey }: { kind: DocKind; docKey: string }) {
+  const { data, status, reload } = useDraft();
+  if (!data) {
+    return status === "error" ? <EmptyState title={t.planEdit.draft.loadFailed} action={<button type="button" onClick={reload} className="btn btn-primary">{t.common.retry}</button>} /> : <SkeletonList rows={4} rowClassName="h-14" />;
+  }
+  const found = docKey === "" ? undefined : find(kind, docKey, data);
+  if (docKey !== "" && !found) {
+    return <EmptyState title={t.planEdit.form.notFound} body={t.planEdit.form.notFoundBody} action={<Link to={editHref(kind)} className="btn btn-primary">{t.planEdit.backToList(t.planEdit.collections[kind])}</Link>} />;
+  }
+  return <DocForm key={`${kind}/${docKey}`} kind={kind} docKey={docKey} found={found} />;
+}
+
+interface OptionDraft {
+  id: string;
+  title: string;
+  summary: string;
+  affects: string;
+}
+
+function DocForm({ kind, docKey, found }: { kind: DocKind; docKey: string; found?: Found }) {
+  const navigate = useNavigate();
+  const people = usePeople();
+  const write = usePlanWrite();
+  const isNew = docKey === "";
+  const fields = useMemo<Field[]>(() => (kind === "days" ? dayFields() : kind === "pages" ? pageFields() : kind === "changesets" ? changesetFields() : []), [kind]);
+  const flat = fields.filter((f) => f.control !== "stops" && f.control !== "options" && f.control !== "kept");
+  const optFields = useMemo(() => optionFields(), []);
+  const formId = useRef(`pe-${Math.random().toString(36).slice(2, 8)}`).current;
+  const owned = kind !== "notes" || !!people.viewer?.admin;
+
+  const initial = (): Values => {
+    const v: Values = Object.fromEntries(flat.map((f) => [f.key, asText(found?.data[f.key])]));
+    if (!found && kind === "days") v.status = "planned";
+    if (!found && kind === "changesets") v.proposed_by = people.myId ?? "";
+    return v;
+  };
+  const [values, setValues] = useState<Values>(initial);
+  const [path, setPath] = useState(docKey);
+  const [body, setBody] = useState(found?.body ?? "");
+  const [stops, dispatch] = useReducer(stopsReducer, found ? stopsOf(found.data) : []);
+  const [options, setOptions] = useState<OptionDraft[]>(() =>
+    Array.isArray(found?.data.options) ? (found?.data.options as Doc[]).map((o) => ({ id: asText(o.id), title: asText(o.title), summary: asText(o.summary), affects: asText(o.affects) })) : [],
+  );
+  const [base, setBase] = useState(found?.stamp);
+  const [problems, setProblems] = useState<{ byField: Record<string, string>; general: string[] }>({ byField: {}, general: [] });
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [conflict, setConflict] = useState<Refusal | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const set = (k: string, v: string) => setValues((x) => ({ ...x, [k]: v }));
+
+  const keyNow = kind === "days" ? values.date : kind === "changesets" ? values.id : path;
+
+  /** The front matter as the file keeps it: what is empty is left out, lists are lists, a number is a number. */
+  const dataOf = (): Doc => {
+    const out: Doc = { ...(found?.data ?? {}) };
+    for (const f of flat) {
+      const v = (values[f.key] ?? "").trim();
+      if (v === "") delete out[f.key];
+      else if (f.control === "lines") out[f.key] = asList(values[f.key]);
+      else if (f.key === "order" && kind === "pages") out[f.key] = Number(v);
+      else out[f.key] = v;
+    }
+    if (kind === "days") out.stops = stops.map(cleanStop);
+    if (kind === "changesets") {
+      const o = options.filter((x) => x.id || x.title);
+      if (o.length) out.options = o.map((x) => ({ id: x.id.trim(), title: x.title.trim(), ...(x.summary.trim() ? { summary: x.summary.trim() } : {}), affects: asList(x.affects) }));
+      else delete out.options;
+      out.affects = out.affects ?? [];
+      out.backlog_ids = out.backlog_ids ?? [];
+    }
+    return out;
+  };
+
+  const opFor = (baseStamp: string | undefined): PlanOp => {
+    const b = isNew ? {} : baseStamp ? { base: baseStamp } : {};
+    if (kind === "days" || kind === "changesets") return { type: "put-doc", coll: kind, key: keyNow, data: dataOf(), body, ...b };
+    if (kind === "pages") return { type: "put-page", key: keyNow, data: dataOf(), body, ...b };
+    return { type: "put-note", key: keyNow, body, ...b };
+  };
+
+  const known = (p: string) => flat.some((f) => f.key === p) || /^stops\.\d+\./.test(p) || /^options\.\d+\./.test(p) || p === "body";
+
+  const local = (): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const f of flat) if (f.required && !(values[f.key] ?? "").trim() && !(f.key === "date" && !isNew)) out[f.key] = t.planEdit.form.fillIn;
+    if ((kind === "pages" || kind === "notes") && !keyNow.trim()) out.path = t.planEdit.form.fillIn;
+    stops.forEach((s, i) => {
+      if (!s.title.trim()) out[`stops.${i}.title`] = t.planEdit.form.fillIn;
+    });
+    return out;
+  };
+
+  const save = async (baseStamp = base) => {
+    const early = local();
+    if (Object.keys(early).length) {
+      setProblems({ byField: early, general: [] });
+      setAttempt((a) => a + 1);
+      return;
+    }
+    setBusy(true);
+    setProblems({ byField: {}, general: [] });
+    try {
+      const done = await write(opFor(baseStamp));
+      toast.success(done.queued ? t.planEdit.form.savedOnPhone : t.planEdit.form.saved);
+      navigate(editHref(kind));
+    } catch (e) {
+      const r = refusalOf(e);
+      if (r?.status === 409) setConflict(r);
+      else if (r) {
+        setProblems(sortProblems(r.problems.length ? r.problems : [r.message], (p) => known(p) || p === "path"));
+        setAttempt((a) => a + 1);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await write({ type: "delete", coll: kind, key: docKey });
+      toast.success(t.planEdit.form.saved);
+      navigate(editHref(kind));
+    } catch {
+      toast.error(t.planEdit.remove.refused);
+    } finally {
+      setBusy(false);
+      setConfirmDelete(false);
+    }
+  };
+
+  const title = isNew ? t.planEdit.form.newTitle(t.planEdit.singular[kind]) : String(found?.data.title ?? docKey);
+  const bodyId = `${formId}-body`;
+  const idOf = (k: string) => `${formId}-${k}`;
+  const summary = Object.entries(problems.byField).map(([k, message]) => ({ label: k.startsWith("stops.") ? `${t.planEdit.stops.title} ${Number(k.split(".")[1]) + 1}` : k === "path" ? t.planEdit.page.pathLabel : fieldLabel(k.replace(/^options\.\d+\./, ""), "option"), message, target: () => document.getElementById(idOf(k)) }));
+
+  const theirs = (conflict?.current?.data ?? {}) as Doc;
+  const differences = conflict?.current
+    ? [
+        ...flat.filter((f) => asText(theirs[f.key]) !== (values[f.key] ?? "")).map((f) => ({ label: fieldLabel(f.key, kind === "pages" ? "page" : undefined), now: asText(theirs[f.key]), mine: values[f.key] ?? "" })),
+        ...((conflict.current.body ?? "") !== body ? [{ label: t.planEdit.form.body, now: conflict.current.body ?? "", mine: body }] : []),
+      ]
+    : [];
+
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate aria-label={title} className="grid grid-cols-1 gap-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-display text-xl font-medium text-ink">{title}</h2>
+        <Link to={editHref(kind)} className="hit text-sm text-ink-3 hover:text-ink">
+          {t.planEdit.backToList(t.planEdit.collections[kind])}
+        </Link>
+      </div>
+      {!owned && <p className="rounded-lg bg-accent-soft px-3 py-2 text-sm text-ink">{t.planEdit.advanced.ownerOnly}</p>}
+      {!people.online && <p className="rounded-lg bg-sunken px-3 py-2 text-sm text-ink-2">{t.planEdit.form.offline}</p>}
+
+      {conflict && (
+        <ConflictPanel
+          differences={differences}
+          gone={!conflict.current}
+          onKeepMine={() => {
+            const next = conflict.current?.updated_at;
+            setConflict(null);
+            setBase(next);
+            void save(next);
+          }}
+          onTakeTheirs={() => {
+            const cur = conflict.current;
+            setConflict(null);
+            setBase(cur?.updated_at);
+            const d = (cur?.data ?? {}) as Doc;
+            setValues(Object.fromEntries(flat.map((f) => [f.key, asText(d[f.key])])));
+            setBody(cur?.body ?? "");
+            dispatch({ type: "reset", stops: stopsOf(d) });
+          }}
+        />
+      )}
+      {summary.length > 0 && <ErrorSummary key={attempt} items={summary} />}
+      {problems.general.length > 0 && (
+        <div role="alert" className="problem-box px-3 py-2 text-sm">
+          <p className="problem">{t.planEdit.form.general}</p>
+          <ul className="mt-1 grid gap-0.5 text-ink">
+            {problems.general.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {(kind === "pages" || kind === "notes") && (
+        <div className="grid min-w-0 gap-1">
+          <label htmlFor={idOf("path")} className="label mb-0">
+            {t.planEdit.page.pathLabel}
+          </label>
+          <input id={idOf("path")} className="field" value={path} disabled={!isNew || busy} onChange={(e) => setPath(e.target.value)} aria-invalid={problems.byField.path ? true : undefined} aria-describedby={`${idOf("path")}-help`} autoComplete="off" />
+          <p id={`${idOf("path")}-help`} className="text-meta text-ink-3">
+            {t.planEdit.page.pathHelp}
+          </p>
+          {problems.byField.path && <p role="alert" className="text-sm problem">{problems.byField.path}</p>}
+        </div>
+      )}
+
+      {flat.length > 0 && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {flat.map((f) => (
+            <div key={f.key} className={f.control === "longtext" || f.control === "lines" ? "sm:col-span-2" : undefined}>
+              <FieldInput field={f} scope={kind === "pages" ? "page" : undefined} id={idOf(f.key)} value={values[f.key] ?? ""} onChange={(v) => set(f.key, v)} error={problems.byField[f.key]} disabled={busy || !owned || (kind === "days" && f.key === "date" && !isNew) || (kind === "changesets" && f.key === "id" && !isNew)} />
+              {kind === "days" && f.key === "date" && !isNew && <p className="mt-1 text-meta text-ink-3">{t.planEdit.day.dateLocked}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {kind === "days" && <StopsEditor stops={stops} dispatch={dispatch} errors={problems.byField} />}
+
+      {kind === "changesets" && (
+        <section className="grid grid-cols-1 gap-3" aria-labelledby={`${formId}-opts`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 id={`${formId}-opts`} className="font-display text-lg font-medium text-ink">{t.planEdit.changeset.optionsTitle}</h3>
+              <p className="text-meta text-ink-3">{t.planEdit.changeset.optionsHelp}</p>
+            </div>
+            <button type="button" onClick={() => setOptions((o) => [...o, { id: "", title: "", summary: "", affects: "" }])} className="btn btn-secondary btn-sm">
+              <Plus size={14} aria-hidden /> {t.planEdit.changeset.addOption}
+            </button>
+          </div>
+          {options.map((o, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: options have no stable key until saved
+            <fieldset key={i} className="card grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
+              <legend className="px-1 text-sm font-semibold text-ink">{t.planEdit.changeset.option(i + 1)}</legend>
+              {optFields.map((f) => (
+                <div key={f.key} className={f.control === "lines" || f.key === "summary" ? "sm:col-span-2" : undefined}>
+                  <FieldInput field={f.key === "summary" ? { ...f, control: "longtext" } : f} scope="option" id={idOf(`options.${i}.${f.key}`)} value={o[f.key as keyof OptionDraft] ?? ""} error={problems.byField[`options.${i}.${f.key}`]} onChange={(v) => setOptions((list) => list.map((x, j) => (j === i ? { ...x, [f.key]: v } : x)))} />
+                </div>
+              ))}
+              <div className="sm:col-span-2">
+                <button type="button" onClick={() => setOptions((list) => list.filter((_, j) => j !== i))} className="btn btn-ghost btn-sm text-accent">
+                  <Trash2 size={14} aria-hidden /> {t.planEdit.changeset.removeOption(i + 1)}
+                </button>
+              </div>
+            </fieldset>
+          ))}
+        </section>
+      )}
+
+      <div className="grid min-w-0 gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label htmlFor={bodyId} className="label mb-0">
+            {kind === "days" ? t.planEdit.day.bodyTitle : kind === "changesets" ? t.planEdit.changeset.bodyTitle : t.planEdit.page.bodyTitle}
+          </label>
+          <button type="button" onClick={() => setPreviewing((p) => !p)} aria-pressed={previewing} aria-controls={`${bodyId}-preview`} className="btn btn-ghost btn-sm">
+            {previewing ? t.planEdit.form.preview.hide : t.planEdit.form.preview.show}
+          </button>
+        </div>
+        {previewing && <MarkdownPreview id={`${bodyId}-preview`} markdown={body} />}
+        <textarea id={bodyId} className="field font-mono text-sm" rows={previewing ? 6 : 14} value={body} disabled={busy || !owned} onChange={(e) => setBody(e.target.value)} aria-describedby={`${bodyId}-help`} />
+        <p id={`${bodyId}-help`} className="text-meta text-ink-3">
+          {t.planEdit.form.bodyHelp}
+        </p>
+        {problems.byField.body && <p role="alert" className="text-sm problem">{problems.byField.body}</p>}
+      </div>
+
+      <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0">
+        {!isNew &&
+          owned &&
+          (confirmDelete ? (
+            <span className="mr-auto flex flex-wrap items-center gap-1">
+              <span className="text-sm text-ink-2">{t.planEdit.remove.title(t.planEdit.singular[kind])}</span>
+              <button type="button" onClick={() => setConfirmDelete(false)} disabled={busy} className="btn btn-ghost btn-sm">
+                {t.planEdit.remove.keep}
+              </button>
+              <button type="button" onClick={() => void remove()} disabled={busy} className="btn btn-ghost btn-sm text-accent">
+                <Trash2 size={14} aria-hidden /> {t.planEdit.remove.confirm}
+              </button>
+            </span>
+          ) : (
+            <button type="button" onClick={() => setConfirmDelete(true)} disabled={busy} className="btn btn-ghost btn-sm mr-auto text-accent">
+              <Trash2 size={14} aria-hidden /> {t.planEdit.remove.button}
+            </button>
+          ))}
+        <Link to={editHref(kind)} className="btn btn-ghost">
+          {t.common.cancel}
+        </Link>
+        <button type="submit" disabled={busy || !owned || people.readOnly} className="btn btn-primary">
+          {busy ? t.planEdit.form.saving : t.planEdit.form.save}
+        </button>
+      </div>
+    </form>
+  );
+}
+

@@ -1,0 +1,9 @@
+id,topic,kind,title,body,phrase,steps,source_type,source_url,checked,added_by,added_on,backlog_id,status,reason,decided_on
+tip-official-site,entry,avoid,Use only the official entry site,Look-alike sites charge extra. Use the official government page linked in the guide.,,,official,https://example.test/entry,2026-11-02,,2026-11-02,,active,,
+tip-declare-food,entry,do,Declare any food at the border,Declare fruit and snacks or bin them before passport control.,,,research,,,,2026-11-02,,active,,
+tip-card-fees,money,know,Cards are widely accepted,Most places take a contactless card. Carry a little cash for markets.,,,research,,,,2026-11-02,,active,,
+tip-hello,money,phrase,Say hello,,Olá and obrigado,,research,,,,2026-11-02,,active,,
+tip-esim-fix,phone,fix,eSIM will not connect,,,Turn on data roaming for the eSIM | Restart the phone | Select the network by hand,research,,,,2026-11-02,,active,,
+tip-layers,packing,do,Pack layers,Mornings in Sintra are cool and damp; Lisbon afternoons are mild.,,,research,,,,2026-11-02,,active,,
+tip-fuel,around,know,Fill up before the drive north,The motorway north of Lisbon has tolls and few cheap petrol stations.,,,group,,,seed-alex,2026-11-02,,active,,
+tip-old-pass,around,avoid,Buy a parking pass,A pass is not needed: the apartments and the cottage have parking.,,,research,,,,2026-11-02,,rejected,Each place to stay has its own parking,2026-11-03

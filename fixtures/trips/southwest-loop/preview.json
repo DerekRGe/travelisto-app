@@ -1,0 +1,23 @@
+{
+  "idea": {
+    "as": "blair@example.com",
+    "title": "Sunrise at Mesa Arch",
+    "body": "Is it worth the early start from Moab? Probably better than the afternoon at Arches."
+  },
+  "booking": {
+    "as": "casey@example.com",
+    "target_id": "zi-cottonwood-inn",
+    "provider": "Sample Stays",
+    "confirmation_ref": "SAMPLE1",
+    "cost": 460,
+    "currency": "USD",
+    "paid_on": "2027-03-12"
+  },
+  "journal": {
+    "as": "alex@example.com",
+    "body": "Packed the car kit early. The Grand Canyon rim looks cold in the mornings this time of year."
+  },
+  "document": {
+    "as": "alex@example.com"
+  }
+}
