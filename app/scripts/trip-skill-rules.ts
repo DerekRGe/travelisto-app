@@ -154,6 +154,31 @@ export const KEPT_RULES: KeptRule[] = [
     why: "A traveler's own change to a day is theirs: a run writes it in, and questions it only through a proposal.",
   },
   {
+    id: "added-stop-local-title",
+    file: "trip-triage/references/days.md",
+    has: [/A stop has no `title_local` field/, /goes after its title, with a space, as the app shows it/],
+    hasNot: [/the new `title`, `title_local` and `kind` into/],
+    why: "The day schema refuses `title_local` on a stop, so a run told to write it could not save the day; the app shows the two as one title.",
+  },
+  {
+    id: "overlapping-stops-both-stay",
+    file: "trip-triage/references/days.md",
+    has: [/\*\*Two stops that overlap\*\*/, /leave `end` off the one that starts first and write it in that stop's `notes`/, /Never drop or retime one, or give them a `group` nobody set/],
+    why: "Travelers add stops that overlap and the plan check refuses the pair. Without a stated way, a run split one traveler's day into two groups to get past the check.",
+  },
+  {
+    id: "changes-asked-is-answered",
+    file: "trip-triage/references/proposals.md",
+    has: [/Changes asked: an owner declined it with words/, /write a \*\*new\*\* change set with a new id/, /Apply nothing yourself/],
+    why: "An owner who asks for changes says what they want instead. With no step for it the note was never acted on, and a closed change set written back under its old id stays closed.",
+  },
+  {
+    id: "photos-only-for-own-rows",
+    file: TRIAGE,
+    has: [/Find photos for eligible options this run added \(`images auto <id>…`, never `--all`\)/],
+    why: "`images auto` once covered every place with no photo: a run put wrong pictures (a portrait, a skyline, another suburb's house) on rows it had not written.",
+  },
+  {
     id: "never-edit-a-skill",
     file: TRIAGE,
     has: [/Never edit a skill/, /npm run -s agent -- report/],
