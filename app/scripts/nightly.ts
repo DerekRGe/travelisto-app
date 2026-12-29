@@ -8,8 +8,8 @@
  * Due: a nightly run is skipped when a full run of the branch's head commit has already finished there. A full run is one whose
  * report shows the suite ran to its end, with tests passing or failing: the workflow marks it with the step FULL_STEP. A run that
  * was cancelled, timed out, could not start its server or never reached the suite does not count, so the next night tries again.
- * That also makes up a night the Mac was off. A run started by hand is always due. When GitHub cannot be read the run is due: a
- * wasted run costs minutes of the Mac, a missed one hides a failure.
+ * That also makes up a night the runner was off. A run started by hand is always due. When GitHub cannot be read the run is due: a
+ * wasted run costs runner minutes, a missed one hides a failure.
  *
  * Skipped: the run's Playwright JSON report names the tests that every project skipped. <out> records, for each, the first day of
  * the present unbroken stretch, carried over from the last full run's copy (<previous>, an artifact of that run). A test skipped
@@ -113,7 +113,7 @@ export function nightText(o: { outcome: "failed" | "passed"; day: string; sha: s
 }
 
 export const ISSUE_INTRO = [
-  "The full browser suite runs every night on the local runner (`.github/workflows/browser-tests.yml`). Each failing night adds a comment here.",
+  "The full browser suite runs every night (`.github/workflows/browser-tests.yml`). Each failing night adds a comment here.",
   "A failing test gets one of two answers: the app is fixed, or the test is fixed or deleted. It is never parked as skipped (`docs/development/testing.md`).",
 ].join("\n");
 

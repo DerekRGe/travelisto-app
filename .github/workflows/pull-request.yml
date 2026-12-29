@@ -38,7 +38,7 @@
 # is not the PR's head (app/scripts/evidence.ts). Deploying is separate (deploy.yml): validating a PR and shipping a
 # push to main are two decisions, and a push of docs, .claude/ or app/e2e/ alone ships nothing.
 #
-# The full browser suite does not run on PR pushes: it runs every night on the local runner (browser-tests.yml), and a
+# The full browser suite does not run on PR pushes: it runs every night (browser-tests.yml), and a
 # session runs the core journeys locally before a pull request is pushed. Merging to main deploys (deploy.yml).
 #
 # Both sides of a rename are classified (`git diff --no-renames`), so code moved into docs/ still needs Verify (Q.4).

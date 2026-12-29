@@ -1,8 +1,9 @@
 # Browser tests: the full Playwright suite (app/e2e) against a build of the app, every night and on demand.
 #
-# Every night, on the local runner only (decided 2026-12-11, replacing "never on GitHub" of 2026-12-04: that was about
-# Actions minutes, and the local runner spends none). While CI_RUNNER_MODE is not "local" the nightly job is skipped.
-# The Mac must be awake and its runner up (`npm run ci:local -- start verify`); GitHub holds a queued job for a day.
+# Every night, only where the repository variable NIGHTLY_BROWSER_TESTS is "true" (decided 2026-12-29, replacing "on the local
+# runner only"). The public repository sets it: GitHub's runners are free there. A fork or a private copy inherits no
+# variables, so its nightly job is skipped until its owner turns it on; on a private repository that spends Actions minutes,
+# unless CI_RUNNER_MODE is "local" (docs/hosting/runners.md), whose computer must then be awake with its runner up.
 #
 #   Is a run due?   A nightly run is skipped, before anything is installed, when main has no commit since the last full
 #                   run that finished. A full run is one whose report shows the suite ran to its end, tests passing or
@@ -28,7 +29,7 @@ name: Browser tests
 run-name: ${{ github.event_name == 'schedule' && 'Nightly browser tests' || 'Browser tests (run by hand)' }}
 
 on:
-  # 17:00 UTC: the small hours for the Mac that runs it.
+  # 17:00 UTC: the small hours for the maintainer.
   schedule:
     - cron: "0 17 * * *"
   workflow_dispatch:
@@ -52,8 +53,8 @@ defaults:
 jobs:
   playwright:
     name: Browser tests (Chromium and WebKit)
-    # The nightly run is for the local runner: on GitHub's runners it would spend Actions minutes every night.
-    if: github.event_name != 'schedule' || vars.CI_RUNNER_MODE == 'local'
+    # A nightly run is asked for by name, so a fork or a private copy never spends Actions minutes on one by surprise.
+    if: github.event_name != 'schedule' || vars.NIGHTLY_BROWSER_TESTS == 'true'
     runs-on: ${{ fromJSON('{"hosted":["ubuntu-latest"],"local":["trip-ci-verify"]}')[vars.CI_RUNNER_MODE || 'hosted'] }}
     timeout-minutes: 30
     # Read-only. actions: the earlier runs, and the last full one's record of skipped tests.

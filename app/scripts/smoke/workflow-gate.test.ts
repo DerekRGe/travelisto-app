@@ -3,8 +3,8 @@
  * verify.yml (reusable: check, worker-tests and smoke on GitHub's runners, or the one `local` job on the local runner),
  * deploy.yml (calls Verify and `needs` it; it runs only once the repository variable DEPLOY_ENABLED is "true"),
  * pull-request.yml (a `changes` job, Verify for anything but docs, and the always-present `PR gate` check the main
- * ruleset requires, which does all the work itself on the local runner) and browser-tests.yml (the full e2e run: every night on the
- * local runner, and by hand).
+ * ruleset requires, which does all the work itself on the local runner) and browser-tests.yml (the full e2e run: every night where
+ * NIGHTLY_BROWSER_TESTS is "true", and by hand).
  * Two composite actions hold what both runner modes share: .github/actions/pr-scope and .github/actions/verify-local.
  * The release gate is `needs`; the secrets rule is where `secrets.` appears. A small indentation reader, because the
  * repo has no YAML dependency of its own and this file only needs job names, `needs`, job-level `env` and steps.
@@ -1353,12 +1353,15 @@ describe("the release gate, continued", () => {
     expect(j.deploy.lines.join("\n")).not.toMatch(/needs:.*(e2e|playwright)/);
   });
 
-  it("the nightly run is for the local runner only: on GitHub's runners it would spend Actions minutes", () => {
-    const runs = (event: string, mode?: string) => evaluate(j.e2e.if, { github: { event_name: event }, vars: mode ? { CI_RUNNER_MODE: mode } : {} }) === true;
-    expect(runs("schedule", "local")).toBe(true);
-    expect(runs("schedule", "hosted")).toBe(false);
-    expect(runs("schedule")).toBe(false);
-    for (const mode of ["local", "hosted", undefined]) expect(runs("workflow_dispatch", mode), String(mode)).toBe(true);
+  it("the nightly run is only where NIGHTLY_BROWSER_TESTS asks for it, so a fork or a private copy spends no minutes on one, whichever runner it uses", () => {
+    // Decided 2026-12-29, replacing "on the local runner only" of 2026-12-11.
+    const runs = (event: string, vars: Record<string, string | undefined>) => evaluate(j.e2e.if, { github: { event_name: event }, vars }) === true;
+    for (const mode of [{}, { CI_RUNNER_MODE: "hosted" }, { CI_RUNNER_MODE: "local" }]) {
+      expect(runs("schedule", { ...mode, NIGHTLY_BROWSER_TESTS: "true" }), JSON.stringify(mode)).toBe(true);
+      expect(runs("schedule", mode), JSON.stringify(mode)).toBe(false);
+      expect(runs("schedule", { ...mode, NIGHTLY_BROWSER_TESTS: "false" }), JSON.stringify(mode)).toBe(false);
+      expect(runs("workflow_dispatch", mode), JSON.stringify(mode)).toBe(true);
+    }
   });
 });
 

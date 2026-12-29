@@ -12,7 +12,7 @@
 #
 # On the local runner (CI_RUNNER_MODE "local") Verify is one job that runs the same commands (verify.yml).
 #
-# Pull requests have their own run (pull-request.yml); the full browser suite runs every night on the local runner, and by hand (browser-tests.yml).
+# Pull requests have their own run (pull-request.yml); the full browser suite runs every night where NIGHTLY_BROWSER_TESTS is "true", and by hand (browser-tests.yml).
 #
 # The switch: Verify always runs; the Deploy job runs only when the repository VARIABLE DEPLOY_ENABLED is "true"
 # (Settings → Secrets and variables → Actions → Variables; it is "true" since the first deploy). Without it the job
