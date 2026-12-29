@@ -128,16 +128,10 @@ function namesOf(name: string): string[] {
 }
 
 /**
- * One name and place, however written: what "the same option" means. A name that says where the place is ("Corner Noodles at Pier 3") is
- * the option without it. Two names that each say where are two places (a branch each), unless they say the same.
+ * The options so far, and which of them another one is. One name and place, however written, is the same option, and a name that says
+ * where the place is ("Corner Noodles at Pier 3") is the option without it. Two names that each say where are two places (a branch each),
+ * unless they say the same. Each option is kept under both names, so candidates are not compared pair by pair; the first one added keeps a name.
  */
-export function sameOption(a: NamedOption, b: NamedOption): boolean {
-  const index = optionIndex();
-  index.add(a, "a");
-  return index.find(b) !== undefined;
-}
-
-/** The options so far, each under its name and its name without where it is, so a list of candidates is not compared pair by pair. The first one added keeps a name. */
 export function optionIndex() {
   const full = new Map<string, string>();
   const short = new Map<string, string>();

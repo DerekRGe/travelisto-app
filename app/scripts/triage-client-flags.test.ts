@@ -4,6 +4,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { unknownFlag, wantsHelp } from "./cli-flags";
 
 let server: Server;
 let requests = 0;
@@ -21,7 +22,7 @@ const run = (...argv: string[]) =>
   new Promise<{ code: number; text: string }>((done) => {
     const app = join(import.meta.dirname, "..");
     const env = { ...process.env, TRIP_API_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, TRIAGE_TOKEN: "test", TRIP_RUN_TOKEN: "test" };
-    execFile(process.execPath, [join(app, "node_modules/tsx/dist/cli.mjs"), "scripts/triage-client.ts", ...argv], { cwd: app, env }, (e, out, err) => done({ code: e ? Number(e.code) : 0, text: out + err }));
+    execFile(process.execPath, [join(app, "node_modules/tsx/dist/cli.mjs"), join(import.meta.dirname, "triage-client.ts"), ...argv], { cwd: app, env }, (e, out, err) => done({ code: e ? Number(e.code) : 0, text: out + err }));
   });
 
 it("--help prints the usage, and a flag a command does not have is refused, with no request made", async () => {
@@ -32,3 +33,10 @@ it("--help prints the usage, and a flag a command does not have is refused, with
   await run("unlock", "run-1", "--failed");
   expect(requests).toBe(1);
 }, 30_000);
+
+it("a flag's value is not taken for a flag, and one that is missing its value does not hide the next flag", () => {
+  const flags = { value: ["file"], bare: ["remove"] };
+  expect(unknownFlag(["a", "--file", "x.md", "--remove"], flags)).toBeUndefined();
+  expect(unknownFlag(["--file", "--fiel", "x.md"], flags)).toBe("--fiel");
+  expect([wantsHelp(["publish", "-h"]), wantsHelp(["publish", "--summary", "help"])]).toEqual([true, false]);
+});

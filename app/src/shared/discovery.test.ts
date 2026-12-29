@@ -1,6 +1,6 @@
 /** Discovery's shared rules (src/shared/discovery.ts): which pages belong to a source, and how a list of sites is named. */
 import { describe, expect, it } from "vitest";
-import { pageOnSource, sameOption, sourcesRevision } from "./discovery";
+import { optionIndex, pageOnSource, sourcesRevision } from "./discovery";
 import type { TripSource } from "./trip-sources";
 
 describe("pageOnSource", () => {
@@ -36,8 +36,19 @@ describe("pageOnSource", () => {
   });
 });
 
-describe("sameOption", () => {
-  const same = (a: string, b: string, cityB = "Lisbon", kindB = "restaurant") => [sameOption({ kind: "restaurant", name: a, city: "lisbon" }, { kind: kindB, name: b, city: cityB }), sameOption({ kind: kindB, name: b, city: cityB }, { kind: "restaurant", name: a, city: "lisbon" })];
+describe("optionIndex", () => {
+  type Named = Parameters<ReturnType<typeof optionIndex>["find"]>[0];
+  const finds = (kept: Named, other: Named) => {
+    const index = optionIndex();
+    index.add(kept, "kept");
+    return index.find(other) === "kept";
+  };
+  /** Whether b is found when a is kept, and a when b is. */
+  const same = (a: string, b: string, cityB = "Lisbon", kindB = "restaurant") => {
+    const x = { kind: "restaurant", name: a, city: "lisbon" };
+    const y = { kind: kindB, name: b, city: cityB };
+    return [finds(x, y), finds(y, x)];
+  };
 
   it.each([
     ["Corner Noodles", "corner NOODLES"],
