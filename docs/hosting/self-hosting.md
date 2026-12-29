@@ -238,6 +238,7 @@ Backups and exports contain a trip's data, not who may sign in. Memberships, inv
 | **Place photos** | `PHOTO_RULE`: `open` (the default) stores uploads and openly licensed photos; `credited` also stores photos found online with credit, source page and date, which is a legal choice you take on | `open` |
 | **Map search** | On by default, using OpenStreetMap's public Nominatim, which asks for light use. `GEOCODER_URL` points at your own; `GEOCODER=off` turns it off. `GEOCODE_EVENT_ADDRESSES=on` also sends an event's typed address to it, which leaves your database: it is off by default | Off for event addresses |
 | **Backups** | Daily to your R2 bucket, on whenever the bucket is bound. `BACKUPS=off` stops them ([trip-database.md](trip-database.md)) | On |
+| **The test review**: a second model reads the tests a pull request changes | A Gemini key or a Copilot token in your repository's Actions settings ([below](#the-test-review)) | The **Test review** status passes as "not configured" |
 | **Rate limiting on your zone** | A Cloudflare rule you write ([below](#rate-limiting-on-your-zone)) | No limit beyond the Worker's own |
 
 On Workers Paid, set `D1_QUERY_LIMIT` to `1000`: the default (50) is the free plan's. `npm run setup` sets it for you.
@@ -292,6 +293,44 @@ One Cloudflare Turnstile widget covers every address. The code deploys with the 
 3. **Check it.** Open the portal signed out (a private window): the sign-in page loads the widget, which is usually invisible. Ask for a code for your own address: it arrives. Then `curl -s -X POST https://trips.example.com/api/auth/email-otp/send-verification-otp -H 'content-type: application/json' -d '{"email":"someone@example.com","type":"sign-in"}'` must answer 403 with `"code":"CHALLENGE_FAILED"`. If a real sign-in is refused, check the widget's hostname list in the dashboard. If every request answers 503 `CHALLENGE_UNAVAILABLE`, the secret is wrong (Workers Logs: `auth.challenge_refused` with `why: misconfigured`).
 
 To turn it off: `npx wrangler secret delete TURNSTILE_SECRET --config wrangler.deploy.jsonc` (either value missing turns it off). Cloudflare's test keys do not work here: their token is solved on `example.com`, and the app accepts only a token solved on the address the request came to.
+
+### The test review
+
+Only for a copy that takes pull requests on its GitHub repository. It is off until you set `TEST_REVIEW_PROVIDER`. What it does: [testing.md](../development/testing.md#the-second-opinion). It has not yet run on GitHub or against a live model, so treat your first review as a trial.
+
+The workflows run from your repository's default branch, so that branch must hold them, and Actions must be enabled (a fork's Actions tab). In each command, put your repository in place of `you/your-copy`, or `gh` may act on the original.
+
+1. **Choose a provider.** `gemini` uses a Google AI Studio key and has Google models only, so it cannot review a change that Google's models wrote. `copilot` uses your GitHub Copilot plan and lists Google, OpenAI and Anthropic models.
+2. **Make the key.**
+   - `gemini`: create a key in [Google AI Studio](https://aistudio.google.com/docs/api-key).
+   - `copilot`: create a fine-grained personal access token at <https://github.com/settings/personal-access-tokens/new>. Resource owner: your personal account, not an organisation. Repository access: public repositories is enough. Permissions, the Account tab: add **Copilot Requests**. Pick an expiry and note the date. Classic tokens do not work. ([GitHub's page](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli), read 2026-12-30.) Your account needs a Copilot plan.
+3. **Set the secret.** Each command asks for the value. Set the one for your provider:
+
+   ```
+   gh secret set GEMINI_API_KEY --repo you/your-copy
+   gh secret set COPILOT_GITHUB_TOKEN --repo you/your-copy
+   ```
+
+4. **Say who may start a review.** The default is the repository's owner. A repository owned by an organisation must name people, since an organisation is nobody's login:
+
+   ```
+   gh variable set TEST_REVIEW_APPROVERS --body "login1,login2" --repo you/your-copy
+   ```
+
+5. **Set the limit**, if 2 paid reviews a pull request is not what you want: `gh variable set TEST_REVIEW_MAX --body 2 --repo you/your-copy`.
+6. **Know the cost.** One review is one request. At the prices in `test-review/models.json`, a Gemini review of the largest change allowed is roughly US$0.35, or US$0.85 stepped up (worked out from the size and output caps, not measured). Costs show in each review's comment as an estimate. The bill is in Google AI Studio's and Google Cloud's billing for `gemini`, and in GitHub's [AI usage](https://github.com/settings/billing) for `copilot` ([how to read it](https://docs.github.com/en/copilot/how-tos/manage-and-track-spending/monitor-ai-usage)). The workflows use GitHub's runners ([runners.md](runners.md#the-test-reviews-runner)).
+7. **Make the two labels.**
+
+   ```
+   gh label create test-review --color fbca04 --description "An approver asks for one paid review of the tests." --repo you/your-copy
+   gh label create test-review-waived --color d93f0b --description "An approver read the tests: no review for this commit." --repo you/your-copy
+   ```
+
+8. **Turn it on.** `gh variable set TEST_REVIEW_PROVIDER --body gemini --repo you/your-copy` (or `copilot`).
+9. **Try it.** Open a pull request that changes a test. Its **Test review** status should say it is waiting. Put `test-review` on and read the comment.
+10. **Only then, if you want the status required**, from `app/`: `npm run github:apply -- --repo you/your-copy`. A required status that nothing sets blocks every merge, so do not run it before you have seen **Test review** on a pull request. The command also applies the rest of `.github/settings/` (the `main` ruleset with `PR gate`, the labels, the `production` environment, the approval of outside runs): [deploy-pipeline.md](deploy-pipeline.md) section 3.
+
+**To turn it off** without blocking merges, set `gh variable set TEST_REVIEW_PROVIDER --body off --repo you/your-copy`. The status then passes as "not configured". A pull request already open keeps its old status until its checks run again: push, or re-run its "Pull request checks" run. Do not disable or delete the workflow while the status is required. If you must, first take `Test review` out of the ruleset (Settings, Rules).
 
 ### Run the trip skills on your computer
 
