@@ -378,6 +378,31 @@ Fixed-rule jobs and their tasks: row 5 (O.10a), row 7 (O.10b), row 13 (O.10c), r
 
 O.10g is built. Ages are counted in trip days on the trip's own clock (`src/shared/waits.ts`): an idea waits visibly after 1 day; a passed proposal, a booking, a cancelled booking and a forwarded email after 3. The Worker's timer (`worker/routine-waits.ts`, cron step `routine_waits`) ends two waits: with no routine run for 7 days (and no run holding the trip's lock) a photo request closes as `kept` with the reserved note `no-routine`, which the app shows as its own sentence in the reader's language, and a hand-added option's `details_at` is set so "details coming" goes. Each tick touches at most 50 of each, oldest first. A cancelled booking is named only when the app is served it (`closed_bookings` holds those with a payment); one with no cost is not.
 
+### Which agent can run the assistant
+
+Read on 2026-12-30 from each service's own documentation, for roadmap G.1. No trial run has been made yet, so the ChatGPT and Gemini columns say what is documented, not what was seen to work. The question is what a host's own subscription can do; "not documented" means the pages listed below do not mention it.
+
+| What a run needs | Claude (Claude Code scheduled tasks, once "routines") | ChatGPT (Codex) | Gemini (Google Antigravity) |
+|---|---|---|---|
+| Subscription | Pro, Max, Ultra, Team or Enterprise. A research preview: it may change | Plus or above | Google AI Pro or Ultra. Free and AI Plus have no cloud schedules |
+| Run on a schedule with no computer on | Yes, at most hourly | Not documented for a repository. Schedules made on the web run in the cloud but are described with uploads and connected tools, not a checkout or a Codex Cloud environment. Schedules on a repository run in the desktop app, with the computer on and the app open | Yes: a cloud automation, hourly, daily, weekly or a custom cron. Each starts paused until it is turned on |
+| Be started by a web request | Yes: an address and a token for each task, at most 30 an hour | No. On eligible plans a Gmail, Slack or GitHub pull request event can start a task made on the web | Not documented |
+| Hold secrets | Yes: environment variables, or network secrets added to requests on their way out | Yes, in a Codex Cloud environment: variables, or network secrets the program sees as a placeholder | Yes: environment variables, or network secrets added on their way out |
+| Reach the trip's address | Yes, once the address is allowed | Yes in Codex Cloud, once the address is allowed | Expected, not confirmed: network secrets are sent to addresses the host names |
+| Read the repository's skills | Yes, `.claude/skills/` | Yes, from `.agents/skills/`; a linked skill folder is followed | Yes, from `.agents/skills/`; links are not mentioned |
+
+Google's earlier agent, Jules, has been read-only since 2026-11-11 and closes on 2026-12-31. Google's guide moves its users to Antigravity, so Jules is not an option here.
+
+**What replaces each "no".**
+
+- **No wake-up (ChatGPT, Gemini):** the schedule does the work alone. Every run starts by asking the queue what is waiting, so nothing is lost; an idea waits for the next run instead of a few minutes.
+- **No documented cloud schedule on a repository (ChatGPT):** one of two ways. The host's own computer, on the subscription, runs only while it is on. A GitHub Actions job runs with no computer on, on a schedule or started by a request to GitHub's API, and is paid for with an OpenAI API key. Signing that job in with the ChatGPT subscription is possible, but OpenAI calls it advanced, recommends an API key and says not to do it for public or open-source repositories, so it could only be done from a private copy.
+- **An API key instead of a subscription:** prices for a million tokens, in and out: GPT-6.2 Sol $2 and $10, GPT-6.1 Terra $1 and $5, Gemini Carbon $4 and $20, Gemini Helium $1.50 and $7.50. What one run costs is not known until a trial has been measured.
+
+**What the trials have to answer.** For ChatGPT: can a schedule made on the web run in a published Codex Cloud environment with the repository checked out? If it can, it replaces both ways above. For Gemini: does a cloud automation reach the trip's address, run `npm run agent`, and find skills through a link from `.agents/skills` to `.claude/skills`? For both: a run's time and its share of the plan's limits.
+
+Sources: Claude Code [scheduled tasks](https://code.claude.com/docs/en/routines) and [cloud environments](https://code.claude.com/docs/en/cloud-environments); OpenAI [scheduled tasks](https://learn.chatgpt.com/docs/automations), [cloud environments](https://learn.chatgpt.com/docs/environments/cloud-environments), [skills](https://learn.chatgpt.com/docs/build-skills), [sign-in for CI](https://learn.chatgpt.com/docs/auth/ci-cd-auth) and [API prices](https://developers.openai.com/api/docs/pricing); Google [automations](https://antigravity.google/docs/commands/automation), [Remote Agents](https://antigravity.google/docs/remote-agents), [skills](https://antigravity.google/docs/skills), [the move from Jules](https://antigravity.google/docs/migration/jules/) and [API prices](https://ai.google.dev/gemini-api/docs/pricing).
+
 ## 10. Releases
 
 Pull request → the `PR gate` check, which needs the scope check and Verify (content, types, lint and unit tests; for code, the build and smoke tests; and the Worker tests unless the code is all client-side) → merge to `main` → the build and smoke tests again (and the other tests too, unless the pull request passed them on the same tree), then, in a repository that deploys (`DEPLOY_ENABLED`), Deploy to production (every trip: D1 migrations, then the tested artifact) → each trip database upgrades itself when next opened. Roll back to the previous Worker version if something breaks, only within the boundary below. The check list is in `docs/hosting/deploy-pipeline.md` section 4. The public repository does not deploy: the maintainer's app deploys from a private copy that fast-forwards to the public `main` (section 7 there).
