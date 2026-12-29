@@ -32,6 +32,7 @@ Rules:
 - Input is JSON: {"segments": [{"id": "...", "text": "..."}]}. Reply with ONLY a JSON object mapping each id to its translation: {"<id>": "<translation>"}. No commentary, no code fences.
 - Some segments are HTML. Keep every tag, attribute and attribute value exactly as it is (ids, href, data-task-id, checkboxes); translate only the human-readable text between tags.
 - Tokens like {{F0}} stand for protected facts (times, dates, prices, flight and train numbers, phone numbers, URLs). Keep every token exactly once, exactly as written, and move it where the sentence needs it. Never translate, renumber, respace or drop one.
+- Write each number the way the English does: a number in words stays in words ("Fifty yuan" → "Cincuenta yuanes"), digits stay digits.
 - Never change: names in a local language and their diacritics, HTML comments (<!-- … -->), ISO dates (2027-02-09), times (14:30), prices and currency symbols (€, $, £), numbers, flight numbers (AB214, XY270), URLs, emoji, and the names of people, hotels, restaurants, shops, apps and brands (Trip.com, Google Maps, Uber).
 - Place names stay as written in English.
 - Place names that are given in two languages keep both as written ("Mount Test / Local Name").

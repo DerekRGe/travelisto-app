@@ -25,7 +25,9 @@ const MONTH = `(?:${ci("jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|june?|j
 /** A day of the month, never the hour of a time ("Nov 8, 18:30"). */
 const DAY = `${D}{1,2}(?:st|nd|rd|th)?(?![:：.]${D})`;
 const NOT_QUANTITY = "(?!\\s+(?:nights?|days?|weeks?|hours?|people|km|min|noches?|d[ií]as?|semanas?|horas?|personas?))";
-const DAY_TAIL = `(?:(?:\\s?${DASH}\\s?|\\s*,\\s*|\\s*&\\s*|\\s+(?:and|y|al|a|to|through)\\s+)${DAY}${NOT_QUANTITY})*`;
+/** A further day in a list or range is 1–31, so a count after a date ("May 1, 50 boats") stays out of it. */
+const NEXT_DAY = `(?=(?:[0０]?[1-9１-９]|[1１2２]${D}|[3３][0０1１])(?!${D}))${DAY}`;
+const DAY_TAIL = `(?:(?:\\s?${DASH}\\s?|\\s*,\\s*|\\s*&\\s*|\\s+(?:and|y|al|a|to|through)\\s+)${NEXT_DAY}${NOT_QUANTITY})*`;
 const YEAR = `(?:\\.?,?\\s*(?:de\\s+)?${D}{4})?`;
 const MONTH_FIRST = `${MONTH}\\.?\\s?${DAY}${DAY_TAIL}${YEAR}`; // Nov 8, Nov 8–18, Nov 15th, Nov 8, 2026
 const DAY_FIRST = `${DAY}${DAY_TAIL}\\s*(?:(?:de|of)\\s+)?${MONTH}${YEAR}`; // 9 Nov, 8–11 de noviembre

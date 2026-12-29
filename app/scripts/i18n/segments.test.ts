@@ -361,6 +361,32 @@ describe("F06 second pass", () => {
     expect(problem("<p>Line 10</p><p>Line 11</p>", "<p>Línea 11</p><p>Línea 10</p>", true)).toBe("protected facts changed");
   });
 
+  it.each([
+    ["About 250 stalls open here.", "Unos doscientos cincuenta puestos abren aquí."],
+    ["Fifty boats leave daily.", "50 barcos salen a diario."],
+    ["Over 300 steps lead up.", "Más de trescientos escalones suben."],
+  ])("accepts a count written either way: %s", (src, out) => {
+    expect(problem(src, out, false)).toBeNull();
+  });
+
+  it("keeps a count after a date out of the date", () => {
+    const p = protectSegment("Open since May 1, 50 boats sail.", false);
+    expect(p).toEqual({ wire: "Open since {{F0}}, 50 boats sail.", facts: ["May 1"] });
+    const out = "Abierto desde el 1 de mayo, con 50 barcos.";
+    expect(problem("Open since May 1, 50 boats sail.", out, false)).toBeNull();
+    expect(problem("Open since May 1, 50 boats sail.", out.replace("1 de", "2 de"), false)).toBe("protected facts changed");
+    expect(factsIn("Nov 8, 15 and 31")).toEqual(["Nov 8, 15 and 31"]);
+  });
+
+  it.each([
+    ["About 250 yuan.", "Unos 205 yuan."],
+    ["About 250 yuan.", "Unos cuantos yuanes."],
+    ["Fifty boats.", "50 boletos a ¥15."],
+    ["Call +1 555 010 0199.", "Llama al +1 555 010 0198."],
+  ])("still refuses a changed, dropped or added price or phone number: %s", (src, out) => {
+    expect(problem(src, out, false)).toBe("protected facts changed");
+  });
+
   it("leaves ordinary quantities unprotected", () => {
     expect(factsIn("3 nights, 45 min, 2 people")).toEqual([]);
   });
