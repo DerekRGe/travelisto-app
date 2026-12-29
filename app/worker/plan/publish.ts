@@ -89,19 +89,23 @@ const UPLOAD_LINE = "(tbl = 'plan_images' AND action <> 'remove' AND json_extrac
 /** Unpublished work the routine's guarded publish may carry with its own, because the write path validated it and no judgment is in it: the timer's map-search writes, and a place photo's upload. Any other draft edit still holds a guarded publish. */
 const validated = (c: { by_id: string; triage_run: string | null; upload: number }) => (c.by_id === TRIAGE && c.triage_run === GEO_RUN) || c.upload === 1;
 
-/** The unpublished work, the hand-added options still to fill in, and the generation, from one read. Earlier triage work requires review, as any other pre-existing edit does. */
+/** How many of the changes that hold a guarded publish are named: enough to see whose they are. */
+const OTHERS_SHOWN = 20;
+
+/** The unpublished work, the hand-added options still to fill in, and the generation, from one read. Earlier triage work requires review, as any other pre-existing edit does. `since`: the run asking, and the change its own work starts after. */
 export async function readTriageDraftStatus(db: D1Database, since?: { change: number; run: string | null }) {
   const [version, pending, unfilled] = await db.batch([
     db.prepare(`SELECT ${DRAFT_GENERATION} AS generation`),
-    db.prepare(`SELECT id, row_id, by_id, triage_run, quick_add, ${UPLOAD_LINE} AS upload FROM plan_changes WHERE version IS NULL ORDER BY id`),
+    db.prepare(`SELECT id, tbl, row_id, by_id, triage_run, quick_add, ${UPLOAD_LINE} AS upload FROM plan_changes WHERE version IS NULL ORDER BY id`),
     // Hand-added options the routine has not filled in yet, published or not, each by the Quick Add line that speaks for it now
     // (`QUICK_ADD_LINE`: never a discarded line, or one whose id was used again). One turned down since is nobody's work.
     db.prepare(`SELECT c.id, c.row_id FROM plan_changes c JOIN plan_items i ON i.id = c.row_id WHERE ${QUICK_ADD_LINE} AND c.details_at IS NULL AND COALESCE(i.status, '') <> 'rejected' ORDER BY c.id`),
   ]);
   const waiting = unfilled.results as { id: number; row_id: string }[];
   const generation = (version.results[0] as { generation: string }).generation;
-  const changes = pending.results as { id: number; row_id: string; by_id: string; triage_run: string | null; quick_add: number; upload: number }[];
+  const changes = pending.results as { id: number; tbl: string; row_id: string; by_id: string; triage_run: string | null; quick_add: number; upload: number }[];
   const fromRun = (c: (typeof changes)[number]) => since?.run && c.id > since.change && c.by_id === TRIAGE && c.triage_run === since.run;
+  const others = changes.filter((c) => c.quick_add !== 1 && !fromRun(c) && !validated(c));
   return {
     generation,
     /** Hand-added Explore options waiting for their details: the routine fills each in, then says so (`markFilled`, worker/plan/explore-added.ts). */
@@ -110,7 +114,9 @@ export async function readTriageDraftStatus(db: D1Database, since?: { change: nu
     quickAddChanges: Object.fromEntries(waiting.map((r) => [r.row_id, r.id])) as Record<string, number>,
     /** How many hand-added options no publish holds yet: with nothing else unpublished, the routine may publish them. */
     unpublishedQuickAdds: changes.filter((c) => c.quick_add === 1).length,
-    otherUnpublished: changes.filter((c) => c.quick_add !== 1 && !fromRun(c) && !validated(c)).length,
+    otherUnpublished: others.length,
+    /** Which those are (the newest OTHERS_SHOWN): the change's number, its row, who made it, and the run it was made under (null: none). */
+    others: others.slice(-OTHERS_SHOWN).map((c) => ({ change: c.id, row: `${c.tbl.replace(/^plan_/, "")}/${c.row_id}`, by: c.by_id, run: c.triage_run })),
   };
 }
 
@@ -122,9 +128,9 @@ export type PublishResult =
 
 const byteLength = (s: string) => new TextEncoder().encode(s).byteLength;
 const CONCURRENT: PublishResult = { status: 409, error: "Another publish is running or took this version number a moment ago. Read the plan again and retry", reason: "concurrent" };
-const triageHeld = (): PublishResult => {
+const triageHeld = (why = ""): PublishResult => {
   log.warn("plan.publish_refused", { reason: "triage_draft_changed" });
-  return { status: 409, error: "The draft changed or contains work outside this triage run. It was left unpublished for review", reason: "triage_draft_changed" };
+  return { status: 409, error: `The draft changed or contains work outside this triage run. It was left unpublished for review${why && `. ${why}`}`, reason: "triage_draft_changed" };
 };
 
 const JSON_FILE = { httpMetadata: { contentType: "application/json; charset=utf-8" } };
@@ -223,7 +229,12 @@ export async function publishPlan(env: Env, db: D1Database, by: string, summary:
     const [sinceVersion, sinceChange] = triage.generation.split(".").map(Number);
     const status = await readTriageDraftStatus(db, { change: sinceChange, run: triage.run });
     const [version, change] = status.generation.split(".").map(Number);
-    if (status.otherUnpublished > 0 || sinceVersion !== version || sinceChange > change) return triageHeld();
+    if (status.otherUnpublished > 0) {
+      const named = status.others.map((o) => `change ${o.change} to ${o.row} by ${o.by}${o.run ? ` (${o.run})` : ""}`).join("; ");
+      return triageHeld(`Not this run's (${triage.run ?? "no run named"}) since ${triage.generation}: ${named}${status.otherUnpublished > status.others.length ? `; and ${status.otherUnpublished - status.others.length} older` : ""}`);
+    }
+    if (sinceVersion !== version) return triageHeld(`Version ${version} was published after this run started at ${triage.generation}`);
+    if (sinceChange > change) return triageHeld(`${triage.generation} is ahead of the draft (${status.generation}): use the generation \`plan status --triage\` gave at the start`);
     checkedGeneration = status.generation;
   }
   const draft = await readDraft(db);

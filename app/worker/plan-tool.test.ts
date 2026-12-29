@@ -77,7 +77,31 @@ describe("the plan tool over the Trip API", () => {
     const restaurant = source.items.restaurants.rows[0];
     expect((await h.call("PUT", `/api/triage/plan/items/${restaurant.id}`, { kind: "restaurant", data: { ...restaurant, name_en: "Operator Edit" } }, { host: A, triage: true })).status).toBe(200);
     await expect(p("publish", "--triage-since", clean.generation)).rejects.toThrow(/work outside this triage run/);
+    // The run's own work is not "other" work, and what is gets named, in the status and in the refusal.
+    await p("set", source.items.restaurants.rows[1].id, "notes=Checked by the run");
+    const mixed = await status();
+    expect(mixed).toMatchObject({ otherUnpublished: 1, others: [{ row: `items/${restaurant.id}`, by: "triage", run: null }] });
+    await expect(p("publish", "--triage-since", clean.generation)).rejects.toThrow(new RegExp(`Not this run's \\(${env.TRIP_RUN_ID}\\) since ${clean.generation}: change \\d+ to items/${restaurant.id} by triage$`));
     expect((await p("publish")).text).toBe("published version 2");
+    await p("set", source.items.restaurants.rows[1].id, "notes=Checked again");
+    await expect(p("publish", "--triage-since", clean.generation)).rejects.toThrow(/Version 2 was published after this run started/);
+  });
+
+  it("asking a tool for help, or a flag it does not have, never does the work", async () => {
+    const env = await claimA();
+    const portalEnv = { ...env, AGENT_TOKEN: "test-agent-token", PORTAL_URL: `https://${PORTAL}` };
+    await h.call("PUT", "/api/triage/plan/source", readPlanFolder(FIXTURE_ROOT), { host: A, headers: { authorization: `Bearer ${env.TRIP_RUN_TOKEN}` } });
+    for (const [tool, argv] of [[plan, ["publish", "--help"]], [plan, ["publish", "-h"]], [images, ["auto", "--help"]], [images, ["auto", "--all", "--help"]], [agent, ["release", "--help"]]] as const) {
+      const r = await run(tool as typeof plan, [...argv], portalEnv);
+      expect(r.code).toBe(0);
+      expect(r.text).toMatch(/^usage: /);
+    }
+    for (const [tool, argv] of [[plan, ["publish", "--dry-run"]], [images, ["auto", "--all", "--dryrun"]], [agent, ["release", "--fail"]]] as const)
+      await expect(run(tool as typeof plan, [...argv], portalEnv)).rejects.toThrow(/has no --\S+ Nothing was done/);
+    // Nothing published, no photo written, and the run still holds the trip.
+    const db = h.tripDbFor("trip-a");
+    expect((await db.prepare("SELECT COUNT(*) AS n FROM plan_versions").first<{ n: number }>())?.n).toBe(0);
+    expect((await run(plan, ["status"], env)).code).toBe(0);
   });
 
   it("adds, finds, gets, sets, chooses, rejects and publishes through a run token, in its own trip only", async () => {
@@ -320,23 +344,31 @@ describe("the plan tool over the Trip API", () => {
       title,
       imageinfo: [{ thumburl: `https://upload.example.test/${encodeURIComponent(title)}`, descriptionurl: `https://commons.wikimedia.org/wiki/${title.replace(/ /g, "_")}`, width: 3000, extmetadata: { LicenseShortName: { value: licence }, LicenseUrl: { value: "https://creativecommons.org/licenses/by/4.0" }, Artist: { value: "A. Person" } } }],
     });
+    const { id, name_en } = readPlanFolder(FIXTURE_ROOT).items.restaurants.rows.find((r) => r.status !== "rejected")!;
+    const place = name_en.replace(/\s*\([^)]*\)/g, "");
     // Commons as a stub: every place's search finds a non-free file first and a CC BY one after it.
     const real = globalThis.fetch;
     globalThis.fetch = (async (input: string | URL | Request) => {
       const u = new URL(input instanceof Request ? input.url : String(input));
       if (u.hostname === "en.wikipedia.org") return Response.json({ query: { pages: [] } });
-      if (u.searchParams.get("list") === "search") return Response.json({ query: { search: [{ title: "File:Not free.jpg" }, { title: "File:Free.jpg" }] } });
-      if (u.searchParams.get("prop") === "imageinfo") return Response.json({ query: { pages: [info("File:Not free.jpg", "CC BY-NC 2.0"), info("File:Free.jpg", "CC BY 4.0")] } });
+      if (u.searchParams.get("list") === "search") return Response.json({ query: { search: [{ title: `File:${place} not free.jpg` }, { title: `File:${place} free.jpg` }] } });
+      if (u.searchParams.get("prop") === "imageinfo") return Response.json({ query: { pages: [info(`File:${place} not free.jpg`, "CC BY-NC 2.0"), info(`File:${place} free.jpg`, "CC BY 4.0")] } });
       if (u.hostname === "upload.example.test") return new Response(new Uint8Array(png), { headers: { "content-type": "image/png" } });
       return new Response("not here", { status: 404 });
     }) as typeof fetch;
     try {
       const img = (...argv: string[]) => run((a, cfg, io) => images(a, cfg, io, join(scratch, "auto")), argv, env);
-      const out = await img("auto", "--limit", "1");
+      // Only the places named: never every place without a photo by default, which are not the run's rows.
+      await expect(img("auto")).rejects.toThrow(/usage: images auto <id>/);
+      await expect(img("auto", "--limit", "1")).rejects.toThrow(/usage: images auto <id>/);
+      await expect(img("auto", "no-such-row")).rejects.toThrow(/no item with id no-such-row/);
+      expect((await img("auto", "--dry-run", id)).text).toMatch(/would add .*\n.*0 added of 1 looked up/);
+      const out = await img("auto", id);
       expect(out.text).toMatch(/1 added of 1 looked up/);
+      expect((await img("auto", id)).text).toContain(`${id}: skipped`);
       const rows = (await h.call("GET", "/api/triage/plan/draft", undefined, { host: A, headers: { authorization: `Bearer ${env.TRIP_RUN_TOKEN}` } })).json.source.images.rows as Record<string, string>[];
       expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({ permission: "open-license", license: "CC BY 4.0", license_url: "https://creativecommons.org/licenses/by/4.0", creator: "A. Person", credit: "Photo: A. Person / Wikimedia Commons", source_url: "https://commons.wikimedia.org/wiki/File:Free.jpg" });
+      expect(rows[0]).toMatchObject({ permission: "open-license", license: "CC BY 4.0", license_url: "https://creativecommons.org/licenses/by/4.0", creator: "A. Person", credit: "Photo: A. Person / Wikimedia Commons", source_url: `https://commons.wikimedia.org/wiki/File:${place.replace(/ /g, "_")}_free.jpg`, id });
       expect((await img("push")).text).toMatch(/^0 uploaded, 3 already there/);
     } finally {
       globalThis.fetch = real;
