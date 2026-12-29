@@ -285,13 +285,27 @@ describe("the providers and the key", () => {
     };
     const answer = await copilotProvider(KEY, runner).review(request);
     expect(answer.usage.estimated).toBe(true);
-    expect(seen?.args).toEqual(copilotArgs("gemini-4-hydrogen", "medium"));
+    expect(seen?.args).toEqual(copilotArgs("gemini-4-hydrogen", "medium", path.join(seen?.env.HOME ?? "", "usage.json")));
+    expect(seen?.args).toContain("--secret-env-vars=COPILOT_GITHUB_TOKEN");
     expect(seen?.args.join(" ")).not.toContain(KEY);
     expect(seen?.args).toContain("--available-tools=none");
     expect(seen?.args).toContain("--deny-tool=shell");
     expect(seen?.args.some((a) => a.startsWith("--allow"))).toBe(false);
     expect(seen?.input).toBe("review\n\ndata");
     expect(Object.keys(seen?.env ?? {}).sort()).toEqual(["COPILOT_AUTO_UPDATE", "COPILOT_GITHUB_TOKEN", "COPILOT_HOME", "HOME", "PATH"]);
+  });
+
+  it("takes Copilot's own token count when it wrote one, and estimates when the file is missing or odd", async () => {
+    const usageWith = async (written: string | null) => {
+      const runner: Run = async (_command, args) => {
+        const file = args.find((a) => a.startsWith("--usage-output-file="))?.split("=")[1] ?? "";
+        if (written !== null) writeFileSync(file, written);
+        return { code: 0, stdout: "{}", stderr: "" };
+      };
+      return (await copilotProvider(KEY, runner).review(request)).usage;
+    };
+    expect(await usageWith('{"lastCallInputTokens": 9000, "lastCallOutputTokens": 700}')).toEqual({ inputTokens: 9000, outputTokens: 700, estimated: false });
+    for (const odd of [null, "not json", "null", "{}", '{"lastCallInputTokens": 0, "lastCallOutputTokens": 0}', '{"lastCallInputTokens": "9", "lastCallOutputTokens": 7}']) expect((await usageWith(odd)).estimated, String(odd)).toBe(true);
   });
 
   it("is off unless a provider is named, and names the variable a missing key belongs in", () => {

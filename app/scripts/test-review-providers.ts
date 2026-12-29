@@ -10,7 +10,7 @@
  *   https://docs.github.com/en/copilot/how-tos/copilot-cli/automate-copilot-cli/run-cli-programmatically   (a prompt on stdin)
  */
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -138,7 +138,7 @@ const run: Run = (command, args, { cwd, env, input, timeoutMs }) =>
 /** Every tool the command reference lists; deny rules on top, since a deny always wins. */
 const COPILOT_TOOLS = "bash,powershell,list_bash,list_powershell,read_bash,read_powershell,stop_bash,stop_powershell,write_bash,write_powershell,apply_patch,create,edit,view,list_agents,read_agent,task,write_agent,ask_user,glob,grep,rg,run_program,skill,web_fetch";
 
-export const copilotArgs = (model: string, effort: string): string[] => [
+export const copilotArgs = (model: string, effort: string, usageFile: string): string[] => [
   "--silent",
   "--no-ask-user",
   "--no-custom-instructions",
@@ -147,9 +147,22 @@ export const copilotArgs = (model: string, effort: string): string[] => [
   "--available-tools=none",
   `--excluded-tools=${COPILOT_TOOLS}`,
   ...["shell", "write", "read", "url", "memory"].map((t) => `--deny-tool=${t}`),
+  `--secret-env-vars=${KEY_VARIABLE.copilot}`,
+  `--usage-output-file=${usageFile}`,
   `--model=${model}`,
   `--effort=${effort}`,
 ];
+
+/** The tokens the CLI says it used. One review is one call, so its last call is all of it. Anything unexpected is null: the caller estimates. */
+export function reportedUsage(file: string): Usage | null {
+  try {
+    const { lastCallInputTokens: inputTokens, lastCallOutputTokens: outputTokens } = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+    const counted = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0;
+    return counted(inputTokens) && counted(outputTokens) ? { inputTokens, outputTokens, estimated: false } : null;
+  } catch {
+    return null;
+  }
+}
 
 /** The Copilot CLI (installed by the caller), in an empty folder with an empty configuration, the prompt on stdin. */
 export function copilotProvider(key: string, runner: Run = run): Provider {
@@ -157,11 +170,12 @@ export function copilotProvider(key: string, runner: Run = run): Provider {
     name: "copilot",
     async review({ instructions, data, model, effort, timeoutMs }) {
       const home = mkdtempSync(path.join(tmpdir(), "test-review-copilot-"));
+      const usageFile = path.join(home, "usage.json");
       const input = `${instructions}\n\n${data}`;
       try {
         const env = { PATH: process.env.PATH, HOME: home, COPILOT_HOME: home, COPILOT_AUTO_UPDATE: "false", COPILOT_GITHUB_TOKEN: key };
-        const { code, stdout, stderr } = await runner("copilot", copilotArgs(model, effort), { cwd: home, env, input, timeoutMs });
-        const usage = estimate(input, stdout);
+        const { code, stdout, stderr } = await runner("copilot", copilotArgs(model, effort, usageFile), { cwd: home, env, input, timeoutMs });
+        const usage = reportedUsage(usageFile) ?? estimate(input, stdout);
         if (code !== 0) throw new ProviderError(`Copilot CLI ${code === null ? "was stopped (timeout)" : `exited ${code}`}: ${quote(stderr, key)}`, usage);
         return { text: stdout, usage };
       } catch (error) {
