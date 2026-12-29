@@ -157,8 +157,8 @@ for (const lang of ["es-MX", "en"] as const) {
   for (const text of [100, 200]) {
     test(`Home's hero at 320px in ${lang}, ${text}% text: the dates read as a phrase and the map shows the route`, async ({ page }) => {
       if (lang === "en") await setAccountLanguage(page, "en"); // afterEach puts back the language from before the test
-      // The basemap's style never answers, so the map's frame stays as it is while tiles load: nothing here needs the network.
-      await page.route("https://tiles.openfreemap.org/**", () => {});
+      // An empty basemap that loads at once: the map is drawn, with its credit, and nothing here needs the network.
+      await page.route("https://tiles.openfreemap.org/**", (route) => route.fulfill({ json: { version: 8, sources: {}, layers: [] } }));
       await page.clock.setFixedTime(new Date("2026-12-02T22:00:00Z"));
       await page.goto("/");
       await expect(page.locator("html")).toHaveAttribute("lang", lang);
@@ -166,7 +166,8 @@ for (const lang of ["es-MX", "en"] as const) {
       await expect(hero.locator("ol a").first()).toBeVisible();
       if (text !== 100) await page.evaluate((size) => (document.documentElement.style.fontSize = `${size}%`), text);
       await page.evaluate(() => document.fonts.ready);
-      await expect(hero.locator(".route-hero-tiles")).toBeAttached();
+      const credit = hero.locator("a[href*='openstreetmap.org/copyright']");
+      await expect(credit).toBeVisible();
 
       const dates = hero.locator("h1 + p");
       const lines = await dates.evaluate((el) => {
@@ -186,6 +187,20 @@ for (const lang of ["es-MX", "en"] as const) {
         expect(top).toBeGreaterThanOrEqual(words.y + words.height);
         expect(Math.max(...pins)).toBeLessThanOrEqual(map.y + map.height);
         expect((top - map.y) / map.height).toBeLessThanOrEqual(0.5);
+        // The map's credit is on the screen, and no pin or place name lies over it (roadmap D.20).
+        const c = (await credit.boundingBox())!;
+        expect(c.x).toBeGreaterThanOrEqual(0);
+        const over = await hero.locator("ol a > span.relative, [data-map-label]").evaluateAll(
+          (els, k) =>
+            els
+              .filter((el) => {
+                const b = el.getBoundingClientRect();
+                return b.left < k.x + k.width && b.right > k.x && b.top < k.y + k.height && b.bottom > k.y;
+              })
+              .map((el) => el.textContent),
+          c,
+        );
+        expect(over).toEqual([]);
       }).toPass({ timeout: 5000 });
     });
   }
