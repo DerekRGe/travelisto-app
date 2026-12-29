@@ -94,11 +94,9 @@ All 8 tasks are finished. Their text, and the phase's working notes, are in [roa
 
 ## Phase D. Design review fixes (2–3 weeks)
 
-All 16 tasks are finished, and so are D.16 and D.17, added on 2026-12-07 after the phase closed (Settings as a list of four places, from a critique of that page; then the navigation around it, from a review of the sidebar, tabs and hubs). Their text, and the phase's working notes, are in [roadmap-done/phase-D.md](roadmap-done/phase-D.md). D.18, D.18a and D.18b (text that grows with a person's text size, 2026-12-17) are there too.
+All 16 tasks are finished, and so are D.16 and D.17, added on 2026-12-07 after the phase closed (Settings as a list of four places, from a critique of that page; then the navigation around it, from a review of the sidebar, tabs and hubs). Their text, and the phase's working notes, are in [roadmap-done/phase-D.md](roadmap-done/phase-D.md). D.18, D.18a and D.18b (text that grows with a person's text size, 2026-12-17) are there too, and D.19 and D.20 (Home's hero at 320 px with 200% text, 2026-12-29).
 
 - [x] Done when: every task above is ticked; the critique scores no area under 28 out of 40 and the audit at least 17 out of 20; the maintainer has looked at the before and after screenshots of D.1 to D.9. Met on 2026-12-06: all sixteen tasks ticked; critique 28, 29, 28, 29 and 31 out of 40, audit 17 out of 20 (`docs/evidence/D.15/scores.md`); the maintainer reviewed the screenshots, asked for the tick boxes, dropdown arrows and Usage charts (`docs/evidence/D.review/`), and the phase was merged and deployed as pull request #43.
-
-- [ ] D.19 The home hero at 320 px with 200% text (found in batch `phase-v-a`, 2026-12-20, from the #149 screenshots): the trip's dates ("9 al 14 de febrero de 2027") break one word to a line beside the countdown, and the route map behind the hero shows land far north of the route (the camera keeps room for the tall text above the route and centres off the trip). Done when: at 320 px and 200% text, in Spanish and English, the dates wrap as a phrase or move under the countdown, the map shows the trip's own route, and a browser check beside `tabbar.spec.ts`'s 320 px tests fails on today's layout and passes after.
 
 ## Phase Q. Re-audit remediation before imports
 
