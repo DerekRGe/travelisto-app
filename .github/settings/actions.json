@@ -1,3 +1,4 @@
 {
-  "fork_pr_contributor_approval": "all_external_contributors"
+  "fork_pr_contributor_approval": "all_external_contributors",
+  "sha_pinning_required": true
 }

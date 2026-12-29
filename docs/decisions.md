@@ -2,6 +2,11 @@
 
 Newest first. Add an entry whenever the maintainer decides something (`/record-decision`), and update every doc it affects in the same commit. Do not rewrite old entries; add a new one that replaces them and say which.
 
+## 2026-12-29 — Two npm overrides clear the open dependency alerts
+
+- **The maintainer: `app/package.json` may override a package's own pin when upstream has no release that clears an advisory.** Two do: `postcss-selector-parser` under `@tailwindcss/typography`, and `glob` under `workbox-build`. Replaces "no overrides" (roadmap H.14a, 2026-12-05): the alerts turned Dependabot's runs red on the public repository, and no release of either parent lifts its pin. The flagged code runs only at build time, on this repository's own patterns and styles. Each override goes when its parent's release makes it unnecessary.
+- **The maintainer: the public repository runs only actions pinned to a full commit SHA** (`sha_pinning_required`), declared in `.github/settings/actions.json`. It was on in the old repository; a new repository starts without it.
+
 ## 2026-12-29 — The nightly browser tests run in the public repository, on GitHub's runners
 
 - **The maintainer: the nightly browser tests move from the private deploy copy to the public repository.** They ran on his Mac only because a private repository pays for GitHub's minutes (2026-12-04, 2026-12-11); a public one does not. There they test `main` each night, whether or not the deploy copy has taken it; an update taken the same day can still be ahead of them. Replaces "the nightly run starts ... only while `CI_RUNNER_MODE` is `local`" (2026-12-11) and, from the entry below, "is then started by hand".
