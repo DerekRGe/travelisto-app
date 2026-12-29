@@ -27,6 +27,11 @@ dist/
 .wrangler/
 test-results/
 playwright-report/
+# Mutation testing (app/stryker.config.json): its reports, its backup of the files it mutates, and its setup files
+app/reports/
+app/.stryker-tmp/
+app/stryker-setup-*.js
+app/stryker.log
 
 # OS
 .DS_Store

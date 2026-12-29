@@ -2,6 +2,13 @@
 
 Newest first. Add an entry whenever the maintainer decides something (`/record-decision`), and update every doc it affects in the same commit. Do not rewrite old entries; add a new one that replaces them and say which.
 
+## 2026-12-29 — Mutation testing keeps an issue of its own, and brings two more npm overrides
+
+Both taken on the maintainer's standing rule to follow the clear recommendation and record it, for him to confirm or reverse (roadmap V.7).
+
+- **Surviving mutants go to an issue of their own, "Surviving mutants from the nightly mutation test", not to the browser suite's.** Replaces V.7's "listed in the nightly issue": that issue's title says the browser tests failed, and a survivor is not that. The run is a workflow of its own (`mutation.yml`), so it cannot hold up or fail the browser suite; the variable `NIGHTLY_BROWSER_TESTS` turns on both.
+- **`app/package.json` also overrides `minimatch` and `qs` under `@stryker-mutator/core`,** by the rule in the entry below: Stryker 10.3.0, the newest, pins versions with open advisories. It runs only in tests, on this repository's own code. They go when a Stryker release takes `minimatch` 11.0.8 and `qs` 6.16.1 or newer (H.14b).
+
 ## 2026-12-29 — Two npm overrides clear the open dependency alerts
 
 - **The maintainer: `app/package.json` may override a package's own pin when upstream has no release that clears an advisory.** Two do: `postcss-selector-parser` under `@tailwindcss/typography`, and `glob` under `workbox-build`. Replaces "no overrides" (roadmap H.14a, 2026-12-05): the alerts turned Dependabot's runs red on the public repository, and no release of either parent lifts its pin. The flagged code runs only at build time, on this repository's own patterns and styles. Each override goes when its parent's release makes it unnecessary.
