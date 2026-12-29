@@ -23,6 +23,9 @@
  * the night measured nothing, never that nothing survived. The one run that ends well with no report is the one Stryker had
  * nothing to try in (its log says which): files with no mutant, or files no test imports, which the report names.
  *
+ * A mutant in code that runs once, when its file loads (a constant, a table), is not tried: Stryker would have to run every test
+ * for it. On the first night 77 such mutants of 1,013 took most of the 75 minutes, and nothing was measured. The report counts them.
+ *
  * select and report run before, or without, any installed package, so this file imports only Node's own modules and its
  * neighbours that do the same, and uses only syntax Node can strip.
  */
@@ -83,6 +86,8 @@ export type Result = {
   survivors: Survivor[];
   /** Mutants that could not be run (a runtime or compile error): neither killed nor survived. */
   errors: number;
+  /** Mutants not tried, in code that runs once when its file loads (`ignoreStatic`): in no score. */
+  skipped: number;
   night: Scores;
   carried: Scores;
 };
@@ -200,11 +205,12 @@ type Mutant = { status: string; mutatorName: string; replacement?: string; locat
 export type StrykerReport = { files: Record<string, { mutants: Mutant[] }> };
 
 /** Each file's counts and survivors from Stryker's JSON report. Throws on a report that is not a finished one. */
-export function readReport(report: StrykerReport | null): { files: Record<string, Counts>; survivors: Survivor[]; errors: number } {
+export function readReport(report: StrykerReport | null): { files: Record<string, Counts>; survivors: Survivor[]; errors: number; skipped: number } {
   if (!report || typeof report.files !== "object" || report.files === null) throw new Error("Stryker left no report.");
   const files: Record<string, Counts> = {};
   const survivors: Survivor[] = [];
   let errors = 0;
+  let skipped = 0;
   let scored = 0;
   for (const [file, { mutants }] of Object.entries(report.files)) {
     const counts = { killed: 0, survived: 0, noCoverage: 0 };
@@ -215,7 +221,8 @@ export function readReport(report: StrykerReport | null): { files: Record<string
         counts[noCoverage ? "noCoverage" : "survived"] += 1;
         survivors.push({ file, line: m.location.start.line, mutator: m.mutatorName, replacement: m.replacement ?? "", noCoverage });
       } else if (m.status === "RuntimeError" || m.status === "CompileError") errors += 1;
-      else if (m.status !== "Ignored") throw new Error(`Stryker's report is not finished: a mutant in ${file} is ${m.status}.`);
+      else if (m.status === "Ignored") skipped += 1;
+      else throw new Error(`Stryker's report is not finished: a mutant in ${file} is ${m.status}.`);
     }
     const total = counts.killed + counts.survived + counts.noCoverage;
     if (total > 0) files[file] = counts;
@@ -223,7 +230,7 @@ export function readReport(report: StrykerReport | null): { files: Record<string
   }
   if (errors > 0 && scored === 0) throw new Error(`No mutant could be run: all ${errors} ended in an error.`);
   survivors.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
-  return { files, survivors, errors };
+  return { files, survivors, errors, skipped };
 }
 
 /** The percentage killed per area, to one decimal. An area with no mutant has no score. */
@@ -262,10 +269,11 @@ export function resultText(r: Result, runUrl: string, listMax: number = Number.P
   else {
     const areas = AREAS.filter((a) => a in r.carried || a in r.night);
     out.push("", "| Area | Tonight | All files measured so far |", "| --- | --- | --- |", ...areas.map((a) => `| \`${a}\` | ${a in r.night ? `${r.night[a]}%` : "not run"} | ${a in r.carried ? `${r.carried[a]}%` : "none"} |`));
-    out.push("", r.survivors.length ? `Surviving mutants: ${r.survivors.length}.` : "No mutant survived.");
+    out.push("", r.survivors.length ? `Surviving mutants: ${r.survivors.length}.` : Object.keys(r.night).length ? "No mutant survived." : "No mutant was scored.");
     out.push(...r.survivors.slice(0, listMax).map((s) => `- \`${s.file}:${s.line}\` ${s.mutator} to ${code(s.replacement || "nothing")}${s.noCoverage ? " (no test runs this line)" : ""}`));
     if (r.survivors.length > listMax) out.push(`- and ${r.survivors.length - listMax} more: see the run's summary`);
     if (r.errors) out.push("", `${r.errors} mutants ended in an error and are in no score.`);
+    if (r.skipped) out.push("", `${r.skipped} mutants were not tried and are in no score: they change code that runs once, when its file loads, so each would need every test.`);
   }
   const listed = (title: string, files: string[]): void => void (files.length && out.push("", title, ...files.map((f) => `- \`${f}\``)));
   listed("No test imports these, so nothing was tried on them:", r.untested);
@@ -292,7 +300,7 @@ export const nothingTried = (log: string): "no-mutants" | "no-tests" | undefined
 export function measure(p: Plan, stryker: Stryker, o: { date: string; exists: (file: string) => boolean }): { result: Result; state: State | null } {
   const { sha, base, why, files, leftOut, typeOnly, tooSlow } = p;
   const { cap } = p.state;
-  const empty: Result = { outcome: "nothing", error: "", sha, base, why, files, leftOut, typeOnly, cap, tooSlow, untested: [], survivors: [], errors: 0, night: {}, carried: scores(p.state.files) };
+  const empty: Result = { outcome: "nothing", error: "", sha, base, why, files, leftOut, typeOnly, cap, tooSlow, untested: [], survivors: [], errors: 0, skipped: 0, night: {}, carried: scores(p.state.files) };
   const next = (mutated: string[], counts: Record<string, Counts>): State => carry(p.state, { ...o, sha, mutated, files: counts, leftOut, tooSlow, cap: Math.min(MAX_LINES, cap * 2) });
   const ended = (result: Partial<Result>, state: State): { result: Result; state: State } => ({ result: { ...empty, carried: scores(state.files), ...result }, state });
   if (files.length === 0) return ended({}, next([], {}));
@@ -307,7 +315,7 @@ export function measure(p: Plan, stryker: Stryker, o: { date: string; exists: (f
     if (ran.status !== 0) throw new Error(`Stryker ${ran.why}.`);
     if (!ran.report && ran.nothing) return ended({ untested: ran.nothing === "no-tests" ? files : [] }, next(files, {}));
     const read = readReport(ran.report);
-    return ended({ outcome: "measured", survivors: read.survivors, errors: read.errors, night: scores(read.files) }, next(files, read.files));
+    return ended({ outcome: "measured", survivors: read.survivors, errors: read.errors, skipped: read.skipped, night: scores(read.files) }, next(files, read.files));
   } catch (error) {
     return { result: { ...empty, outcome: "crashed", error: error instanceof Error ? error.message : String(error) }, state: null };
   }
