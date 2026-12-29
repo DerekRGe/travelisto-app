@@ -2,14 +2,14 @@
  * The timer's first fixed-rule job (roadmap O.10a, docs/development/architecture.md section 9, row 5): close a proposal that changes nothing in the plan.
  * It does what `.claude/skills/trip-triage/references/proposals.md` ("Closed proposals") says for the cases with no judgment in them:
  *
- *  - An owner's decline (`decider: owner`, asked for changes): the plan does not change, so each idea the proposal carried is declined
+ *  - An owner's decline with no words (`decider: owner`, asked for changes): the plan does not change, so each idea the proposal carried is declined
  *    with a fixed sentence, then the proposal is acked (`ackProposalOutcomes`, the route's own function).
  *  - A proposal that expired with no idea waiting on it: acked.
  *  - A look or an icon the owner approved (and nothing else): the owner's own Save already set it, so its ideas are done and it is acked.
  *
  * What stays with the routine, because it takes judgment: a proposal that passed and has to be written into the plan; one that expired
- * by time while an idea waits on it ("unless it happened anyway": whether it did is for the agent to read); a declined icon with the
- * owner's own words (`trip-look` makes the next try from them).
+ * by time while an idea waits on it ("unless it happened anyway": whether it did is for the agent to read); one the owner declined
+ * with words of their own (they say what to propose instead; for an icon, `trip-look` makes the next try from them).
  */
 import { backlogAckStatement } from "./triage";
 import { all, now } from "./db";
@@ -44,6 +44,16 @@ const marks = (data: Record<string, unknown>, key: string) => data[key] !== unde
 function hasWords(answers: string | null): boolean {
   try {
     return (JSON.parse(answers ?? "[]") as { note?: unknown }[]).some((a) => typeof a.note === "string" && a.note.trim() !== "");
+  } catch {
+    return true; // unreadable: not for the timer to judge
+  }
+}
+
+/** Whether the answer that settled an owner's proposal, the latest one, carries words: an earlier answer's note is not about the decline. */
+function lastHasWords(answers: string | null): boolean {
+  try {
+    const last = (JSON.parse(answers ?? "[]") as { note?: unknown; created_at?: string }[]).sort((a, b) => Date.parse(a.created_at ?? "") - Date.parse(b.created_at ?? "")).at(-1);
+    return typeof last?.note === "string" && last.note.trim() !== "";
   } catch {
     return true; // unreadable: not for the timer to judge
   }
@@ -86,8 +96,8 @@ export async function proposalCloses(db: D1Database, outcomes: readonly Outcome[
     const byOwner = data.decider === "owner";
     const judged = { id: o.changeset_id, outcome: o.outcome, answers: o.answers };
     if (o.outcome === "expired") {
-      // The owner's words on a declined icon are the brief for the next try (trip-look).
-      if (marks(data, "icon") && hasWords(o.answers)) continue;
+      // The owner's words on a decline say what they want instead: the brief for the next proposal, or the next icon (trip-look).
+      if (marks(data, "icon") ? hasWords(o.answers) : byOwner && askedForChanges(o.answers) && lastHasWords(o.answers)) continue;
       if (carried.length === 0) out.push({ ...judged, status: "declined", ideas: [] });
       else if (byOwner && askedForChanges(o.answers)) out.push({ ...judged, status: "declined", ideas: carried });
       continue;

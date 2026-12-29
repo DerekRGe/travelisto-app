@@ -104,7 +104,7 @@ export type DiscoverVerdict =
   | { ok: false; why: "unknown_source" | "wrong_site" | "kind_not_wanted" | "duplicate" | "outside_dates" | "source_cap" | "run_cap"; detail: string };
 
 /** A name as it is compared: no accents, case or punctuation. */
-const fold = (s: string) =>
+export const foldName = (s: string) =>
   s
     .normalize("NFD")
     .replace(/\p{M}+/gu, "")
@@ -112,8 +112,48 @@ const fold = (s: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-/** One name and place, however written: what "the same option" means. */
-export const optionKey = (kind: string, name: string, city: string) => `${kind}|${fold(name)}|${fold(city)}`;
+export interface NamedOption {
+  kind: string;
+  name: string;
+  city: string;
+}
+
+/** What comes between a name and where the place is: "Corner Noodles at Pier 3", "Corner Noodles, Pier 3", "Corner Noodles (Pier 3)".
+ * Only what plainly says where: a colon, a dash or "by" as often starts another place's name ("Corner Noodles: Test Kitchen"). */
+const WHERE = /\s*[,(@]\s*|\s+(?:at|in|near|en)\s+/giu;
+/** The name itself, and the name without where it is, each time it could end. */
+function namesOf(name: string): string[] {
+  const bare = (s: string) => foldName(s).replace(/^the /, "");
+  return [name, ...[...name.matchAll(WHERE)].map((m) => name.slice(0, m.index))].map(bare).filter(Boolean);
+}
+
+/**
+ * The options so far, and which of them another one is. One name and place, however written, is the same option, and a name that says
+ * where the place is ("Corner Noodles at Pier 3") is the option without it. Two names that each say where are two places (a branch each),
+ * unless they say the same. Each option is kept under both names, so candidates are not compared pair by pair; the first one added keeps a name.
+ */
+export function optionIndex() {
+  const full = new Map<string, string>();
+  const short = new Map<string, string>();
+  const keysOf = (o: NamedOption) => namesOf(o.name).map((n) => `${o.kind}|${foldName(o.city)}|${n}`);
+  const keep = (m: Map<string, string>, k: string, id: string) => {
+    if (!m.has(k)) m.set(k, id);
+  };
+  return {
+    add(o: NamedOption, id: string) {
+      const [name, ...without] = keysOf(o);
+      if (name === undefined) return;
+      keep(full, name, id);
+      for (const k of without) keep(short, k, id);
+    },
+    /** The id of the option this one is, or undefined. */
+    find(o: NamedOption): string | undefined {
+      const [name, ...without] = keysOf(o);
+      if (name === undefined) return undefined;
+      return full.get(name) ?? short.get(name) ?? without.map((k) => full.get(k)).find((id) => id !== undefined);
+    },
+  };
+}
 
 /**
  * Is the page part of the source? A source that is a whole site ("example.org") takes every page of that host, with or without "www.",

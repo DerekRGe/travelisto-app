@@ -24,6 +24,7 @@ import { ownRun, revokeRun } from "./agent";
 import { triageResourceFile, triageResources } from "./resources";
 import { activeSavedParty, partyRows, settleEmailCoverage } from "./booking-parties";
 import type { PendingKey } from "../src/shared/triage-pending";
+import { SENDER_UNCONFIRMED_MARK } from "./email-auth";
 import { discoverState, noteDiscoverTried, registerDiscoveryRoutes } from "./discovery";
 
 /** Saved booking parties the routine can use, with current traveler ids and names. */
@@ -132,7 +133,9 @@ export async function waitingWork(t = Date.now()): Promise<WaitingWork> {
   );
   const [ideas, emails, bookings, proposals, stuck] = await Promise.all([
     db.prepare("SELECT COUNT(*) AS n, MIN(created_at) AS oldest FROM backlog WHERE status IN ('new','triaging')").first<{ n: number; oldest: string | null }>(),
-    db.prepare("SELECT COUNT(*) AS n, MIN(received_at) AS oldest FROM inbound_emails WHERE synced_at IS NULL").first<{ n: number; oldest: string | null }>(),
+    // An email whose sender is unconfirmed waits for the owner, not for a run: counted, it would have every run claim the trip and find
+    // nothing it may do. Its arrival still wakes one run (`triage_dirty_at`), which lists it for the owner.
+    db.prepare("SELECT COUNT(*) AS n, MIN(received_at) AS oldest FROM inbound_emails WHERE synced_at IS NULL AND substr(COALESCE(body, ''), 1, ?) <> ?").bind(SENDER_UNCONFIRMED_MARK.length, SENDER_UNCONFIRMED_MARK).first<{ n: number; oldest: string | null }>(),
     db.prepare("SELECT COUNT(*) AS n, MIN(created_at) AS oldest FROM booking_reports WHERE synced_at IS NULL").first<{ n: number; oldest: string | null }>(),
     db.prepare("SELECT COUNT(*) AS n FROM proposal_outcomes WHERE outcome IS NOT NULL AND applied_at IS NULL").first<{ n: number }>(),
     // A run that died part-way leaves items in `triaging`; retry them after 2 hours.

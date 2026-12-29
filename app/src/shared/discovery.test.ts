@@ -1,6 +1,6 @@
 /** Discovery's shared rules (src/shared/discovery.ts): which pages belong to a source, and how a list of sites is named. */
 import { describe, expect, it } from "vitest";
-import { pageOnSource, sourcesRevision } from "./discovery";
+import { optionIndex, pageOnSource, sourcesRevision } from "./discovery";
 import type { TripSource } from "./trip-sources";
 
 describe("pageOnSource", () => {
@@ -33,6 +33,42 @@ describe("pageOnSource", () => {
     expect(pageOnSource("https://guide.example.org/eat/%2e%2e/drink", section)).toBe(false);
     // A section is one host's: a host under it is another site.
     expect(pageOnSource("https://blog.guide.example.org/eat/x", section)).toBe(false);
+  });
+});
+
+describe("optionIndex", () => {
+  type Named = Parameters<ReturnType<typeof optionIndex>["find"]>[0];
+  const finds = (kept: Named, other: Named) => {
+    const index = optionIndex();
+    index.add(kept, "kept");
+    return index.find(other) === "kept";
+  };
+  /** Whether b is found when a is kept, and a when b is. */
+  const same = (a: string, b: string, cityB = "Lisbon", kindB = "restaurant") => {
+    const x = { kind: "restaurant", name: a, city: "lisbon" };
+    const y = { kind: kindB, name: b, city: cityB };
+    return [finds(x, y), finds(y, x)];
+  };
+
+  it.each([
+    ["Corner Noodles", "corner NOODLES"],
+    ["Corner Noodles", "The Corner Noodles"],
+    ["Corner Noodles", "Corner Noodles at Pier 3"],
+    ["The Corner Noodles", "Corner Noodles, Pier 3"],
+    ["Corner Noodles", "Corner Noodles (Pier 3)"],
+  ])("%s is %s, either way round", (a, b) => expect(same(a, b)).toEqual([true, true]));
+
+  it.each([
+    ["Harbour Walk", "Harbour Walk Cruise"],
+    ["Corner Noodles", "Corner Noodles: Test Kitchen"],
+    ["Harbour Walk", "Harbour Walk - Night Tour"],
+    ["Corner Noodles at Pier 3", "Corner Noodles at Hill Street"],
+    ["Noodles", "Corner Noodles"],
+  ])("%s is not %s", (a, b) => expect(same(a, b)).toEqual([false, false]));
+
+  it("another city, or another kind of thing, is another option", () => {
+    expect(same("Corner Noodles", "Corner Noodles", "Sintra")).toEqual([false, false]);
+    expect(same("Corner Noodles", "Corner Noodles", "Lisbon", "shop")).toEqual([false, false]);
   });
 });
 

@@ -28,6 +28,9 @@
 import { addressParser } from "postal-mime";
 import type { EMAIL_DECISIONS } from "../src/shared/log-events";
 
+/** How the first line of a stored email starts while its sender check is unconfirmed (EMAIL_AUTH_LIVE_VERIFIED is off): the owner confirms it, not a run. */
+export const SENDER_UNCONFIRMED_MARK = "[sender-check: unconfirmed]";
+
 export const DEFAULT_AUTHSERV_IDS = ["mx.cloudflare.net"];
 
 type Header = { key: string; value: string };

@@ -18,6 +18,7 @@ import { type LogLinesResult, type LogRollupResult, logLinesTable, logRollupTabl
 import { scriptLog } from "./log";
 import type { DiscoverBrief, DiscoverVerdict } from "../src/shared/discovery";
 import { discoverSummary } from "./triage-view";
+import { type Flags, unknownFlag, wantsHelp } from "./cli-flags";
 import { withClaim } from "./run-claim";
 import { type Pending, type PlanView, bookableRows, bookingLine, itemIndex, photoRequestLines, stopEditLines, stopOrderLines, stopPlaceLine, stopReviewLines, summary, triageToken, votesReport } from "./triage-view";
 
@@ -129,9 +130,39 @@ function proposalLine(p: ProposalOut): string {
   return `  ${p.changeset_id}  ${what}${p.applied_at ? ` · applied ${p.applied_at}` : ""} · ${who}`;
 }
 
+const USAGE =
+  "usage: triage-client.ts proposals [--all] [--json] | proposals-ack <id…> | proposal-outcome <id> --clear|--set <outcome> | pending [--json] | votes [--stars] [--user <name>] [--city <city>] [--json] | bookings [--all] [--json] | expenses [--json] | add-expenses <file.json> | prep [--json] | stop-orders | apply-stop-order <date> | stop-edits [--json] | stop-reviews [--json] | stop-places [--json] | place-stop-edits <id>=<place id>… | review-stop-edits <id>[=<change set id>]… | ack-stop-edits <id>… [--renames <file.json>] | book <file.json> | cancel-booking <id> <user> <confirmation_ref|none> [note] | supersede-booking <id> <file.json> | usage [--from d] [--to d] [--json] | logs [--from d] [--to d] [--level l] [--service s] [--event e] [--ref id] [--trip id|--platform] [--json] | logs-rollup [--from d] [--to d] [--service s] [--event e] [--trip id|--platform] [--by-day] [--json] | retitle <bl-id> <type|-> <title> | ack <file.json> | discover [--json] | discover-check <candidates.json> | discover-done <report.json> | lock <run-id> | photo-requests [--json] | close-photo-request <id> replaced <file>|kept [note] | unlock <run-id> [--failed]";
+
+/** The flags of the commands that change something and take no free text: any other is refused before a request is made. */
+const WRITE_FLAGS: Record<string, Flags> = {
+  "proposals-ack": {},
+  "proposal-outcome": { value: ["set", "choice", "note"], bare: ["clear"] },
+  "place-stop-edits": {},
+  "review-stop-edits": {},
+  "ack-stop-edits": { value: ["renames"] },
+  "apply-stop-order": {},
+  "add-expenses": {},
+  book: {},
+  "supersede-booking": {},
+  ack: {},
+  "discover-done": {},
+  lock: {},
+  unlock: { bare: ["failed"] },
+};
+
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   command = cmd ?? "cli";
+  if (wantsHelp([cmd ?? "", ...rest])) {
+    console.log(USAGE);
+    return;
+  }
+  const unknown = Object.hasOwn(WRITE_FLAGS, cmd ?? "") ? unknownFlag(rest, WRITE_FLAGS[cmd]) : undefined;
+  if (unknown) {
+    console.error(`${cmd} has no ${unknown}. Nothing was done.\n${USAGE}`);
+    process.exitCode = 2;
+    return;
+  }
   if (cmd === "file") {
     // file <attachment id…> [--out <dir>]: save stored files (a forwarded email's PDF ticket, a booking's attachment)
     // where they can be read. Default folder: a new temporary folder (printed); delete it before the run ends, never commit the files.
@@ -408,7 +439,7 @@ async function main() {
     const failed = cmd === "unlock" && rest.includes("--failed");
     console.log(JSON.stringify(await call("POST", `/api/triage/${cmd}`, failed ? { run, failed: true } : { run })));
   } else {
-    console.error("usage: triage-client.ts proposals [--all] [--json] | proposals-ack <id…> | proposal-outcome <id> --clear|--set <outcome> | pending [--json] | votes [--stars] [--user <name>] [--city <city>] [--json] | bookings [--all] [--json] | expenses [--json] | add-expenses <file.json> | prep [--json] | stop-orders | apply-stop-order <date> | stop-edits [--json] | stop-reviews [--json] | stop-places [--json] | place-stop-edits <id>=<place id>… | review-stop-edits <id>[=<change set id>]… | ack-stop-edits <id>… [--renames <file.json>] | book <file.json> | cancel-booking <id> <user> <confirmation_ref|none> [note] | supersede-booking <id> <file.json> | usage [--from d] [--to d] [--json] | logs [--from d] [--to d] [--level l] [--service s] [--event e] [--ref id] [--trip id|--platform] [--json] | logs-rollup [--from d] [--to d] [--service s] [--event e] [--trip id|--platform] [--by-day] [--json] | retitle <bl-id> <type|-> <title> | ack <file.json> | discover [--json] | discover-check <candidates.json> | discover-done <report.json> | lock <run-id> | photo-requests [--json] | close-photo-request <id> replaced <file>|kept [note] | unlock <run-id> [--failed]");
+    console.error(USAGE);
     process.exit(2);
   }
 }

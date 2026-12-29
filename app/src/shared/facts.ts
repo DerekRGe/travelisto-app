@@ -184,6 +184,24 @@ export function sameFacts(source: string, out: string): boolean {
   return key(source) === key(out);
 }
 
+/** A fact's key as a refusal may print it: times, dates and platforms as they are; an amount, a number, an address or a code by its kind only. */
+const shown = (key: string) => (/^(?:date|navigation) |^\d{1,2}[:：]\d{2}$|^\d{4}-\d{2}-\d{2}$|^[\d:–-]+[ap]m$/.test(key) ? `"${key}"` : "an amount, number, address or code");
+
+/** Which facts differ, for the line that says why a translation was refused: "" when both have the same ones (one moved to another line). */
+export function factsDiff(source: string, out: string): string {
+  const only = (a: string[], b: string[]) => {
+    const left = [...b];
+    return a.filter((k) => {
+      const i = left.indexOf(k);
+      if (i >= 0) left.splice(i, 1);
+      return i < 0;
+    });
+  };
+  const s = factKeys(source);
+  const o = factKeys(out);
+  return [["source", only(s, o)] as const, ["translation", only(o, s)] as const].flatMap(([where, keys]) => (keys.length ? [`only in the ${where}: ${keys.map(shown).join(", ")}`] : [])).join("; ");
+}
+
 /** Every source fact remains; extra dates/times are allowed, but navigation identifiers must match exactly. */
 export function factsKept(source: string, out: string): boolean {
   const sourceKeys = factKeys(source);

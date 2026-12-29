@@ -10,6 +10,7 @@ import { putAttachmentOnce } from "./attachments";
 import { MAX_RAW_EMAIL_BYTES } from "./email";
 import { asPersonId } from "./people";
 import { tripPrefix } from "./files";
+import { acquireLock, releaseLock, waitingWork } from "./triage";
 import { createHarness, FIXTURE_TRIP, type Harness } from "./test-harness";
 import { type LogLine, setLogSink } from "../src/shared/log-core";
 
@@ -286,6 +287,16 @@ describe("forwarded booking emails: until the live headers are confirmed", () =>
     expect(r.rejected).toBeNull();
     expect(await body()).toMatch(/^\[sender-check: unconfirmed\]/);
     expect(await body()).toContain("Your booking ref ABC123");
+  });
+
+  it("wakes one run when it arrives; once that run is done it no longer keeps the trip in the queue, and stays readable", async () => {
+    await h.email("alex@example.com", mail([`Authentication-Results: ${pass()}`, "From: alex@example.com"]));
+    const soon = Date.now() + 3 * 60_000;
+    expect(await h.inTrip(() => waitingWork(soon))).toMatchObject({ due: true, counts: { emails: 0 } });
+    await h.inTrip(() => acquireLock("run-1"));
+    expect(await h.inTrip(() => releaseLock("run-1", false))).toBe("done");
+    expect(await h.inTrip(() => waitingWork(soon))).toMatchObject({ due: false, quiet: false, counts: { emails: 0 }, oldest_at: null });
+    expect((await h.call("GET", "/api/triage/pending", undefined, { triage: true })).json.emails).toHaveLength(1);
   });
 
   it("stores it unflagged once EMAIL_AUTH_LIVE_VERIFIED is on", async () => {

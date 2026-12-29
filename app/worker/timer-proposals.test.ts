@@ -74,6 +74,23 @@ describe("timer: closing proposals that change nothing in the plan", () => {
     expect((await ideaRow("bl-c"))!.status).toBe("in-changeset");
   });
 
+  it("leaves an owner's decline with words, whatever it proposed: the note says what to propose instead", async () => {
+    await changeset("2026-12-05-10", { decider: "owner" });
+    await closed("2026-12-05-10", "expired", [{ user_id: h.id("Alex"), decision: "changes", note: "Two nights, not three", created_at: AT }]);
+    await idea("bl-d", "2026-12-05-10");
+    expect(await tick()).toBe(0);
+    expect((await outcomeRow("2026-12-05-10"))!.applied_at).toBeNull();
+    expect((await ideaRow("bl-d"))!.status).toBe("in-changeset");
+  });
+
+  it("an owner's decline with no words is archived though another owner's earlier approval had a note", async () => {
+    await changeset("2026-12-05-11", { decider: "owner" });
+    const later = { user_id: h.id("Alex"), decision: "changes", note: null, created_at: "2026-12-05T03:00:00.000Z" };
+    await closed("2026-12-05-11", "expired", [later, { user_id: h.id("Blair"), decision: "approve", note: "Lovely", created_at: AT }]);
+    expect(await tick()).toBe(1);
+    expect((await outcomeRow("2026-12-05-11"))!.applied_at).not.toBeNull();
+  });
+
   it("does nothing while a run holds the trip's lock, and does not disturb that lock", async () => {
     await changeset("2026-12-05-07");
     await closed("2026-12-05-07", "expired");
