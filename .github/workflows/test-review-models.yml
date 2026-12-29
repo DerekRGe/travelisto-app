@@ -1,0 +1,147 @@
+# New models for the test review (roadmap V.13): monthly and by hand, it reads the provider's model list and opens, or adds
+# to, the issue "New models for the test review" with each new model of a family in test-review/models.json. It switches
+# nothing: a model is taken only in a pull request, after the benchmark.
+#
+# Off unless the repository variable TEST_REVIEW_PROVIDER is "gemini" or "copilot" (unset or "off": every job is skipped), so
+# a fork runs nothing until its owner turns the review on. "gemini" needs the secret GEMINI_API_KEY. "copilot" needs no secret
+# here: GitHub documents no way to list Copilot's models with a token, so a scheduled run FAILS and says so. Run it by hand
+# with the ids `/model` shows in the "list" input instead.
+#
+#   The list        the job `list` reads it, or takes the "list" input, and can only read. It holds the key; nothing is
+#                   installed in it, and it hands the next job a list of ids.
+#   The issue       the job `report`, from a fresh checkout, is the only one whose token can write an issue. It holds no key.
+#   The last list   every id seen so far, carried from run to run as an artifact of the newest run that recorded one (its
+#                   step "The list is recorded"). Not a file on main (this never pushes), and not the issue (the first run
+#                   records the list and opens nothing). An artifact lasts 90 days at most, two missed months: then the run
+#                   FAILS instead of starting over in silence, and a run by hand with "fresh" ticked records anew.
+#
+# app/scripts/test-review-models.ts does the work; its tests are app/scripts/test-review-models.test.ts.
+# app/scripts/smoke/workflow-gate.test.ts checks these rules.
+name: Test review models
+
+on:
+  # 06:17 UTC on the 1st of each month.
+  schedule:
+    - cron: "17 6 1 * *"
+  workflow_dispatch:
+    inputs:
+      list:
+        description: "A saved list of model ids, separated by commas, instead of the provider's live one"
+        type: string
+        default: ""
+      dry_run:
+        description: "Print what the issue would say, and write nothing"
+        type: boolean
+        default: false
+      fresh:
+        description: "Start over: record this list as the first, without reading the last record"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One at a time: two runs at once could each open the issue.
+concurrency:
+  group: test-review-models
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  list:
+    name: Read the model list
+    if: vars.TEST_REVIEW_PROVIDER != '' && vars.TEST_REVIEW_PROVIDER != 'off'
+    runs-on: ${{ fromJSON('{"hosted":["ubuntu-latest"],"local":["trip-ci-verify"]}')[vars.CI_RUNNER_MODE || 'hosted'] }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          filter: blob:none # no old file contents and no evidence screenshots: nothing here reads them (roadmap T.18)
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/evidence/**/*.webp
+            !/docs/evidence/**/*.png
+      # The local runner's image holds the Node of app/.nvmrc (ci/Dockerfile).
+      - if: vars.CI_RUNNER_MODE != 'local'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/.nvmrc
+      - name: The saved list
+        if: inputs.list
+        env:
+          TEST_REVIEW_PROVIDER: ${{ vars.TEST_REVIEW_PROVIDER }}
+          LIST: ${{ inputs.list }}
+        run: |
+          printf '%s' "$LIST" > "$RUNNER_TEMP/saved-list.txt"
+          node scripts/test-review-models.ts fetch "$RUNNER_TEMP/models.json" --list "$RUNNER_TEMP/saved-list.txt"
+      - name: The provider's list
+        if: ${{ !inputs.list }}
+        env:
+          TEST_REVIEW_PROVIDER: ${{ vars.TEST_REVIEW_PROVIDER }}
+          GEMINI_API_KEY: ${{ vars.TEST_REVIEW_PROVIDER == 'gemini' && secrets.GEMINI_API_KEY || '' }}
+        run: node scripts/test-review-models.ts fetch "$RUNNER_TEMP/models.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-review-model-list
+          path: ${{ runner.temp }}/models.json
+          if-no-files-found: error
+          retention-days: 1
+
+  report:
+    name: Tell the issue
+    needs: [list]
+    runs-on: ${{ fromJSON('{"hosted":["ubuntu-latest"],"local":["trip-ci-verify"]}')[vars.CI_RUNNER_MODE || 'hosted'] }}
+    timeout-minutes: 5
+    # actions: the earlier runs, and the last record.
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          filter: blob:none # no old file contents and no evidence screenshots: nothing here reads them (roadmap T.18)
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/evidence/**/*.webp
+            !/docs/evidence/**/*.png
+      - if: vars.CI_RUNNER_MODE != 'local'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/.nvmrc
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: test-review-model-list
+          path: ${{ runner.temp }}/list
+      - name: The last record
+        if: inputs.fresh != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/test-review-models.ts previous "$RUNNER_TEMP/previous"
+      - name: Compare, and tell the issue what is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_REVIEW_PROVIDER: ${{ vars.TEST_REVIEW_PROVIDER }}
+          DRY_RUN: ${{ inputs.dry_run == true && '--dry-run' || '' }}
+        run: |
+          node scripts/test-review-models.ts --list "$RUNNER_TEMP/list/models.json" --seen "$RUNNER_TEMP/previous/seen.json" --save "$RUNNER_TEMP/seen.json" $DRY_RUN
+      - if: inputs.dry_run != true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-review-models-seen
+          path: ${{ runner.temp }}/seen.json
+          if-no-files-found: error
+          retention-days: 90
+      # The mark a later run looks for (RECORD_STEP in app/scripts/test-review-models.ts): only after the upload.
+      - name: The list is recorded
+        if: inputs.dry_run != true
+        run: echo "Recorded."

@@ -7,6 +7,8 @@
 [Google's pricing](https://ai.google.dev/gemini-api/docs/pricing) and
 [GitHub's](https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing); a model without one reports
 "price unknown". A new model is taken only in a pull request, after `npm run test-review -- --benchmark --model <id>` (V.13).
+`.github/workflows/test-review-models.yml` looks for new ones monthly (`app/scripts/test-review-models.ts`; its header says
+where each provider's list comes from, and that Copilot has none that is documented).
 
 A benchmark case is `case.json` (what a good review must say) beside `base/` and `head/`, the files before and after. They
 are text to be read, never run.

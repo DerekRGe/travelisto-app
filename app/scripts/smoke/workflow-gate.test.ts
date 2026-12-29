@@ -4,7 +4,7 @@
  * deploy.yml (calls Verify and `needs` it; it runs only once the repository variable DEPLOY_ENABLED is "true"),
  * pull-request.yml (a `changes` job, Verify for anything but docs, and the always-present `PR gate` check the main
  * ruleset requires, which does all the work itself on the local runner) and browser-tests.yml (the full e2e run: every night where
- * NIGHTLY_BROWSER_TESTS is "true", and by hand).
+ * NIGHTLY_BROWSER_TESTS is "true", and by hand). Beside the pipeline, test-review-models.yml looks monthly for new models.
  * Two composite actions hold what both runner modes share: .github/actions/pr-scope and .github/actions/verify-local.
  * The release gate is `needs`; the secrets rule is where `secrets.` appears. A small indentation reader, because the
  * repo has no YAML dependency of its own and this file only needs job names, `needs`, job-level `env` and steps.
@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import { FULL_STEP } from "../nightly";
 import { ranChecks } from "../pr-kind";
 import { CLIENT_ONLY } from "../pr-scope";
+import { ARTIFACT, RECORD_STEP, WORKFLOW as MODELS_WORKFLOW } from "../test-review-models";
 import { DEPLOY_POINTER } from "./built-worker";
 import { previewConfig } from "./preview-config";
 
@@ -215,6 +216,7 @@ describe("runner selection", () => {
     "browser-tests.yml": { playwright: "verify", report: "verify" },
     "deploy.yml": { tested: "verify", verify: "reusable", "check-artifact": "verify", deploy: "deploy" },
     "pull-request.yml": { changes: "verify", verify: "reusable", gate: "verify" },
+    "test-review-models.yml": { list: "verify", report: "verify" },
     "verify.yml": { check: "verify", "worker-tests": "verify", smoke: "verify", local: "verify" },
   };
 
@@ -1404,6 +1406,49 @@ describe("the preview upload config", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("new models for the test review (V.13)", () => {
+  const yml = wf(MODELS_WORKFLOW);
+  const { list, report } = jobs(yml);
+
+  it("runs monthly and by hand only, and nowhere unless TEST_REVIEW_PROVIDER turns the review on", () => {
+    expect(yml).toMatch(/^on:\n(?: {2}#.*\n)* {2}schedule:\n {4}- cron: "\d+ \d+ \d+ \* \*"\n {2}workflow_dispatch:/m);
+    expect(yml).not.toMatch(/^\s+(push|pull_request):/m);
+    const runs = (value?: string) => evaluate(list.if, { vars: value === undefined ? {} : { TEST_REVIEW_PROVIDER: value } }) === true;
+    for (const off of [undefined, "", "off"]) expect(runs(off), `${off}`).toBe(false);
+    for (const on of ["gemini", "copilot"]) expect(runs(on), on).toBe(true);
+    // No status function: a skipped or failed list job stops the report.
+    expect(report.needs).toEqual(["list"]);
+    expect(report.if).toBe("");
+  });
+
+  it("the job with the key can only read; the job that writes the issue has no key; neither installs anything", () => {
+    expect(scalars(yml, "jobs", "list", "permissions")).toEqual({ contents: "read" });
+    expect(scalars(yml, "jobs", "report", "permissions")).toEqual({ contents: "read", actions: "read", issues: "write" });
+    expect(report.lines.join("\n")).not.toContain("secrets.");
+    expect(list.jobEnv.join("\n")).not.toContain("secrets.");
+    expect(list.steps.filter((s) => s.includes("secrets."))).toHaveLength(1);
+    expect(yml.match(/secrets\.\w+/g)).toEqual(["secrets.GEMINI_API_KEY"]);
+    expect([...list.steps, ...report.steps].join("\n")).not.toMatch(/npm |npx |ci-install/);
+  });
+
+  it("no input or variable is written into a script", () => {
+    // `run:` is the last key of each step that has one, so what follows it is the script.
+    const runs = [...list.steps, ...report.steps].flatMap((s) => s.split(/^(?: {8}| {6}- )run:/m).slice(1));
+    expect(runs).toHaveLength(5);
+    for (const run of runs) expect(run).not.toContain("${{");
+  });
+
+  it("the record is marked only after its upload, under the names the script looks for, and never by a dry run", () => {
+    const upload = report.steps.findIndex((s) => s.includes(`name: ${ARTIFACT}`));
+    const mark = report.steps.findIndex((s) => s.includes(`- name: ${RECORD_STEP}\n`));
+    expect(upload).toBeGreaterThan(0);
+    expect(mark).toBe(upload + 1);
+    for (const i of [upload, mark]) expect(report.steps[i]).toContain("if: inputs.dry_run != true");
+    expect(report.steps[upload]).toContain("retention-days: 90");
+    expect(yml).not.toMatch(/git (push|commit)/);
   });
 });
 
