@@ -1,5 +1,5 @@
 /** The nightly mutation run's decisions (roadmap V.7), with GitHub, git, the disk and Stryker played by plain functions. */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import mutationConfig, { SOURCE_READERS } from "../vitest.mutation.config";
@@ -138,6 +138,7 @@ describe("Stryker's report", () => {
     const read = readReport(reportOf({ "src/lib/a.ts": ["Killed", "Timeout", "Survived", "NoCoverage", "RuntimeError", "Ignored"] }));
     expect(read.files["src/lib/a.ts"]).toEqual({ killed: 2, survived: 1, noCoverage: 1 });
     expect(read.errors).toBe(1);
+    expect(read.skipped).toBe(1);
     expect(read.survivors.map((s) => [s.line, s.noCoverage])).toEqual([[3, false], [4, true]]);
   });
 
@@ -147,6 +148,19 @@ describe("Stryker's report", () => {
     ["every mutant in error", reportOf({ "src/lib/a.ts": ["RuntimeError", "CompileError"] }), "No mutant could be run"],
   ])("is not a result: %s", (_, report, message) => {
     expect(() => readReport(report)).toThrow(message);
+  });
+
+  it("a night's mutants that were only skipped are not said to have been killed", () => {
+    const { result } = measure({ sha: "b", base: "a", why: "w", files: ["src/lib/a.ts"], leftOut: [], typeOnly: [], tooSlow: [], state: emptyState() }, () => ({ status: 0, why: "", report: reportOf({ "src/lib/a.ts": ["Ignored", "Ignored"] }) }), { date: "2026-12-30", exists: () => true });
+    expect(result).toMatchObject({ outcome: "measured", skipped: 2, night: {} });
+    const text = resultText(result, "");
+    expect(text).toContain("2 mutants were not tried");
+    expect(text).toContain("No mutant was scored.");
+    expect(text).not.toContain("No mutant survived");
+  });
+
+  it("Stryker skips the mutants that would need every test (the first night ran out of time on them)", () => {
+    expect(JSON.parse(readFileSync(join(import.meta.dirname, "..", "stryker.config.json"), "utf8"))).toMatchObject({ ignoreStatic: true, coverageAnalysis: "perTest" });
   });
 
   it("scores by area, and leaves out an area with nothing to score", () => {

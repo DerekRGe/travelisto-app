@@ -3,6 +3,7 @@
   "plugins": ["@stryker-mutator/vitest-runner"],
   "vitest": { "configFile": "vitest.mutation.config.ts", "related": true },
   "coverageAnalysis": "perTest",
+  "ignoreStatic": true,
   "inPlace": true,
   "disableTypeChecks": false,
   "allowEmpty": true,
