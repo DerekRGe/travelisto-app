@@ -1,10 +1,10 @@
 /**
- * What the workflows promise, read from the workflows themselves. The pipeline is four files:
+ * What the workflows promise, read from the workflows themselves. The pipeline is four files and one beside it:
  * verify.yml (reusable: check, worker-tests and smoke on GitHub's runners, or the one `local` job on the local runner),
  * deploy.yml (calls Verify and `needs` it; it runs only once the repository variable DEPLOY_ENABLED is "true"),
  * pull-request.yml (a `changes` job, Verify for anything but docs, and the always-present `PR gate` check the main
  * ruleset requires, which does all the work itself on the local runner) and browser-tests.yml (the full e2e run: every night where
- * NIGHTLY_BROWSER_TESTS is "true", and by hand).
+ * NIGHTLY_BROWSER_TESTS is "true", and by hand). mutation.yml (mutation testing on what changed) runs by the same switch.
  * Two composite actions hold what both runner modes share: .github/actions/pr-scope and .github/actions/verify-local.
  * The release gate is `needs`; the secrets rule is where `secrets.` appears. A small indentation reader, because the
  * repo has no YAML dependency of its own and this file only needs job names, `needs`, job-level `env` and steps.
@@ -14,6 +14,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 import { describe, expect, it } from "vitest";
+import { DONE_STEP, RECORD, STRYKER_MINUTES } from "../mutation";
 import { FULL_STEP } from "../nightly";
 import { ranChecks } from "../pr-kind";
 import { CLIENT_ONLY } from "../pr-scope";
@@ -26,6 +27,7 @@ const verifyYml = wf("verify.yml");
 const deployYml = wf("deploy.yml");
 const prYml = wf("pull-request.yml");
 const e2eYml = wf("browser-tests.yml");
+const mutationYml = wf("mutation.yml");
 const action = (name: string) => readFileSync(join(root, "..", ".github", "actions", name, "action.yml"), "utf8");
 /** A composite action's steps, one string each. */
 const actionSteps = (name: string) => action(name).split(/^(?= {4}- )/m).slice(1);
@@ -89,6 +91,7 @@ const verifyJobs = jobs(verifyYml);
 const deployJobs = jobs(deployYml);
 const prJobs = jobs(prYml);
 const e2eJobs = jobs(e2eYml);
+const mutationJobs = jobs(mutationYml);
 /** Every job the gate's steps live in, by name (verify.yml's four, the deploy and the e2e run). */
 const j: Record<string, Job> = { ...verifyJobs, deploy: deployJobs.deploy, "deploy-tested": deployJobs.tested, e2e: e2eJobs.playwright, "e2e-report": e2eJobs.report, "pr-changes": prJobs.changes, "pr-gate": prJobs.gate };
 /** The jobs that test a push or a PR on GitHub's runners. deploy waits for all of them. */
@@ -214,6 +217,7 @@ describe("runner selection", () => {
   const routing = {
     "browser-tests.yml": { playwright: "verify", report: "verify" },
     "deploy.yml": { tested: "verify", verify: "reusable", "check-artifact": "verify", deploy: "deploy" },
+    "mutation.yml": { mutate: "verify", report: "verify" },
     "pull-request.yml": { changes: "verify", verify: "reusable", gate: "verify" },
     "verify.yml": { check: "verify", "worker-tests": "verify", smoke: "verify", local: "verify" },
   };
@@ -1805,5 +1809,54 @@ describe("steps before the checkout", () => {
     const r = eligibility("error");
     expect(r.status).not.toBe(0);
     expect(r.out).toBe("");
+  });
+});
+
+describe("the nightly mutation run (roadmap V.7)", () => {
+  const { mutate, report } = mutationJobs;
+  const step = (marker: string) => mutate.steps.find((s) => s.includes(marker)) ?? "";
+
+  it("runs by schedule where NIGHTLY_BROWSER_TESTS is on and by hand, never on a push or pull request", () => {
+    expect(mutationYml).toMatch(/^ {2}schedule:\n {4}- cron: "\d+ \d+ \* \* \*"\n {2}workflow_dispatch:/m);
+    expect(mutationYml).not.toMatch(/^\s+(push|pull_request|pull_request_target):/m);
+    expect(mutate.if).toBe("github.event_name != 'schedule' || vars.NIGHTLY_BROWSER_TESTS == 'true'");
+    // Nothing in the browser suite waits on it.
+    expect(e2eYml).not.toContain("mutation");
+  });
+
+  it("the job that installs packages can only read; the one that writes the issue installs nothing", () => {
+    expect(scalars(mutationYml, "permissions")).toEqual({ contents: "read" });
+    expect(scalars(mutationYml, "jobs", "mutate", "permissions")).toEqual({ contents: "read", actions: "read" });
+    expect(scalars(mutationYml, "jobs", "report", "permissions")).toEqual({ contents: "read", actions: "read", issues: "write" });
+    expect(report.needs).toEqual(["mutate"]);
+    expect(report.steps.join("\n")).not.toMatch(/npm |ci-install|cache:/);
+    expect(mutationYml.match(/persist-credentials: false/g)).toHaveLength(2);
+    expect(mutationYml.match(/actions\/checkout@/g)).toHaveLength(2);
+    expect(mutationYml).not.toContain("secrets.");
+  });
+
+  it("has every commit to compare with, and a script time limit inside the job's", () => {
+    expect(step("actions/checkout@")).toContain("fetch-depth: 0");
+    expect(step("actions/checkout@")).toContain("filter: blob:none");
+    expect(Number(/timeout-minutes: (\d+)/.exec(mutate.lines.join("\n"))?.[1])).toBeGreaterThan(STRYKER_MINUTES);
+    for (const marker of ["ci-install.ts", "npm run content"]) expect(step(marker), marker).toContain("if: steps.select.outputs.due == 'true'");
+    expect(step("mutation.ts run")).not.toContain("if:");
+  });
+
+  it("only a night that finished leaves the mark and the record; a result is kept from every run", () => {
+    expect(step(`name: ${DONE_STEP}`)).toContain("if: env.NIGHTLY == 'true'");
+    expect(step(`name: ${RECORD}`)).toContain("if: steps.finished.conclusion == 'success'");
+    expect(step("name: mutation-result")).toContain("!cancelled()");
+  });
+
+  it("tells the issue of a night that failed or was stopped by its timeout, and of one that had something to mutate", () => {
+    const run = (result: string, due: string, event = "schedule", cancelled = false) =>
+      evaluate(report.if.replace(/^\$\{\{ (.+) \}\}$/, "$1").replace("!cancelled()", String(!cancelled)), { github: { event_name: event }, inputs: { nightly: false }, needs: { mutate: { result, outputs: { due } } } });
+    expect(run("failure", "")).toBe(true);
+    expect(run("cancelled", "")).toBe(true);
+    expect(run("success", "true")).toBe(true);
+    expect(run("success", "false")).toBe(false);
+    expect(run("success", "true", "workflow_dispatch")).toBe(false);
+    expect(run("failure", "", "schedule", true)).toBe(false);
   });
 });

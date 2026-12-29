@@ -43,13 +43,13 @@ export type Step = { name: string; conclusion: string | null };
 export type Listed = { id: string; where: string; title: string; project: string };
 export type Night = { failed: Listed[]; flaky: Listed[]; skippedEverywhere: Listed[] };
 export type Since = Record<string, string>;
-type Gh = (args: string[], input?: string) => { ok: boolean; out: string };
+export type Gh = (args: string[], input?: string) => { ok: boolean; out: string };
 
-/** The first run in the list, other than this one, that was a full run that finished. `stepsOf` is asked in the list's order. */
-export async function firstFullRun(runs: WorkflowRun[], thisRun: number, stepsOf: (id: number) => Step[] | Promise<Step[]>): Promise<WorkflowRun | undefined> {
+/** The first run in the list, other than this one, that was a full run that finished (its step `mark` passed). `stepsOf` is asked in the list's order. */
+export async function firstFullRun(runs: WorkflowRun[], thisRun: number, stepsOf: (id: number) => Step[] | Promise<Step[]>, mark: string = FULL_STEP): Promise<WorkflowRun | undefined> {
   for (const run of runs) {
     if (run.id === thisRun) continue;
-    if ((await stepsOf(run.id)).some((s) => s.name === FULL_STEP && s.conclusion === "success")) return run;
+    if ((await stepsOf(run.id)).some((s) => s.name === mark && s.conclusion === "success")) return run;
   }
   return undefined;
 }
@@ -120,21 +120,28 @@ export const ISSUE_INTRO = [
 /** Who the workflow's token opens issues as, in gh's words. No person's login can hold a slash. */
 export const REPORTER = "app/github-actions";
 
-/** Opens the issue or adds to the open one, never to one a person opened with the same title: on a public repository anyone can. On a pass it only adds to an open one. Returns what it did. */
-export function fileNight(gh: Gh, outcome: "failed" | "passed", text: string): "opened" | "added" | "nothing" {
-  const found = gh(["issue", "list", "--state", "open", "--search", `"${ISSUE_TITLE}" in:title author:${REPORTER}`, "--json", "number,title,author", "--limit", "20"]);
+/**
+ * Adds to the workflow's open issue of this title, or opens one when `mayOpen`. Never adds to one a person opened with the same
+ * title: on a public repository anyone can. Returns what it did.
+ */
+export function fileIssue(gh: Gh, issue: { title: string; intro: string; text: string; mayOpen: boolean }): "opened" | "added" | "nothing" {
+  const found = gh(["issue", "list", "--state", "open", "--search", `"${issue.title}" in:title author:${REPORTER}`, "--json", "number,title,author", "--limit", "20"]);
   if (!found.ok) throw new Error(`Could not list the open issues: ${found.out}`);
-  const open = (JSON.parse(found.out || "[]") as { number: number; title: string; author: { login: string } }[]).filter((i) => i.title === ISSUE_TITLE && i.author.login === REPORTER).sort((a, b) => a.number - b.number)[0];
+  const open = (JSON.parse(found.out || "[]") as { number: number; title: string; author: { login: string } }[]).filter((i) => i.title === issue.title && i.author.login === REPORTER).sort((a, b) => a.number - b.number)[0];
   if (open) {
-    const added = gh(["issue", "comment", String(open.number), "--body-file", "-"], text);
+    const added = gh(["issue", "comment", String(open.number), "--body-file", "-"], issue.text);
     if (!added.ok) throw new Error(`Could not add to issue ${open.number}: ${added.out}`);
     return "added";
   }
-  if (outcome === "passed") return "nothing";
-  const made = gh(["issue", "create", "--title", ISSUE_TITLE, "--body-file", "-"], `${ISSUE_INTRO}\n\n${text}`);
+  if (!issue.mayOpen) return "nothing";
+  const made = gh(["issue", "create", "--title", issue.title, "--body-file", "-"], `${issue.intro}\n\n${issue.text}`);
   if (!made.ok) throw new Error(`Could not open the issue: ${made.out}`);
   return "opened";
 }
+
+/** The browser night's issue: a failing night opens it or adds to it; a passing one only adds to an open one. */
+export const fileNight = (gh: Gh, outcome: "failed" | "passed", text: string): "opened" | "added" | "nothing" =>
+  fileIssue(gh, { title: ISSUE_TITLE, intro: ISSUE_INTRO, text, mayOpen: outcome === "failed" });
 
 const say = (text: string): void => void process.stdout.write(`${text}\n`);
 const today = (): string => new Date().toISOString().slice(0, 10);
@@ -145,7 +152,7 @@ const readJson = <T>(file: string): T | null => {
     return null;
   }
 };
-const realGh: Gh = (args, input) => {
+export const realGh: Gh = (args, input) => {
   // GH_REPO names the repository for gh whatever folder the step runs in.
   const r = spawnSync("gh", args, { encoding: "utf8", input, env: { ...process.env, GH_REPO: process.env.GH_REPO ?? process.env.GITHUB_REPOSITORY } });
   return { ok: r.status === 0, out: (r.status === 0 ? r.stdout : r.stderr || String(r.error ?? "")).trim() };

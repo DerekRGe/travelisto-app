@@ -1,0 +1,13 @@
+{
+  "testRunner": "vitest",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "vitest": { "configFile": "vitest.mutation.config.ts", "related": true },
+  "coverageAnalysis": "perTest",
+  "inPlace": true,
+  "disableTypeChecks": false,
+  "allowEmpty": true,
+  "dryRunTimeoutMinutes": 30,
+  "reporters": ["json", "progress-append-only"],
+  "jsonReporter": { "fileName": "reports/mutation/mutation.json" },
+  "thresholds": { "break": null }
+}

@@ -4,5 +4,5 @@
     "target": "ES2022", "lib": ["ES2023"], "module": "ESNext", "moduleResolution": "bundler",
     "strict": true, "noEmit": true, "allowImportingTsExtensions": true, "skipLibCheck": true, "types": ["node"]
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "playwright.config.ts", "scripts"]
+  "include": ["vite.config.ts", "vitest.config.ts", "vitest.mutation.config.ts", "playwright.config.ts", "scripts"]
 }

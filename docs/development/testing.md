@@ -49,6 +49,7 @@ Do not bind a whole number into a TEXT column: the two SQLite builds write sixte
 | A pull request | `PR gate`: the scope step sorts what the change touches; then content checks, types, lint, the audit, unit tests, Worker tests, trip database tests, the build and the smoke tests as the scope calls for; `docs-drift` on every pull request. No browser journeys | `.github/workflows/pull-request.yml`, `verify.yml` |
 | A push to `main` | Verify again (the build and smoke tests always; the other suites unless the merged pull request passed them on the same tree), then Deploy where `DEPLOY_ENABLED` is `true` (the maintainer's private deploy copy; the public repository deploys nothing) | `deploy.yml`, `.github/actions/already-tested` |
 | Every night | The full browser suite, where the repository variable `NIGHTLY_BROWSER_TESTS` is `true` (the public repository, on GitHub's runners), and only when `main` has a commit since the last full run that finished | `browser-tests.yml`, `app/scripts/nightly.ts` |
+| Every night, an hour later | Mutation testing on the source files that changed since the last night that finished, by the same switch | `mutation.yml`, `app/scripts/mutation.ts` |
 | By hand | `gh workflow run browser-tests.yml --ref <branch>` runs the full suite on any branch; add `-f nightly=true` to behave as a night does | `browser-tests.yml` |
 | Before you push | The checks that touch your change, from `app/` (see "Running tests") | `AGENTS.md` |
 
@@ -78,6 +79,34 @@ Typical gate times on a local runner, measured 2026-12-12 (a quiet and a busy Ma
 It gets one of two answers in the next batch: the app is fixed, or the test is fixed or deleted. It is never parked as skipped; the audit already refuses an unconditional skip.
 
 The nightly job (`app/scripts/nightly.ts`) decides three things. A night is due unless the last full run was of this very commit, which also makes up a night the runner was off. A failure opens one issue, "The nightly browser tests failed", or adds a comment to the open one, from a second job that holds the only token able to write an issue. Each full run records which tests every project skipped and since when; a test skipped 14 days in a row is listed in the run's summary and in the issue.
+
+## Mutation testing
+
+Stryker changes the code a little at a time (a "mutant": `>` becomes `>=`, a string becomes empty, a block is removed) and runs the tests that import the file. A mutant that no test fails on has **survived**: that change to the code would reach `main` with every test green (roadmap V.7).
+
+**Every night** (`.github/workflows/mutation.yml`, `app/scripts/mutation.ts`) the files of `src/lib`, `src/shared`, `src/components/budget` and `worker` that changed since the last night that finished are mutated: not tests, test helpers, generated files, files of types only or deleted files. With no earlier night, the changes of the last 7 days.
+
+- **Cap.** At most 1,000 lines a night (`MAX_LINES`), files left from an earlier night first, then the smallest. The report names every file left out, and it is mutated on a later night. A file longer than the cap runs alone.
+- **Scores** are the percentage of mutants killed (or timed out, a loop the change made endless), per area: tonight's files, and every file measured so far. They are carried from night to night in the artifact `mutation-record` (`state.json`). There is no floor yet (V.8), so no score fails a night.
+- **The issue.** Survivors go to "Surviving mutants from the nightly mutation test", not to the browser suite's issue. A night with none files nothing. A run that did not finish fails, says that nothing was measured, and the next night takes the same changes again.
+
+**On one file, on your machine**, from `app/` (after `npm run content`):
+
+```sh
+npm run mutation -- src/lib/spend-split.ts
+```
+
+It takes the heavy lane and prints the survivors and the score; `app/reports/mutation/mutation.json` has every mutant and the tests that killed it. It mutates the files **where they are** and puts them back when it ends, so do not edit `app/` while it runs. If it was killed, check `git status`: the originals are in `app/.stryker-tmp/backup-*`. (A copy elsewhere would break the tests that read `fixtures/` beside `app/`.)
+
+A file that much of the app imports is slow: the tests that import it run once alone first, in one worker. Measured on 2026-12-29 with two workers: `src/lib/spend-split.ts` 208 mutants in 155 s; `worker/trip-db/migrate.ts` 19 mutants in 6 minutes, 5 of them that first run.
+
+**Reading a survivor**: `src/lib/a.ts:57 ConditionalExpression to false` means the condition on line 57 can be replaced by `false` and nothing fails. Open the line and ask which input would tell the two apart.
+
+- There is one: add it to the test (or sharpen an assertion that is too loose to notice).
+- "No test runs this line": no test reaches it at all.
+- There is none (the change makes no difference: `last < 0` against `last <= 0` when `last` is never 0): leave it. Do not write a test that pins the code's wording to kill it.
+
+Tests that read source files as text (the style and people guards) are left out of a mutation run (`app/vitest.mutation.config.ts`): a mutated file is rewritten, so they would fail on any change to it. A test of this kind that is missing from that list stops the night at its first run, naming the test: add it there.
 
 ## The heavy lane
 
