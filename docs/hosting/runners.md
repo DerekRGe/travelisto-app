@@ -55,7 +55,7 @@ After an unexpected controller exit, `stop` recovers the recorded VM and registr
 
 ## The test review's runner
 
-`test-review.yml` and `test-review-label.yml` always run on GitHub's runners, whatever `CI_RUNNER_MODE` says: a review is one request and no test run, and the paid key stays off the machine that runs pull requests' code. So the local runner needs nothing for them. A public repository pays nothing for those minutes; a private one spends a minute or two of its allowance on each pull request run. The monthly `test-review-models.yml` follows `CI_RUNNER_MODE`.
+`test-review.yml` and `test-review-label.yml` always run on GitHub's runners, whatever `CI_RUNNER_MODE` says: a review is one request and no test run, and the paid key stays off the machine that runs pull requests' code. So the local runner needs nothing for them. A public repository pays nothing for those minutes; a private one spends a minute or two of its allowance on each pull request run. In the monthly `test-review-models.yml`, the job that holds the key does the same; the one that writes the issue follows `CI_RUNNER_MODE`.
 
 To turn the review on, and what the model calls cost: [self-hosting.md](self-hosting.md#the-test-review).
 

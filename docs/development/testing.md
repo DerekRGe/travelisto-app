@@ -150,7 +150,7 @@ A pull request into another branch gets no status. One opened before the workflo
 
 ### Stale
 
-A push that leaves what the reviewer read unchanged keeps the result. One that changes a changed test or a source file it imports makes it stale. A merge of the default branch that changes one of those files does too.
+A push that leaves what the reviewer read unchanged keeps the result. One that changes a changed test or a source file it imports makes it stale. A browser journey imports little of the app, so for one, any app or Worker file the pull request changes counts too. A merge of the default branch that changes one of those files does too.
 
 ### Cost
 
