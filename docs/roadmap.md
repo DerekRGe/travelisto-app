@@ -183,18 +183,9 @@ Batch `setup-live-test`, a stranger's setup, live.
 
 2 finished tasks (O.21, O.21a) are in [roadmap-done/phase-O.md](roadmap-done/phase-O.md).
 
-- [ ] O.23 **The maintainer:** go public, as a new repository made from one squashed commit (decided 2026-12-17, confirmed 2026-12-29). This repository is never made public: its history, pull requests and issues hold real names. The steps, in order:
-  1. Before: O.14 to O.21a done; A.3's and A.4's settings made. `npm run trip-neutral` passes on the maintainer's machine, where the private words are, and a secret scan of the exported tree finds only made-up test values.
-  2. Here, one last pull request, because all of it has to be in the squashed commit: version `1.0.0`; the README's quick start and `docs/hosting/self-hosting.md` changed from `git checkout -B main upstream/main` to `git checkout v1.0.0` (A.7 points them at `main` until the tag exists); `DEFAULT_UPSTREAM_REPO` (`app/worker/upstream.ts`) set to the public repository's name; and every line that says a merge to `main` deploys, or that a deploy waits for the maintainer's approval, changed to the private deploy copy (`AGENTS.md`, `CONTRIBUTING.md`, the `next-task` skill, `docs/hosting/deploy-pipeline.md`, `docs/hosting/releases.md`). It deploys from here as usual.
-  3. Turn this repository's deploys off (`DEPLOY_ENABLED` to `false`) and stop both runner controllers. **Give the public repository a name of its own** (`travelisto-app`, decided 2026-12-29) and never reuse this one's: a forgotten checkout or tool that still pushes to this address then reaches this private repository, not the public one, and cannot publish the history.
-  4. Make the public tree: a fresh clone of `main`, its `.git` removed, `git init`, one commit. Check that `git log --all` shows one commit and that no ignored file is in it. Create the new repository empty and private, and push only that commit. Before the next step, `git ls-remote` on it lists `main` and nothing else.
-  5. Make it public, then at once: `npm run github:apply` (the `main` ruleset, the labels, approval for outside contributors' runs, and the `production` environment, which holds no secrets there); secret scanning and push protection; Dependabot alerts and security updates. `npm run github:check` passes. `DEPLOY_ENABLED` stays unset, so it never deploys.
-  6. Set `CI_RUNNER_MODE` to `hosted` and never start a verify controller for it: no pull request runs on the Mac (decided 2026-12-29).
-  7. The maintainer's app: make the private deploy copy (decided 2026-12-29), a new private repository made from a clone of the public one with the public one as `upstream`. It has no pull requests: an update is `git fetch upstream` and a fast-forward of its `main`, and that push deploys. Set there: the `production` environment's two Cloudflare secrets, `HEALTH_URL`, `CI_RUNNER_MODE` and `DEPLOY_RUNNER_MODE` as `local` with both controllers registered to it (so the nightly browser run goes on), and last `DEPLOY_ENABLED`. Write a one-line command for the update, and refuse one that is not a fast-forward.
-  8. Tag that first commit `v1.0.0` and write its release by hand (`npm run release -- --publish` reads a release pull request, and there is none here).
-  9. Move over: work from a new clone of the public repository, with the git-ignored files it needs copied by hand; point the cloud routine at the deploy copy, so it runs the version that is live; then archive the old repository on GitHub, which also stops its nightly run.
+Batch `go-public`, the maintainer's step.
 
-  Done when: the public repository has one commit before its first pull request, a signed-out browser can follow the README's quick start to `v1.0.0`, the maintainer's app has taken one update and deployed from the private copy, and a test pull request ran on GitHub's runners.
+1 finished task (O.23) is in [roadmap-done/phase-O.md](roadmap-done/phase-O.md).
 
 ## Phase V. Tests checked from outside (2–3 weeks)
 
