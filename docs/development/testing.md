@@ -48,7 +48,7 @@ Do not bind a whole number into a TEXT column: the two SQLite builds write sixte
 |---|---|---|
 | A pull request | `PR gate`: the scope step sorts what the change touches; then content checks, types, lint, the audit, unit tests, Worker tests, trip database tests, the build and the smoke tests as the scope calls for; `docs-drift` on every pull request. No browser journeys | `.github/workflows/pull-request.yml`, `verify.yml` |
 | A push to `main` | Verify again (the build and smoke tests always; the other suites unless the merged pull request passed them on the same tree), then Deploy where `DEPLOY_ENABLED` is `true` (the maintainer's private deploy copy; the public repository deploys nothing) | `deploy.yml`, `.github/actions/already-tested` |
-| Every night | The full browser suite, on the local runner only (so in the maintainer's private deploy copy, not in the public repository), and only when `main` has a commit since the last full run that finished | `browser-tests.yml`, `app/scripts/nightly.ts` |
+| Every night | The full browser suite, where the repository variable `NIGHTLY_BROWSER_TESTS` is `true` (the public repository, on GitHub's runners), and only when `main` has a commit since the last full run that finished | `browser-tests.yml`, `app/scripts/nightly.ts` |
 | By hand | `gh workflow run browser-tests.yml --ref <branch>` runs the full suite on any branch; add `-f nightly=true` to behave as a night does | `browser-tests.yml` |
 | Before you push | The checks that touch your change, from `app/` (see "Running tests") | `AGENTS.md` |
 
@@ -77,7 +77,7 @@ Typical gate times on a local runner, measured 2026-12-12 (a quiet and a busy Ma
 
 It gets one of two answers in the next batch: the app is fixed, or the test is fixed or deleted. It is never parked as skipped; the audit already refuses an unconditional skip.
 
-The nightly job (`app/scripts/nightly.ts`) decides three things. A night is due unless the last full run was of this very commit, which also makes up a night the computer was off. A failure opens one issue, "The nightly browser tests failed", or adds a comment to the open one, from a second job that holds the only token able to write an issue. Each full run records which tests every project skipped and since when; a test skipped 14 days in a row is listed in the run's summary and in the issue.
+The nightly job (`app/scripts/nightly.ts`) decides three things. A night is due unless the last full run was of this very commit, which also makes up a night the runner was off. A failure opens one issue, "The nightly browser tests failed", or adds a comment to the open one, from a second job that holds the only token able to write an issue. Each full run records which tests every project skipped and since when; a test skipped 14 days in a row is listed in the run's summary and in the issue.
 
 ## The heavy lane
 

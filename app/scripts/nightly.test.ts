@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { carrySkips, fileNight, findLastFull, firstFullRun, FULL_STEP, isDue, ISSUE_INTRO, ISSUE_TITLE, longSkipped, nightText, readNight, type Step, suiteRan, type WorkflowRun } from "./nightly";
+import { carrySkips, fileNight, findLastFull, firstFullRun, FULL_STEP, isDue, ISSUE_INTRO, ISSUE_TITLE, longSkipped, nightText, readNight, REPORTER, type Step, suiteRan, type WorkflowRun } from "./nightly";
 
 const run = (id: number, head_sha: string): WorkflowRun => ({ id, head_sha, html_url: `https://github.example/runs/${id}`, created_at: "2026-12-25T17:00:00Z" });
 /** A run's steps: the suite ended with `suite`, and the mark of a full run is there with `mark` (absent when null). */
@@ -173,7 +173,7 @@ describe("the issue", () => {
   const night = readNight(report);
   const text = nightText({ outcome: "failed", day: "2027-01-08", sha: "abcdef0123456789", runUrl: "https://github.example/runs/9", night, long: [{ id: "x.spec.ts › old", since: "2026-12-25" }] });
   /** A stand-in for `gh`: answers the search with `open`, and records every call. */
-  const fakeGh = (open: { number: number; title: string }[]) => {
+  const fakeGh = (open: { number: number; title: string; author: { login: string } }[]) => {
     const calls: { args: string[]; input?: string }[] = [];
     const gh = (args: string[], input?: string) => {
       calls.push({ args, input });
@@ -193,6 +193,8 @@ describe("the issue", () => {
     expect(nightText({ outcome: "failed", day: "2027-01-08", sha: "abcdef0", runUrl: "u", night: null, long: [] })).toContain("failed before the suite finished");
   });
 
+  const author = { login: REPORTER };
+
   it("the first failing night opens the issue", () => {
     const { gh, calls } = fakeGh([]);
     expect(fileNight(gh, "failed", text)).toBe("opened");
@@ -202,16 +204,23 @@ describe("the issue", () => {
 
   it("a second failing night adds a comment to the open issue and opens no other", () => {
     // The search also matches titles that only contain the words: the exact title decides, and the oldest wins.
-    const { gh, calls } = fakeGh([{ number: 31, title: `Re: ${ISSUE_TITLE}` }, { number: 44, title: ISSUE_TITLE }, { number: 40, title: ISSUE_TITLE }]);
+    const { gh, calls } = fakeGh([{ number: 31, title: `Re: ${ISSUE_TITLE}`, author }, { number: 44, title: ISSUE_TITLE, author }, { number: 40, title: ISSUE_TITLE, author }]);
     expect(fileNight(gh, "failed", text)).toBe("added");
     expect(calls).toHaveLength(2);
     expect(calls[1]).toEqual({ args: ["issue", "comment", "40", "--body-file", "-"], input: text });
   });
 
+  it("an issue a person opened with the same title is not the workflow's: a failing night opens its own", () => {
+    const { gh, calls } = fakeGh([{ number: 12, title: ISSUE_TITLE, author: { login: "github-actions" } }]);
+    expect(fileNight(gh, "failed", text)).toBe("opened");
+    expect(calls[0].args.join(" ")).toContain(`author:${REPORTER}`);
+    expect(calls[1].args[1]).toBe("create");
+  });
+
   it("a passing night adds to an open issue, and opens none", () => {
     const passed = nightText({ outcome: "passed", day: "2027-01-09", sha: "abcdef0", runUrl: "u", night, long: [] });
     expect(passed).toContain("The full suite passed.");
-    expect(fileNight(fakeGh([{ number: 40, title: ISSUE_TITLE }]).gh, "passed", passed)).toBe("added");
+    expect(fileNight(fakeGh([{ number: 40, title: ISSUE_TITLE, author }]).gh, "passed", passed)).toBe("added");
     const none = fakeGh([]);
     expect(fileNight(none.gh, "passed", passed)).toBe("nothing");
     expect(none.calls).toHaveLength(1);

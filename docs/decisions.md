@@ -2,6 +2,12 @@
 
 Newest first. Add an entry whenever the maintainer decides something (`/record-decision`), and update every doc it affects in the same commit. Do not rewrite old entries; add a new one that replaces them and say which.
 
+## 2026-12-29 — The nightly browser tests run in the public repository, on GitHub's runners
+
+- **The maintainer: the nightly browser tests move from the private deploy copy to the public repository.** They ran on his Mac only because a private repository pays for GitHub's minutes (2026-12-04, 2026-12-11); a public one does not. There they test `main` each night, whether or not the deploy copy has taken it; an update taken the same day can still be ahead of them. Replaces "the nightly run starts ... only while `CI_RUNNER_MODE` is `local`" (2026-12-11) and, from the entry below, "is then started by hand".
+- **The maintainer: a local runner is for a private repository's deploys.** Someone who hosts a copy may use GitHub's runners instead if they have the minutes; that is already the default.
+- Taken as the default: the repository variable `NIGHTLY_BROWSER_TESTS` turns the nightly run on. Forks and private copies inherit no variables, so none starts one, or spends minutes on it, unless its owner asks.
+
 ## 2026-12-29 — The first public release leaves out the paid second opinion on tests
 
 - **The maintainer: batch V-c (V.9 to V.14), the review of test changes by a model from another family, is left out of the first public release on purpose.** Phase V said it should be in before the repository goes public or be left out knowingly; this is that choice. It stays on the roadmap and is built in the public repository. Until then a pull request that changes tests is guarded by the checks with no model (V.1 to V.6), the `PR gate` and the maintainer, who merges. V.12's hook against a session approving a pending deployment goes with it; the public repository deploys nothing and holds no deploy secrets, so there is no deployment there to approve.

@@ -205,7 +205,7 @@ Batch `phase-v-a`, checks with no model. V.1 to V.4 edit `app/scripts/test-audit
 
 Batch `phase-v-b`, mutation testing.
 
-- [ ] V.7 Mutation testing on what changed, every night. Stryker (Vitest runner) mutates the source files `main` changed since the last night, in `src/lib`, `src/shared`, `src/components/budget` and `worker`, wherever the nightly run runs (the local runner here; GitHub's runners on a public copy). Surviving mutants are listed in the nightly issue by file and line; the score per area is kept from run to run. No threshold at first. Done when: one nightly reports a score, and a planted mutant in `parseMoney`'s comma handling is killed by V.5's tests.
+- [ ] V.7 Mutation testing on what changed, every night. Stryker (Vitest runner) mutates the source files `main` changed since the last night, in `src/lib`, `src/shared`, `src/components/budget` and `worker`, wherever the nightly run runs (GitHub's runners, in the public repository). Surviving mutants are listed in the nightly issue by file and line; the score per area is kept from run to run. No threshold at first. Done when: one nightly reports a score, and a planted mutant in `parseMoney`'s comma handling is killed by V.5's tests.
 - [ ] V.8 A floor. After two weeks of V.7, a floor per area at the measured score less a margin, so a change that adds code its tests do not check fails the night. Done when: the floor is in the config with the dates of the scores it came from, and a night below it opens the issue.
 
 Batch `phase-v-c`, the second opinion. Changes `.github/`: the maintainer reads it before it merges.
