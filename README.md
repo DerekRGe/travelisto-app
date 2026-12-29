@@ -4,7 +4,9 @@
 [![Browser tests](https://github.com/DerekRGe/travelisto-app/actions/workflows/browser-tests.yml/badge.svg?branch=main)](https://github.com/DerekRGe/travelisto-app/actions/workflows/browser-tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**The trip planner you host yourself.** Your group's itinerary, bookings, budget and ideas in one place, on your own account.
+**The self-hosted trip planner for groups.** For friends, families and partners, even when you live in different countries: one place to plan the trip together, with the itinerary, bookings, budget and ideas everyone can find.
+
+A group chat loses things. The hotel link, the flight times and what you all agreed on scroll away. Here they stay in one plan that everyone sees, on your own account.
 
 - **No travel-app subscription.** Hosting it costs about US$5 a month plus a domain, however many trips you plan.
 - **No charge per person or per trip.** Invite everyone.
