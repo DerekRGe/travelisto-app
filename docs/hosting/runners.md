@@ -44,7 +44,7 @@ The modes are `hosted` and `local`. An unset variable means `hosted`, and an inv
 
 | Variable | Local label | Scope |
 |---|---|---|
-| `CI_RUNNER_MODE` | `trip-ci-verify` | Everything on a pull request (scope, checks and `PR gate`), Verify before a deploy, the verify-only artifact check and the full browser suite (every night, and by hand) |
+| `CI_RUNNER_MODE` | `trip-ci-verify` | Everything on a pull request (scope, checks and `PR gate`; not [the test review](#the-test-reviews-runner)), the monthly look for new review models, Verify before a deploy, the verify-only artifact check and the full browser suite (every night, and by hand) |
 | `DEPLOY_RUNNER_MODE` | `trip-ci-deploy` | The production Deploy job only |
 
 For the deploy runner, use `deploy` in place of `verify` in `start`, `status`, `mode` and `stop`. This starts a separate VM and registration. The production job stays limited to eligible `main` runs with the production environment and the tested artifact. Start the deploy controller before merging, or the deploy waits queued. Setting `DEPLOY_RUNNER_MODE=hosted` (`npm run ci:local -- mode deploy hosted`) moves it to GitHub's runners. Do not shut down the Mac or force-stop the deploy VM with an active job: the controller drains that job first.
@@ -52,6 +52,12 @@ For the deploy runner, use `deploy` in place of `verify` in `start`, `status`, `
 An offline matching runner leaves its job queued. After restoring the runner, keep the same mode to let that job run. To switch providers, select the other mode, cancel the superseded queued run, and start a fresh run. A GitHub rerun can retain the original run's routing configuration. Never cancel an active migration to switch runners.
 
 After an unexpected controller exit, `stop` recovers the recorded VM and registration once GitHub reports no active job. The record is kept in `~/.local/state/trip-engine-ci` (or under `$XDG_STATE_HOME`), so it survives a restart of the Mac. If the controller is waiting on an unreachable VM, restore the Lima connection. If the VM has failed, check the GitHub run and resolve its job before removing the recorded VM and runner.
+
+## The test review's runner
+
+`test-review.yml` and `test-review-label.yml` always run on GitHub's runners, whatever `CI_RUNNER_MODE` says: a review is one request and no test run, and the paid key stays off the machine that runs pull requests' code. So the local runner needs nothing for them. A public repository pays nothing for those minutes; a private one spends a minute or two of its allowance on each pull request run. The monthly `test-review-models.yml` follows `CI_RUNNER_MODE`.
+
+To turn the review on, and what the model calls cost: [self-hosting.md](self-hosting.md#the-test-review).
 
 ## Trying a branch
 
