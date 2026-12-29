@@ -177,10 +177,11 @@ export async function putRow(
   isMember?: IsMember,
   baseRevision?: number,
   receipt?: ReceiptStatement,
-  { quickAdd = false, run = null, photoRule }: { quickAdd?: boolean; run?: string | null; photoRule?: WriteContext["photoRule"] } = {},
+  { quickAdd = false, absent = false, run = null, photoRule }: { quickAdd?: boolean; absent?: boolean; run?: string | null; photoRule?: WriteContext["photoRule"] } = {},
 ): Promise<PutResult> {
   const existing = keys ? await readRow(db, coll, keys) : null;
   if (quickAdd && existing) return { status: 409, error: "This item id is already in use", current: shown(existing) };
+  if (absent && existing) return { status: 409, error: "This row was added since you read the draft", current: shown(existing) };
   if (base !== undefined && (existing?.updated_at ?? null) !== base) return { status: 409, error: "This row changed since you read it", current: shown(existing) };
   if (baseRevision !== undefined && (existing?.revision ?? null) !== baseRevision) return { status: 409, error: "This row changed since you read it", current: shown(existing) };
 

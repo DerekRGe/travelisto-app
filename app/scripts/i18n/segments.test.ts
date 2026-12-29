@@ -402,6 +402,10 @@ describe("contract gates (fail if a gate is removed)", () => {
   it("names the fact that differs when an answer is refused for one, and takes a count written as a word", async () => {
     const refused = await translateBatch([seg("Fifty stalls open late", false)], async () => ({ "0": "50 puestos abren a las 23:00" }));
     expect(refused.rejected[0]).toMatch(/^protected facts changed \(only in the translation: "23:00"\): Fifty stalls/);
+    // An amount or a contact the model made up is named by its kind, never printed.
+    const made = await translateBatch([seg("Fifty stalls open late", false)], async () => ({ "0": "50 puestos, €40, a@example.com" }));
+    expect(made.rejected[0]).toContain("only in the translation: an amount, number, address or code, an amount, number, address or code)");
+    expect(made.rejected[0]).not.toMatch(/40|example/);
     const count = seg("Fifty stalls and about 250 seats", false);
     expect((await translateBatch([count], async () => ({ "0": "50 puestos y unos doscientos cincuenta asientos" }))).accepted.size).toBe(1);
   });

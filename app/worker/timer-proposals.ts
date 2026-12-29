@@ -49,6 +49,16 @@ function hasWords(answers: string | null): boolean {
   }
 }
 
+/** Whether the answer that settled an owner's proposal, the latest one, carries words: an earlier answer's note is not about the decline. */
+function lastHasWords(answers: string | null): boolean {
+  try {
+    const last = (JSON.parse(answers ?? "[]") as { note?: unknown; created_at?: string }[]).sort((a, b) => Date.parse(a.created_at ?? "") - Date.parse(b.created_at ?? "")).at(-1);
+    return typeof last?.note === "string" && last.note.trim() !== "";
+  } catch {
+    return true; // unreadable: not for the timer to judge
+  }
+}
+
 /** Whether an answer on a closed proposal asked for changes: the owner's explicit decline, not a proposal that simply ran out. */
 function askedForChanges(answers: string | null): boolean {
   try {
@@ -87,7 +97,7 @@ export async function proposalCloses(db: D1Database, outcomes: readonly Outcome[
     const judged = { id: o.changeset_id, outcome: o.outcome, answers: o.answers };
     if (o.outcome === "expired") {
       // The owner's words on a decline say what they want instead: the brief for the next proposal, or the next icon (trip-look).
-      if ((marks(data, "icon") || (byOwner && askedForChanges(o.answers))) && hasWords(o.answers)) continue;
+      if (marks(data, "icon") ? hasWords(o.answers) : byOwner && askedForChanges(o.answers) && lastHasWords(o.answers)) continue;
       if (carried.length === 0) out.push({ ...judged, status: "declined", ideas: [] });
       else if (byOwner && askedForChanges(o.answers)) out.push({ ...judged, status: "declined", ideas: carried });
       continue;

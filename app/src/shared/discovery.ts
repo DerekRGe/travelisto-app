@@ -118,8 +118,9 @@ export interface NamedOption {
   city: string;
 }
 
-/** What comes between a name and where the place is: "Corner Noodles at Pier 3", "Corner Noodles, Pier 3", "Corner Noodles (Pier 3)". */
-const WHERE = /\s*[,(@|:–—]\s*|\s+-\s+|\s+(?:at|in|on|by|near|en)\s+/giu;
+/** What comes between a name and where the place is: "Corner Noodles at Pier 3", "Corner Noodles, Pier 3", "Corner Noodles (Pier 3)".
+ * Only what plainly says where: a colon, a dash or "by" as often starts another place's name ("Corner Noodles: Test Kitchen"). */
+const WHERE = /\s*[,(@]\s*|\s+(?:at|in|near|en)\s+/giu;
 /** The name itself, and the name without where it is, each time it could end. */
 function namesOf(name: string): string[] {
   const bare = (s: string) => foldName(s).replace(/^the /, "");
@@ -131,10 +132,33 @@ function namesOf(name: string): string[] {
  * the option without it. Two names that each say where are two places (a branch each), unless they say the same.
  */
 export function sameOption(a: NamedOption, b: NamedOption): boolean {
-  if (a.kind !== b.kind || foldName(a.city) !== foldName(b.city)) return false;
-  const x = namesOf(a.name);
-  const y = namesOf(b.name);
-  return x.includes(y[0]) || y.includes(x[0]);
+  const index = optionIndex();
+  index.add(a, "a");
+  return index.find(b) !== undefined;
+}
+
+/** The options so far, each under its name and its name without where it is, so a list of candidates is not compared pair by pair. The first one added keeps a name. */
+export function optionIndex() {
+  const full = new Map<string, string>();
+  const short = new Map<string, string>();
+  const keysOf = (o: NamedOption) => namesOf(o.name).map((n) => `${o.kind}|${foldName(o.city)}|${n}`);
+  const keep = (m: Map<string, string>, k: string, id: string) => {
+    if (!m.has(k)) m.set(k, id);
+  };
+  return {
+    add(o: NamedOption, id: string) {
+      const [name, ...without] = keysOf(o);
+      if (name === undefined) return;
+      keep(full, name, id);
+      for (const k of without) keep(short, k, id);
+    },
+    /** The id of the option this one is, or undefined. */
+    find(o: NamedOption): string | undefined {
+      const [name, ...without] = keysOf(o);
+      if (name === undefined) return undefined;
+      return full.get(name) ?? short.get(name) ?? without.map((k) => full.get(k)).find((id) => id !== undefined);
+    },
+  };
 }
 
 /**

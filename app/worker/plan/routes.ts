@@ -78,6 +78,8 @@ const PutBody = z
     base: z.string().optional(),
     /** The `revision` the writer last saw of this row (roadmap H.8): checked like `base`, and the safer of the two (two writes in one millisecond share a stamp, never a revision). */
     base_revision: z.number().int().nonnegative().optional(),
+    /** The writer saw no such row: one that is there by now is a 409, never overwritten. */
+    absent: z.literal(true).optional(),
     quick_add: z.literal(true).optional(),
   })
   .strict();
@@ -121,7 +123,7 @@ async function put(c: Ctx, coll: Coll, params: string[], addition: boolean): Pro
   const op = receiptFor(c);
   let r: Awaited<ReturnType<typeof putRow>>;
   try {
-    r = await putRow(tripData(), coll, keys, { kind: body.kind, data: body.data, body: body.body, updated: body.updated }, body.base, by, at, isMember(), body.base_revision, op.statement, { quickAdd: body.quick_add, run, photoRule: photoRuleOf(c.env.PHOTO_RULE) });
+    r = await putRow(tripData(), coll, keys, { kind: body.kind, data: body.data, body: body.body, updated: body.updated }, body.base, by, at, isMember(), body.base_revision, op.statement, { quickAdd: body.quick_add, absent: body.absent, run, photoRule: photoRuleOf(c.env.PHOTO_RULE) });
   } catch (e) {
     // A simultaneous request with this key stored the row first: answer as it did.
     const replay = await op.replay();

@@ -22,11 +22,14 @@ const file = (title: string, licence: string, o: { artist?: string; url?: string
 });
 
 /** A mocked Wikipedia and Commons: the lead image, the search and the files' records. */
-function wiki(lead: string[], search: string[], files: ReturnType<typeof file>[]) {
+function wiki(lead: (string | { title: string; file: string })[], search: string[], files: ReturnType<typeof file>[]) {
   return vi.fn<Fetch>(async (input) => {
     const u = new URL(String(input));
     const p = u.searchParams;
-    if (u.hostname === "en.wikipedia.org") return Response.json({ query: { pages: lead.map((f, index) => ({ title: f.replace(/^File:|\.[a-z]+$/g, ""), index, pageimage: f.replace(/^File:/, "") })) } });
+    if (u.hostname === "en.wikipedia.org") return Response.json({ query: { pages: lead.map((l, index) => {
+      const { title, file: f } = typeof l === "string" ? { title: l.replace(/^File:|\.[a-z]+$/g, ""), file: l } : l;
+      return { title, index, pageimage: f.replace(/^File:/, "") };
+    }) } });
     if (p.get("list") === "search") return Response.json({ query: { search: search.map((title) => ({ title })) } });
     if (p.get("prop") === "imageinfo") return Response.json({ query: { pages: files.filter((f) => p.get("titles")!.split("|").includes(f.title)) } });
     return new Response("unexpected", { status: 500 });
@@ -89,6 +92,12 @@ describe("a lookup", () => {
     const found = await commonsPhoto("A B C D", { fetch });
     expect(found.photo).toBeUndefined();
     expect(found.refused.map((r) => r.file)).toEqual(["File:A.jpg", "File:B.jpg", "File:C.jpg", "File:D.svg"]);
+  });
+
+  it("judges a lead image by its article's title, not by what the file is called", async () => {
+    const free = [file("File:IMG 1.jpg", "CC0"), file("File:Lantern Farm.jpg", "CC0")];
+    expect((await commonsPhoto("Lantern Farm", { fetch: wiki([{ title: "Lantern Farm", file: "File:IMG 1.jpg" }], [], free) })).photo?.file).toBe("File:IMG 1.jpg");
+    expect((await commonsPhoto("Lantern Farm", { fetch: wiki([{ title: "Dairy farming", file: "File:Lantern Farm.jpg" }], [], free) })).photo).toBeUndefined();
   });
 
   it("does not take a file that does not name the place, however free it is", async () => {

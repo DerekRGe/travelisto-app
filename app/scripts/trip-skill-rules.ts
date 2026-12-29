@@ -169,7 +169,7 @@ export const KEPT_RULES: KeptRule[] = [
   {
     id: "changes-asked-is-answered",
     file: "trip-triage/references/proposals.md",
-    has: [/Changes asked: an owner declined it with words/, /write a \*\*new\*\* change set with a new id/, /Apply nothing yourself/],
+    has: [/Changes asked: an owner declined it with words/, /write a \*\*new\*\* change set with a new id/, /Only once that publish succeeded/, /Apply nothing yourself/],
     why: "An owner who asks for changes says what they want instead. With no step for it the note was never acted on, and a closed change set written back under its old id stays closed.",
   },
   {

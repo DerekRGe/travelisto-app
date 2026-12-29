@@ -37,8 +37,7 @@ import {
   DISCOVER_SOURCE_CAP,
   DiscoverCheckBody,
   DiscoverReportBody,
-  type NamedOption,
-  sameOption,
+  optionIndex,
   pageOnSource,
   sourcesRevision,
   type DiscoverBrief,
@@ -194,21 +193,22 @@ function judge(book: Rulebook, candidates: readonly (DiscoverCandidate & { id?: 
   const perSource = new Map<string, number>();
   for (const r of book.recent) perSource.set(r.source_url, (perSource.get(r.source_url) ?? 0) + 1);
   let total = book.recent.length;
-  const taken: (NamedOption & { id: string })[] = [...book.options];
+  const taken = optionIndex();
+  for (const o of book.options) taken.add(o, o.id);
   return candidates.map((c): DiscoverVerdict => {
     const source = book.sources.find((s) => s.url === c.source);
     if (!source) return { ok: false, why: "unknown_source", detail: `${c.source} is not one of the trip's sites to search` };
     if (!pageOnSource(c.page, source.url)) return { ok: false, why: "wrong_site", detail: `${c.page} is not a page of ${source.url}` };
     const list = sourceKindOfItem(c.kind);
     if (!list || !source.kinds.includes(list)) return { ok: false, why: "kind_not_wanted", detail: `the owner did not give ${source.url} for ${c.kind} options` };
-    const same = taken.find((o) => sameOption(o, c));
-    if (same) return { ok: false, why: "duplicate", detail: `the plan already has it as ${same.id}` };
+    const same = taken.find(c);
+    if (same) return { ok: false, why: "duplicate", detail: `the plan already has it as ${same}` };
     if (c.date && (c.date < windowStart || c.date > windowEnd)) return { ok: false, why: "outside_dates", detail: `${c.date} is outside the trip (${windowStart} to ${windowEnd})` };
     if ((perSource.get(source.url) ?? 0) >= DISCOVER_SOURCE_CAP) return { ok: false, why: "source_cap", detail: `a run adds at most ${DISCOVER_SOURCE_CAP} from one site` };
     if (total >= DISCOVER_RUN_CAP) return { ok: false, why: "run_cap", detail: `a run adds at most ${DISCOVER_RUN_CAP}` };
     perSource.set(source.url, (perSource.get(source.url) ?? 0) + 1);
     total++;
-    taken.push({ id: c.id ?? "another candidate in this list", kind: c.kind, name: c.name, city: c.city });
+    taken.add(c, c.id ?? "another candidate in this list");
     return { ok: true };
   });
 }

@@ -346,11 +346,15 @@ describe("the plan tool over the Trip API", () => {
     });
     const { id, name_en } = readPlanFolder(FIXTURE_ROOT).items.restaurants.rows.find((r) => r.status !== "rejected")!;
     const place = name_en.replace(/\s*\([^)]*\)/g, "");
+    let onSearch: (() => Promise<void>) | undefined;
     // Commons as a stub: every place's search finds a non-free file first and a CC BY one after it.
     const real = globalThis.fetch;
     globalThis.fetch = (async (input: string | URL | Request) => {
       const u = new URL(input instanceof Request ? input.url : String(input));
-      if (u.hostname === "en.wikipedia.org") return Response.json({ query: { pages: [] } });
+      if (u.hostname === "en.wikipedia.org") {
+        await onSearch?.();
+        return Response.json({ query: { pages: [] } });
+      }
       if (u.searchParams.get("list") === "search") return Response.json({ query: { search: [{ title: `File:${place} not free.jpg` }, { title: `File:${place} free.jpg` }] } });
       if (u.searchParams.get("prop") === "imageinfo") return Response.json({ query: { pages: [info(`File:${place} not free.jpg`, "CC BY-NC 2.0"), info(`File:${place} free.jpg`, "CC BY 4.0")] } });
       if (u.hostname === "upload.example.test") return new Response(new Uint8Array(png), { headers: { "content-type": "image/png" } });
@@ -362,6 +366,20 @@ describe("the plan tool over the Trip API", () => {
       await expect(img("auto")).rejects.toThrow(/usage: images auto <id>/);
       await expect(img("auto", "--limit", "1")).rejects.toThrow(/usage: images auto <id>/);
       await expect(img("auto", "no-such-row")).rejects.toThrow(/no item with id no-such-row/);
+      // A traveler's photo that lands while the lookup runs is kept.
+      onSearch = async () => {
+        onSearch = undefined;
+        const own = { id, file: "abcdefabcdef", credit: "Alex", permission: "uploaded", uploaded_by: h.id("Alex"), checked_on: "2026-12-05" };
+        expect((await h.call("PUT", `/api/plan/images/${id}`, { data: own }, { host: A, as: "alex@example.com" })).status).toBeLessThan(300);
+      };
+      expect((await img("auto", id)).text).toContain(`${id}: skipped (someone gave it a photo meanwhile)`);
+      expect((await run(plan, ["check"], env)).code).toBe(0);
+      expect((await img("remove", id)).code).toBe(0);
+      // A Worker that does not know `absent` yet still takes the photo.
+      const older = (async (input: RequestInfo | URL, init?: RequestInit) =>
+        typeof init?.body === "string" && init.body.includes('"absent"') ? Response.json({ error: 'Unrecognized key: "absent"' }, { status: 400 }) : world(input, init)) as typeof fetch;
+      expect(await images(["auto", id], { base: `https://${A}`, env, fetch: older }, { out: () => {} }, join(scratch, "auto"))).toBe(0);
+      expect((await img("remove", id)).code).toBe(0);
       expect((await img("auto", "--dry-run", id)).text).toMatch(/would add .*\n.*0 added of 1 looked up/);
       const out = await img("auto", id);
       expect(out.text).toMatch(/1 added of 1 looked up/);

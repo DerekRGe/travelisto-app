@@ -51,7 +51,7 @@ import path, { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { commonsProvenance, type CommonsMeta, LOGO_MODIFICATIONS, manualProvenance, type OpenverseRecord, openverseLicense, openverseProvenance } from "./image-provenance";
-import { type ApiConfig, headersFor } from "./import/api";
+import { type ApiConfig, ApiError, headersFor } from "./import/api";
 import { type Io, makeClient, UsageError } from "./plan";
 import { ITEM_COLLECTIONS, type PlanSource, type Row } from "../src/shared/plan/source";
 import { type PhotoItem, showsImage, wantsLogo, wantsPhoto } from "../src/shared/photos";
@@ -93,7 +93,14 @@ const rowData = (r: ImageRow): Row => Object.fromEntries(COLUMNS.flatMap((c) => 
 async function putPhoto(api: Client, d: Draft, row: ImageRow) {
   const parsed = ImageRow.parse(row);
   const base = d.stamps.images?.[parsed.id];
-  await api.call("PUT", `/images/${encodeURIComponent(parsed.id)}`, { data: rowData(parsed), ...(base ? { base } : {}) });
+  const put = (seen: { base?: string; absent?: true }) => api.call("PUT", `/images/${encodeURIComponent(parsed.id)}`, { data: rowData(parsed), ...seen });
+  try {
+    await put(base ? { base } : { absent: true });
+  } catch (e) {
+    // A Worker from before `absent` refuses the field by name: a run takes its tools from `main`, which can be ahead of what is deployed.
+    if (!(e instanceof ApiError) || e.status !== 400 || !/\babsent\b/.test(e.message)) throw e;
+    await put({});
+  }
 }
 
 // ---------------------------------------------------------------- plan data
@@ -511,7 +518,13 @@ export async function images(args: string[], cfg: ApiConfig, io: Io, cache = joi
       await store.upload(`${file}-t.webp`, thumb);
       await store.upload(`${file}-m.webp`, medium);
       await store.upload(`${file}-f.webp`, full);
-      await putPhoto(plan, d, { ...row, file });
+      try {
+        await putPhoto(plan, d, { ...row, file });
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.status !== 409) throw e;
+        io.out(`  ${id}: skipped (someone gave it a photo meanwhile)`);
+        continue;
+      }
       added++;
       io.out(`  ${id} -> ${file} ${found.photo.file} [${row.license}] ${row.credit}`);
     }

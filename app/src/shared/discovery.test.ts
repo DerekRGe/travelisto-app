@@ -45,11 +45,12 @@ describe("sameOption", () => {
     ["Corner Noodles", "Corner Noodles at Pier 3"],
     ["The Corner Noodles", "Corner Noodles, Pier 3"],
     ["Corner Noodles", "Corner Noodles (Pier 3)"],
-    ["Corner Noodles", "Corner Noodles – Pier 3"],
   ])("%s is %s, either way round", (a, b) => expect(same(a, b)).toEqual([true, true]));
 
   it.each([
     ["Harbour Walk", "Harbour Walk Cruise"],
+    ["Corner Noodles", "Corner Noodles: Test Kitchen"],
+    ["Harbour Walk", "Harbour Walk - Night Tour"],
     ["Corner Noodles at Pier 3", "Corner Noodles at Hill Street"],
     ["Noodles", "Corner Noodles"],
   ])("%s is not %s", (a, b) => expect(same(a, b)).toEqual([false, false]));
