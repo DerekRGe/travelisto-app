@@ -9,6 +9,7 @@ import { readPlanFolder } from "../scripts/plan-folder";
 import { ART_LIMITS } from "../src/shared/theme-art";
 import { ownArtLook } from "../src/test/own-art-look";
 import { app } from "./api-apps";
+import { SENDER_UNCONFIRMED_MARK } from "./email-auth";
 import { createHarness, type Harness } from "./test-harness";
 
 const A = "trip-a.example.test";
@@ -192,6 +193,19 @@ describe("the work queue", () => {
     expect(pa.json.backlog).toHaveLength(1);
     expect(pb.json.backlog).toHaveLength(1);
     expect(pa.json.backlog[0].id).not.toBe(pb.json.backlog[0].id);
+  });
+
+  it("an email whose sender is unconfirmed waits for the owner: it does not keep the trip in the queue", async () => {
+    const add = (id: string, body: string) =>
+      h.tripDbFor("trip-a").prepare("INSERT INTO inbound_emails (id,user_id,subject,body,attachments,received_at) VALUES (?,?,'A booking',?,'[]','2026-11-01T00:00:00.000Z')").bind(id, h.id("Blair"), body).run();
+    const waiting = async () => ((await agent("GET", "/api/agent/queue")).json.trips as { trip: string; counts: { emails: number }; oldest_at: string | null }[]).find((t) => t.trip === "trip-a");
+    await add("em-flagged", `${SENDER_UNCONFIRMED_MARK} The owner confirms it.\n\nRef ABC`);
+    expect(await waiting()).toBeUndefined();
+    // A run that is there anyway still sees it, to list it for the owner.
+    const { token } = await claim("trip-a");
+    expect((await h.call("GET", "/api/triage/pending", undefined, { host: A, ...bearer(token) })).json.emails).toHaveLength(1);
+    await add("em-plain", "Ref DEF");
+    expect((await waiting())?.counts.emails).toBe(1);
   });
 
   it("a person's publish puts the trip in the queue to be translated; a translated version leaves it", async () => {

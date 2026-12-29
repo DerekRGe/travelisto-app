@@ -3,7 +3,7 @@ import PostalMime from "postal-mime";
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_TYPES } from "../src/shared/api";
 import { putAttachmentOnce } from "./attachments";
 import { all, metaStmt, now } from "./db";
-import { authServersForLog, bookingSender, emailTrust } from "./email-auth";
+import { authServersForLog, bookingSender, emailTrust, SENDER_UNCONFIRMED_MARK } from "./email-auth";
 import type { LogFields, LogOutcome } from "../src/shared/log-events";
 import { log } from "./log";
 import { asPersonId, type PersonId, travelerEmailIds } from "./people";
@@ -24,7 +24,7 @@ const TOO_COMPLEX = "This email is too complicated to process. Forward just the 
 const PARSER_LIMITS = { maxHeadersSize: 512 * 1024, maxPartCount: 200, maxNestingDepth: 32, maxRfc822NestingDepth: 10, maxForwardedAddresses: 500 };
 /** First line of a stored email body while EMAIL_AUTH_LIVE_VERIFIED is off (read by the triage-backlog skill). */
 export const SENDER_UNCONFIRMED =
-  "[sender-check: unconfirmed] The app's sender check hasn't been confirmed against live email headers yet (EMAIL_AUTH_LIVE_VERIFIED is off). The trip owner must confirm this email is genuine before it's logged as a booking.";
+  `${SENDER_UNCONFIRMED_MARK} The app's sender check hasn't been confirmed against live email headers yet (EMAIL_AUTH_LIVE_VERIFIED is off). The trip owner must confirm this email is genuine before it's logged as a booking.`;
 
 /** A redelivery later than this isn't coming: the cron publishes what got stored, so triage still wakes. */
 const ABANDONED_AFTER_MS = 30 * 60 * 1000;
