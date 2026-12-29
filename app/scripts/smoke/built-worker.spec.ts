@@ -43,6 +43,18 @@ test.describe("startup", () => {
     expect(html).not.toContain("csp-version");
   });
 
+  test("the app's own scripts and styles are precached, so it starts offline", () => {
+    // H.14a: the list comes from workbox-build's `glob`. When its `minimatch` was one it does not support, the glob matched nothing,
+    // the build still passed, and the precache held 2 files instead of 93. If this fails after a package change, look at `glob` in
+    // `npm ls glob minimatch` and at "overrides" in package.json.
+    const precached = new Set([...built("sw.js").matchAll(/url:"([^"]+)"/g)].map((m) => m[1]));
+    const started = [...built("index.html").matchAll(/(?:src|href)="\/(assets\/[^"]+\.(?:js|css)|registerSW\.js)"/g)].map((m) => m[1]);
+    expect(started).toContain("registerSW.js");
+    expect(started.length).toBeGreaterThan(1);
+    expect(started.filter((url) => !precached.has(url))).toEqual([]);
+    expect([...precached].some((url) => /^assets\/.+\.css$/.test(url))).toBe(true);
+  });
+
   test("a traveler is served the built shell and the app boots in a browser", async ({ page, context }) => {
     await context.addCookies([{ name: "dev_user", value: TRAVELER, url: LOCAL_URL }]);
     const errors: string[] = [];
