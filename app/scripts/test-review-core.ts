@@ -6,6 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { type AuthorInput, authorLines, type Authorship, authorship, excludedFamilies, familyName } from "./test-review-author.ts";
 import { type Block, gather, type Material } from "./test-review-context.ts";
 import { type Provider, ProviderError, type ProviderName, type Usage } from "./test-review-providers.ts";
 
@@ -104,6 +105,8 @@ export type Outcome = {
   stepUp: string[];
   usage?: Usage;
   costUsd: number | null;
+  /** Set when the pull request's body and commits were given (V.11). */
+  author?: Authorship;
 };
 
 export type Options = {
@@ -114,6 +117,8 @@ export type Options = {
   config: Config;
   prompt: string;
   model?: string;
+  /** The pull request's body and commit messages: the families that wrote it do not review it. */
+  author?: AuthorInput;
   /** Benchmark runs compare one model at one effort, whatever the case touches. */
   noStepUp?: boolean;
   delimiter?: string;
@@ -124,13 +129,20 @@ const done = (status: Status, message: string, more: Partial<Outcome> = {}): Out
 
 export async function review(options: Options): Promise<Outcome> {
   const material: Material = gather(options.repo, options.base, options.head, options.cap);
-  if (material.kind === "not-needed") return done("not-needed", "no test changed");
-  if (!options.provider) return done("not-configured", "TEST_REVIEW_PROVIDER is off");
-  if (material.kind === "too-large") return done("too-large", TOO_LARGE);
+  const author = options.author && authorship(options.author);
+  const end = (status: Status, message: string, more: Partial<Outcome> = {}) => done(status, message, { author, ...more });
+  if (material.kind === "not-needed") return end("not-needed", "no test changed");
+  if (!options.provider) return end("not-configured", "TEST_REVIEW_PROVIDER is off");
+  if (material.kind === "too-large") return end("too-large", TOO_LARGE);
 
   const { provider, config } = options;
   const stepUp = options.noStepUp ? [] : material.stepUp;
-  const pick = pickModel(config, provider.name, { stepUp: stepUp.length > 0, model: options.model });
+  const exclude = author ? excludedFamilies(author, config.families.map((f) => f.family)) : new Set<string>();
+  // Fails closed: a family never reviews its own tests, so with none left no model is called.
+  if (exclude.size && !config.families.some((f) => !exclude.has(f.family) && f.providers[provider.name])) {
+    return end("failed", `the review failed: every family that ${provider.name} can review with may have written this (excluded: ${[...exclude].map(familyName).join(", ")}); review by hand`);
+  }
+  const pick = pickModel(config, provider.name, { stepUp: stepUp.length > 0, exclude, model: options.model });
   const delimiter = options.delimiter ?? `DATA-${randomBytes(16).toString("hex")}`;
   const spent = (usage: Usage | undefined) => ({ provider: provider.name, pick, stepUp, usage, costUsd: costOf(config, provider.name, pick.model, usage) });
 
@@ -145,11 +157,11 @@ export async function review(options: Options): Promise<Outcome> {
     });
     usage = answer.usage;
     const findings = parseAnswer(answer.text);
-    return done(findings.length ? "findings" : "passed", findings.length ? `${findings.length} finding(s)` : "no findings", { ...spent(usage), findings });
+    return end(findings.length ? "findings" : "passed", findings.length ? `${findings.length} finding(s)` : "no findings", { ...spent(usage), findings });
   } catch (error) {
     // Fails closed: no answer, or one that cannot be read, is never a pass. The model's own text is not repeated.
-    if (error instanceof MalformedAnswer) return done("failed", `the review failed, malformed answer: ${error.message}`, spent(usage));
-    if (error instanceof ProviderError) return done("failed", `the review failed: ${error.message}`, spent(error.usage));
+    if (error instanceof MalformedAnswer) return end("failed", `the review failed, malformed answer: ${error.message}`, spent(usage));
+    if (error instanceof ProviderError) return end("failed", `the review failed: ${error.message}`, spent(error.usage));
     throw error;
   }
 }
@@ -164,9 +176,11 @@ export function describeCost(usage: Usage | undefined, costUsd: number | null): 
 /** The outcome as markdown for a comment. V.10 puts its own marker above it; nothing from the model can write one. */
 export function renderComment(outcome: Outcome): string {
   const lines = [`**Test review:** ${sanitize(outcome.message)}`];
+  if (outcome.author) lines.push(...authorLines(outcome.author));
   if (outcome.pick) {
     const why = outcome.stepUp.length ? `, stepped up because the change ${outcome.stepUp.join(" and ")}` : "";
     lines.push(`Reviewer: ${outcome.pick.family}, ${outcome.pick.model} (${outcome.pick.effort}) through ${outcome.provider}${why}. ${describeCost(outcome.usage, outcome.costUsd)}.`);
+    if (outcome.author) lines.push("It is the first family in models.json that is not excluded as the author's.");
   }
   if (outcome.findings.length) lines.push("", ...outcome.findings.map((f) => `- **${f.severity}** ${sanitize(f.file, 200)}:${f.line} ${sanitize(f.reason)}`));
   return lines.join("\n");
