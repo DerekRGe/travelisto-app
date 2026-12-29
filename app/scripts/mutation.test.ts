@@ -36,7 +36,7 @@ const gh = (mark: string | null) => (args: string[]) => {
   return { ok: true, out: JSON.stringify(last) };
 };
 const where = { repo: "o/r", branch: "main", sha: "b".repeat(40), thisRun: 9 };
-const world = (o: Partial<World> & { texts?: Record<string, string> }): World => ({ gh: gh("success"), git: git({ has: [last.head_sha] }).run, read: (f) => o.texts?.[f] ?? null, download: () => null, ...o });
+const world = (o: Partial<World> & { texts?: Record<string, string> }): World => ({ gh: gh("success"), git: git({ has: [last.head_sha] }).run, read: (f) => o.texts?.[f] ?? null, download: () => emptyState(), ...o });
 
 describe("which files are mutated", () => {
   it.each(["src/lib/a.ts", "src/lib/deep/a.tsx", "src/shared/plan/x.ts", "src/components/budget/model.ts", "worker/trip-db/core.ts"])("%s is", (file) => {
@@ -81,10 +81,29 @@ describe("which files are mutated", () => {
 
 describe("what to compare with", () => {
   it("the last night that finished: a run without the done step does not count, and an unreadable GitHub stops the night", async () => {
-    expect((await lastNight(gh("success"), where))?.id).toBe(7);
-    expect(await lastNight(gh("skipped"), where)).toBeUndefined();
-    expect(await lastNight(gh(null), where)).toBeUndefined();
-    await expect(lastNight(() => ({ ok: false, out: "HTTP 500" }), where)).rejects.toThrow("HTTP 500");
+    const download = () => emptyState();
+    expect((await lastNight({ gh: gh("success"), download }, where))?.run.id).toBe(7);
+    expect(await lastNight({ gh: gh("skipped"), download }, where)).toBeUndefined();
+    expect(await lastNight({ gh: gh(null), download }, where)).toBeUndefined();
+    await expect(lastNight({ gh: () => ({ ok: false, out: "HTTP 500" }), download }, where)).rejects.toThrow("HTTP 500");
+  });
+
+  it("goes back past a finished night whose record is gone, so its commit is never used without the files it left", async () => {
+    const older = { ...last, id: 6, head_sha: "c".repeat(40) };
+    const calls: string[][] = [];
+    const two = (args: string[]) => {
+      calls.push(args);
+      return args[1].includes("/jobs") ? gh("success")(args) : { ok: true, out: `${JSON.stringify(last)}\n${JSON.stringify(older)}` };
+    };
+    const kept: State = { ...emptyState(), pending: ["worker/left.ts"] };
+    const night = await lastNight({ gh: two, download: (id) => (id === 6 ? kept : null) }, where);
+    expect(night).toEqual({ run: older, state: kept });
+    expect(await lastNight({ gh: two, download: () => null }, where)).toBeUndefined();
+    // Every page: a month of skipped nights and runs by hand must not hide the last real one.
+    expect(calls[0]).toContain("--paginate");
+    expect(calls[0].at(-1)).toContain('.conclusion != "skipped"');
+    // GitHub not answering is not a record that is gone.
+    await expect(lastNight({ gh: two, download: () => { throw new Error("HTTP 502"); } }, where)).rejects.toThrow("HTTP 502");
   });
 
   it("uses that night's commit, fetching it when the checkout lacks it", () => {
@@ -137,7 +156,7 @@ describe("Stryker's report", () => {
 
   it("carries each file's latest counts and one history line a night, and drops a deleted file", () => {
     const old = { killed: 1, survived: 1, noCoverage: 0, date: "2026-12-28", sha: "x" };
-    const next = carry({ files: { "src/lib/a.ts": old, "src/lib/gone.ts": old, "worker/a.ts": old }, pending: ["worker/b.ts"], history: [] }, { date: "2026-12-29", sha: "y", mutated: ["src/lib/a.ts"], files: { "src/lib/a.ts": { killed: 2, survived: 0, noCoverage: 0 } }, leftOut: [], exists: (f) => f !== "src/lib/gone.ts" });
+    const next = carry({ ...emptyState(), files: { "src/lib/a.ts": old, "src/lib/gone.ts": old, "worker/a.ts": old }, pending: ["worker/b.ts"], history: [] }, { date: "2026-12-29", sha: "y", mutated: ["src/lib/a.ts"], files: { "src/lib/a.ts": { killed: 2, survived: 0, noCoverage: 0 } }, leftOut: [], tooSlow: [], cap: MAX_LINES, exists: (f) => f !== "src/lib/gone.ts" });
     expect(Object.keys(next.files).sort()).toEqual(["src/lib/a.ts", "worker/a.ts"]);
     expect(next.pending).toEqual([]);
     expect(next.history).toEqual([{ date: "2026-12-29", sha: "y", night: { "src/lib": 100 }, carried: { "src/lib": 100, worker: 50 } }]);
@@ -145,7 +164,7 @@ describe("Stryker's report", () => {
 });
 
 describe("a night", () => {
-  const base: Plan = { sha: "b".repeat(40), base: "a".repeat(40), why: "since the last night", files: ["src/lib/a.ts"], leftOut: [], typeOnly: [], state: { ...emptyState(), pending: ["src/lib/a.ts"] } };
+  const base: Plan = { sha: "b".repeat(40), base: "a".repeat(40), why: "since the last night", files: ["src/lib/a.ts"], leftOut: [], typeOnly: [], tooSlow: [], state: { ...emptyState(), pending: ["src/lib/a.ts"] } };
   const at = { date: "2026-12-29", exists: () => true };
   const ran = (report: StrykerReport | null, status: number | null = 0): Stryker => () => ({ status, why: status === 0 ? "" : "ended with exit 1", report });
 
@@ -184,6 +203,43 @@ describe("a night", () => {
     expect(text).toContain("did not finish");
     expect(text).not.toContain("No mutant survived");
     expect(worthFiling(null)).toBe(true);
+  });
+
+  it("stopped for time takes less the next night, so a slow file never holds up the rest, and is set aside only when too slow alone", async () => {
+    const lines = (n: number) => code.repeat(n);
+    const texts: Record<string, string> = { "src/lib/a.ts": lines(300), "src/lib/b.ts": lines(310), "worker/slow.ts": lines(320) };
+    const stryker: Stryker = (files) =>
+      files.includes("worker/slow.ts") ? { status: null, why: "ran longer than 75 minutes and was stopped", timedOut: true, report: null } : { status: 0, why: "", report: reportOf(Object.fromEntries(files.map((f) => [f, ["Killed"]]))) };
+    let state = emptyState();
+    let changed = Object.keys(texts);
+    const nights: { files: string[]; outcome: string; result: Result }[] = [];
+    const night = async () => {
+      const p = await plan(world({ texts, git: git({ has: [last.head_sha], changed }).run, download: () => state }), where);
+      const { result, state: next } = measure(p, stryker, at);
+      nights.push({ files: p.files, outcome: result.outcome, result });
+      if (next) state = next;
+      changed = [];
+    };
+    for (let i = 0; i < 8 && (i === 0 || state.pending.length); i++) await night();
+    expect(Object.keys(state.files).sort()).toEqual(["src/lib/a.ts", "src/lib/b.ts"]);
+    expect(state).toMatchObject({ pending: [], tooSlow: ["worker/slow.ts"] });
+    expect(nights[0]).toMatchObject({ outcome: "crashed", files: ["src/lib/a.ts", "src/lib/b.ts", "worker/slow.ts"] });
+    const lastResult = nights.at(-1)!.result;
+    expect(worthFiling(lastResult)).toBe(true);
+    expect(resultText(lastResult, "url")).toContain("too slow to finish in a night even alone:\n- `worker/slow.ts`");
+    // A quiet night does not try it again; a change to it does.
+    await night();
+    expect(nights.at(-1)!.files).toEqual([]);
+    changed = ["worker/slow.ts"];
+    const p = await plan(world({ texts, git: git({ has: [last.head_sha], changed }).run, download: () => state }), where);
+    expect(p).toMatchObject({ files: ["worker/slow.ts"], tooSlow: [] });
+  });
+
+  it("scores only the files still there, on a night with nothing to mutate too", () => {
+    const old = { killed: 0, survived: 1, noCoverage: 0, date: "2026-12-28", sha: "x" };
+    const { result, state } = measure({ ...base, files: [], state: { ...emptyState(), files: { "worker/gone.ts": old } } }, ran(null), { ...at, exists: () => false });
+    expect(result.carried).toEqual({});
+    expect(state?.files).toEqual({});
   });
 
   it("that ran well but had nothing to try is no crash: untested files are named and filed, files with no mutant are not", () => {

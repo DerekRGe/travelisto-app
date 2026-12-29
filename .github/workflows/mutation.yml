@@ -11,7 +11,8 @@
 #   Record      state.json, the scores per area and the files left for later, carried from night to night as an artifact.
 #   Survivors   one issue of its own, "Surviving mutants from the nightly mutation test": the browser suite's issue says the
 #               tests failed, and a survivor is not that. A night with nothing to say files nothing. No score fails a night.
-#   Crashes     the run fails and the issue says nothing was measured; the next night takes the same changes again.
+#   Crashes     the run fails and the issue says nothing was measured; the next night takes the same changes again, or fewer
+#               at a time when it was stopped for time.
 #
 # app/scripts/mutation.ts decides all of it (tests: app/scripts/mutation.test.ts); app/scripts/smoke/workflow-gate.test.ts
 # checks the rules. As in browser-tests.yml, the job that installs packages can only read, and only the report job, from a
@@ -87,20 +88,22 @@ jobs:
         run: npm run content
       # Also on a night with nothing to mutate: it moves the record on to this commit.
       - name: Mutate
+        id: mutate
         run: node scripts/mutation.ts run "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/mutation"
-      # The mark a later night looks for (DONE_STEP in app/scripts/mutation.ts). Only a night's run leaves it, so a run by
-      # hand never moves the commit the next night compares with.
-      - name: The mutation run finished
-        id: finished
-        if: env.NIGHTLY == 'true'
-        run: echo "The mutation run finished."
-      - if: steps.finished.conclusion == 'success'
+      # Only a night's run leaves a record, so a run by hand never moves the commit the next night compares with. A night that
+      # Stryker ran out of time on fails but leaves one too: it says to take less next time.
+      - id: record
+        if: ${{ !cancelled() && env.NIGHTLY == 'true' && steps.mutate.outputs.record == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutation-record
           path: ${{ runner.temp }}/mutation/state.json
           if-no-files-found: error
           retention-days: 90
+      # The mark a later night looks for (DONE_STEP in app/scripts/mutation.ts), only once the record is safely kept.
+      - name: The mutation run finished
+        if: ${{ !cancelled() && steps.record.outcome == 'success' }}
+        run: echo "The mutation run finished."
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

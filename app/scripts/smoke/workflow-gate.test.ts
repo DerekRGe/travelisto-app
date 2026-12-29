@@ -1844,8 +1844,11 @@ describe("the nightly mutation run (roadmap V.7)", () => {
   });
 
   it("only a night that finished leaves the mark and the record; a result is kept from every run", () => {
-    expect(step(`name: ${DONE_STEP}`)).toContain("if: env.NIGHTLY == 'true'");
-    expect(step(`name: ${RECORD}`)).toContain("if: steps.finished.conclusion == 'success'");
+    expect(step(`name: ${RECORD}`)).toContain("if: ${{ !cancelled() && env.NIGHTLY == 'true' && steps.mutate.outputs.record == 'true' }}");
+    expect(step("mutation.ts run")).toContain("id: mutate");
+    // The mark follows the upload: a mark with no record would lose the files left for later.
+    expect(step(`name: ${DONE_STEP}`)).toContain("if: ${{ !cancelled() && steps.record.outcome == 'success' }}");
+    expect(mutate.steps.indexOf(step(`name: ${DONE_STEP}`))).toBeGreaterThan(mutate.steps.indexOf(step(`name: ${RECORD}`)));
     expect(step("name: mutation-result")).toContain("!cancelled()");
   });
 
