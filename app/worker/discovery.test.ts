@@ -153,6 +153,7 @@ describe("the check before a row is written", () => {
     // The fixture's plan has "Grelhados do Largo" in lisbon.
     expect(await check([candidate({ name: "  grelhados DO-largo " })])).toMatchObject([{ ok: false, why: "duplicate", detail: expect.stringContaining("lx-fish-grill") }]);
     expect(await check([candidate({ name: "Grelhados do Lárgo", city: "Lisbon" })])).toMatchObject([{ ok: false, why: "duplicate" }]);
+    expect(await check([candidate({ name: "Grelhados do Largo at the Old Quay" })])).toMatchObject([{ ok: false, why: "duplicate", detail: expect.stringContaining("lx-fish-grill") }]);
     // The same name somewhere else, or as another kind of thing, is another option.
     expect(await check([candidate({ name: "Grelhados do Largo", city: "sintra" })])).toMatchObject([{ ok: true }]);
     expect(await check([candidate(), candidate({ page: `${GUIDE}/again` })])).toMatchObject([{ ok: true }, { ok: false, why: "duplicate" }]);

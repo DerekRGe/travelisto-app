@@ -37,7 +37,8 @@ import {
   DISCOVER_SOURCE_CAP,
   DiscoverCheckBody,
   DiscoverReportBody,
-  optionKey,
+  type NamedOption,
+  sameOption,
   pageOnSource,
   sourcesRevision,
   type DiscoverBrief,
@@ -169,16 +170,14 @@ async function rulebook(db: D1Database, t: number, ask: { ids: string[]; pages: 
   ]);
   const rowsOf = <T>(i: number) => (r[i].results ?? []) as T[];
   const state = stateOf(rowsOf<{ key: string; value: string }>(0), t);
-  const byKey = new Map<string, string>();
-  for (const row of rowsOf<PlanRow>(1)) {
+  const options = rowsOf<PlanRow>(1).map((row) => {
     const d = dataOf(row);
-    const key = optionKey(row.kind, text(d.name_en), text(d.city));
-    if (!byKey.has(key)) byKey.set(key, row.id);
-  }
+    return { id: row.id, kind: row.kind, name: text(d.name_en), city: text(d.city) };
+  });
   return {
     state,
     sources: state.sources,
-    byKey,
+    options,
     recent: rowsOf<{ item_id: string; source_url: string }>(2),
     recentPages: rowsOf<{ url: string; source_url: string }>(3),
     generation: String(rowsOf<{ generation: string }>(4)[0]?.generation ?? "0.0"),
@@ -195,22 +194,21 @@ function judge(book: Rulebook, candidates: readonly (DiscoverCandidate & { id?: 
   const perSource = new Map<string, number>();
   for (const r of book.recent) perSource.set(r.source_url, (perSource.get(r.source_url) ?? 0) + 1);
   let total = book.recent.length;
-  const taken = new Map(book.byKey);
+  const taken: (NamedOption & { id: string })[] = [...book.options];
   return candidates.map((c): DiscoverVerdict => {
     const source = book.sources.find((s) => s.url === c.source);
     if (!source) return { ok: false, why: "unknown_source", detail: `${c.source} is not one of the trip's sites to search` };
     if (!pageOnSource(c.page, source.url)) return { ok: false, why: "wrong_site", detail: `${c.page} is not a page of ${source.url}` };
     const list = sourceKindOfItem(c.kind);
     if (!list || !source.kinds.includes(list)) return { ok: false, why: "kind_not_wanted", detail: `the owner did not give ${source.url} for ${c.kind} options` };
-    const key = optionKey(c.kind, c.name, c.city);
-    const same = taken.get(key);
-    if (same) return { ok: false, why: "duplicate", detail: `the plan already has it as ${same}` };
+    const same = taken.find((o) => sameOption(o, c));
+    if (same) return { ok: false, why: "duplicate", detail: `the plan already has it as ${same.id}` };
     if (c.date && (c.date < windowStart || c.date > windowEnd)) return { ok: false, why: "outside_dates", detail: `${c.date} is outside the trip (${windowStart} to ${windowEnd})` };
     if ((perSource.get(source.url) ?? 0) >= DISCOVER_SOURCE_CAP) return { ok: false, why: "source_cap", detail: `a run adds at most ${DISCOVER_SOURCE_CAP} from one site` };
     if (total >= DISCOVER_RUN_CAP) return { ok: false, why: "run_cap", detail: `a run adds at most ${DISCOVER_RUN_CAP}` };
     perSource.set(source.url, (perSource.get(source.url) ?? 0) + 1);
     total++;
-    taken.set(key, c.id ?? "another candidate in this list");
+    taken.push({ id: c.id ?? "another candidate in this list", kind: c.kind, name: c.name, city: c.city });
     return { ok: true };
   });
 }

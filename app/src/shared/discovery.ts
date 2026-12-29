@@ -104,7 +104,7 @@ export type DiscoverVerdict =
   | { ok: false; why: "unknown_source" | "wrong_site" | "kind_not_wanted" | "duplicate" | "outside_dates" | "source_cap" | "run_cap"; detail: string };
 
 /** A name as it is compared: no accents, case or punctuation. */
-const fold = (s: string) =>
+export const foldName = (s: string) =>
   s
     .normalize("NFD")
     .replace(/\p{M}+/gu, "")
@@ -112,8 +112,30 @@ const fold = (s: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-/** One name and place, however written: what "the same option" means. */
-export const optionKey = (kind: string, name: string, city: string) => `${kind}|${fold(name)}|${fold(city)}`;
+export interface NamedOption {
+  kind: string;
+  name: string;
+  city: string;
+}
+
+/** What comes between a name and where the place is: "Corner Noodles at Pier 3", "Corner Noodles, Pier 3", "Corner Noodles (Pier 3)". */
+const WHERE = /\s*[,(@|:–—]\s*|\s+-\s+|\s+(?:at|in|on|by|near|en)\s+/giu;
+/** The name itself, and the name without where it is, each time it could end. */
+function namesOf(name: string): string[] {
+  const bare = (s: string) => foldName(s).replace(/^the /, "");
+  return [name, ...[...name.matchAll(WHERE)].map((m) => name.slice(0, m.index))].map(bare).filter(Boolean);
+}
+
+/**
+ * One name and place, however written: what "the same option" means. A name that says where the place is ("Corner Noodles at Pier 3") is
+ * the option without it. Two names that each say where are two places (a branch each), unless they say the same.
+ */
+export function sameOption(a: NamedOption, b: NamedOption): boolean {
+  if (a.kind !== b.kind || foldName(a.city) !== foldName(b.city)) return false;
+  const x = namesOf(a.name);
+  const y = namesOf(b.name);
+  return x.includes(y[0]) || y.includes(x[0]);
+}
 
 /**
  * Is the page part of the source? A source that is a whole site ("example.org") takes every page of that host, with or without "www.",
