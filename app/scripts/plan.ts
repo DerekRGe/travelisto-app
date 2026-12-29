@@ -57,6 +57,7 @@ import { fileURLToPath } from "node:url";
 import matter from "gray-matter";
 import { ITEM_COLLECTIONS, ITEM_KIND, type ItemCollection, type PlanSource, type Row, jsonSafe } from "../src/shared/plan/source";
 import { type ApiConfig, ApiError, headersFor } from "./import/api";
+import { type Flags, unknownFlag, wantsHelp } from "./cli-flags";
 import { documents } from "./plan-documents";
 import { withClaim } from "./run-claim";
 
@@ -214,6 +215,27 @@ async function report(api: Client, io: Io): Promise<boolean> {
 const USAGE =
   'usage: plan find <text> | get <id> | set <id> [--revision <n>] field=value … [+ <id> field=value …] | add <collection> field=value … | choose <id> [field=value …] | reject <id> --reason "…" | budget | propose <id> [--file <change-set.md>] | status [--triage] | filled <id>:<change>:<revision> […] | days | day <date> [--file <day.md>] | page [<path>] [--file <page.md>] | note [<path>] [--file <note>] [--remove] | retired [<pattern> --reason "…" | <pattern> --remove] | alias [<id> <alias> [--remove]] | documents <list|add|replace|remove|add-folder> … | check | publish [--summary "…"] [--triage-since <generation>]';
 
+/** The flags each command has. A command not listed takes any text (`find`), or checks its own (`documents`). */
+const FLAGS: Record<string, Flags> = {
+  get: {},
+  set: { value: ["revision"] },
+  choose: {},
+  reject: { value: ["reason"] },
+  add: {},
+  budget: {},
+  propose: { value: ["file"] },
+  status: { bare: ["triage"] },
+  filled: {},
+  days: {},
+  day: { value: ["file"] },
+  page: { value: ["file"] },
+  note: { value: ["file"], bare: ["remove"] },
+  retired: { value: ["reason", "unless", "since", "allow"], bare: ["remove"] },
+  alias: { bare: ["remove"] },
+  check: {},
+  publish: { value: ["summary", "triage-since"] },
+};
+
 /** The paths the notes route takes (worker/plan/collections.ts `notes`): checked here first, so a bad path is a usage error before any request. */
 const NOTE_PATH = /^i18n\/[A-Za-z0-9._-]+\.(md|json|txt)$/;
 const NOTE_USAGE = "usage: plan note [<i18n/name.md|.json|.txt>] [--file <note>] [--remove]";
@@ -234,6 +256,12 @@ export async function plan(argv: string[], cfg: ApiConfig, io: Io): Promise<numb
   const api = makeClient(cfg);
   const draft = () => api.call<Draft>("GET", "/draft");
   const [cmd, ...rest] = argv;
+  if (wantsHelp(argv)) {
+    io.out(USAGE);
+    return 0;
+  }
+  const unknown = Object.hasOwn(FLAGS, cmd ?? "") ? unknownFlag(rest, FLAGS[cmd]) : undefined;
+  if (unknown) throw new UsageError(`plan ${cmd} has no ${unknown}. Nothing was done.\n${USAGE}`);
   switch (cmd) {
     case "find": {
       const q = rest.join(" ").toLowerCase();

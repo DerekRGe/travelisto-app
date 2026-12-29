@@ -12,6 +12,7 @@
  */
 import type { ImageRow } from "../src/shared/schema";
 import { MODIFICATIONS } from "./image-provenance";
+import { foldName } from "../src/shared/discovery";
 
 export type Fetch = (input: string | URL, init?: RequestInit) => Promise<Response>;
 const UA = "trip-engine-planner/1.0 (private trip app)";
@@ -50,6 +51,20 @@ async function get(fetch: Fetch, host: string, params: Record<string, string>, t
   return (await r.json()) as Record<string, unknown>;
 }
 
+const FILLER = new Set(["the", "and", "for", "del", "las", "los"]);
+const wordsOf = (s: string) => new Set(foldName(s).split(" ").filter((w) => w.length > 2 && !FILLER.has(w)));
+
+/**
+ * Whether a title names the place: it has more than half of the name's words. No one looks at what `images auto` picks, and a search
+ * answers with whatever shares one word (a person's portrait for a show, a house in a suburb of the same name). A name with no word
+ * to compare is not judged.
+ */
+export function titleNames(title: string, place: string): boolean {
+  const want = [...wordsOf(place)];
+  const have = wordsOf(title);
+  return !want.length || want.filter((w) => have.has(w)).length * 2 > want.length;
+}
+
 type Page = { title?: string; index?: number; pageimage?: string; imageinfo?: Record<string, unknown>[] };
 const pages = (j: Record<string, unknown>) => ((j.query as { pages?: Page[] } | undefined)?.pages ?? []) as Page[];
 
@@ -58,14 +73,17 @@ export async function commonsPhoto(query: string, o: { fetch: Fetch; timeoutMs?:
   const timeoutMs = o.timeoutMs ?? 15_000;
   const today = o.today ?? new Date().toISOString().slice(0, 10);
   const files: string[] = [];
-  const add = (f: string) => {
-    if (!files.includes(f)) files.push(f);
+  const refused: Lookup["refused"] = [];
+  // A lead image is judged by its article's title (a file can be called anything), a search hit by its own.
+  const add = (f: string, title: string) => {
+    if (files.includes(f)) return;
+    if (titleNames(title, query)) files.push(f);
+    else if (!refused.some((r) => r.file === f)) refused.push({ file: f, why: `"${title}" does not name the place` });
   };
   const lead = await get(o.fetch, "en.wikipedia.org", { action: "query", generator: "search", gsrsearch: query, gsrlimit: "3", prop: "pageimages", piprop: "name" }, timeoutMs);
-  for (const p of pages(lead).sort((a, b) => (a.index ?? 0) - (b.index ?? 0))) if (p.pageimage) add(`File:${p.pageimage.replace(/_/g, " ")}`);
+  for (const p of pages(lead).sort((a, b) => (a.index ?? 0) - (b.index ?? 0))) if (p.pageimage) add(`File:${p.pageimage.replace(/_/g, " ")}`, p.title ?? "");
   const search = await get(o.fetch, "commons.wikimedia.org", { action: "query", list: "search", srsearch: `${query} filetype:bitmap`, srnamespace: "6", srlimit: "8" }, timeoutMs);
-  for (const s of (search.query as { search?: { title: string }[] } | undefined)?.search ?? []) add(s.title);
-  const refused: Lookup["refused"] = [];
+  for (const s of (search.query as { search?: { title: string }[] } | undefined)?.search ?? []) add(s.title, s.title.replace(/^File:/, "").replace(/\.[a-z0-9]+$/i, ""));
   if (!files.length) return { refused };
   const info = await get(o.fetch, "commons.wikimedia.org", { action: "query", titles: files.slice(0, 20).join("|"), prop: "imageinfo", iiprop: "url|extmetadata|size", iiurlwidth: "1600" }, timeoutMs);
   const byTitle = new Map(pages(info).map((p) => [p.title ?? "", p.imageinfo?.[0]]));

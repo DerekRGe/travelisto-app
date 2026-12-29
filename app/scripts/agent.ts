@@ -24,6 +24,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseReportFile, type RoutineReportAnswer, RoutineReportBodySchema } from "../src/shared/routine-report";
+import { type Flags, unknownFlag, wantsHelp } from "./cli-flags";
 import { iconCommand } from "./icon";
 import { lookPreviewCommand } from "./look-preview";
 import { type ApiConfig, ApiError, headersFor } from "./import/api";
@@ -59,8 +60,28 @@ async function portal<T>(cfg: ApiConfig, method: string, route: string, body?: u
   return json;
 }
 
+const USAGE =
+  "usage: agent queue | claim <trip id> | context | kickoff research|draft | call GET|POST <route> [--body <file>] | icon <prompt file> [--out <dir>] | look-preview <theme.json> [--out <dir>] | report <file.md> [--kind problem|idea] | release <run id> [--failed]   (add --json for JSON)";
+
+/** The flags of the commands that change something or answer as JSON (`icon` and `look-preview` check their own). */
+const FLAGS: Record<string, Flags> = {
+  queue: { bare: ["json"] },
+  claim: { bare: ["json"] },
+  context: { bare: ["json"] },
+  kickoff: { bare: ["json"] },
+  call: { value: ["body"], bare: ["json"] },
+  report: { value: ["kind"], bare: ["json"] },
+  release: { bare: ["failed", "json"] },
+};
+
 export async function agent(argv: string[], cfg: ApiConfig, io: Io): Promise<number> {
   const [cmd, ...rest] = argv;
+  if (wantsHelp(argv)) {
+    io.out(USAGE);
+    return 0;
+  }
+  const unknown = Object.hasOwn(FLAGS, cmd ?? "") ? unknownFlag(rest, FLAGS[cmd]) : undefined;
+  if (unknown) throw new UsageError(`agent ${cmd} has no ${unknown}. Nothing was done.\n${USAGE}`);
   const asJson = rest.includes("--json");
   switch (cmd) {
     case "queue": {
@@ -143,9 +164,7 @@ export async function agent(argv: string[], cfg: ApiConfig, io: Io): Promise<num
       return 0;
     }
     default:
-      throw new UsageError(
-        "usage: agent queue | claim <trip id> | context | kickoff research|draft | call GET|POST <route> [--body <file>] | icon <prompt file> [--out <dir>] | look-preview <theme.json> [--out <dir>] | report <file.md> [--kind problem|idea] | release <run id> [--failed]   (add --json for JSON)",
-      );
+      throw new UsageError(USAGE);
   }
 }
 

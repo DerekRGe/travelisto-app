@@ -21,9 +21,11 @@
  *   npm run images -- add <id> "File:Some photo.jpg"       # a Commons file: credit, licence and source filled in
  *   npm run images -- add <id> https://…/photo.jpg --credit "Photo: Jane Doe" --source https://… --permission permission-granted --evidence "…"
  *                                                          # when a permission WAS checked: record it
- *   npm run images -- auto [--limit 10] [--dry-run]        # every place with no photo: the first openly licensed Commons photo (CC0, CC BY,
+ *   npm run images -- auto <id> [<id>…] [--dry-run]        # these places, where they have no photo: the first openly licensed Commons photo (CC0, CC BY,
  *                                                          # CC BY-SA, public domain) with its licence, author and credit, stored and put in
  *                                                          # the draft (scripts/commons-photo.ts); no agent chooses it (roadmap O.9)
+ *                                                          # so a file whose title does not name the place is not taken
+ *   npm run images -- auto --all [--limit 10] [--dry-run]  # every place in the trip with no photo, whoever added it
  *   npm run images -- share <id> <id with the photo>      # same photo as another item
  *   npm run images -- push                                 # upload any photo the server doesn't have yet (makes a missing -m from the -f)
  *
@@ -55,6 +57,7 @@ import { ITEM_COLLECTIONS, type PlanSource, type Row } from "../src/shared/plan/
 import { type PhotoItem, showsImage, wantsLogo, wantsPhoto } from "../src/shared/photos";
 import { ImageRow } from "../src/shared/schema";
 import { photoRuleOf, photoRuleProblems } from "../src/shared/photo-rule";
+import { type Flags, unknownFlag, wantsHelp } from "./cli-flags";
 import { commonsPhoto } from "./commons-photo";
 import { withClaim } from "./run-claim";
 
@@ -389,7 +392,21 @@ async function contactSheet(io: Io, cands: Candidate[], out: string, current?: s
 }
 
 // ---------------------------------------------------------------- commands
-const USAGE = "usage: images missing | audit | remove <id>… | find <id> [--q …] [--logo] [--sheet <file.jpg>] | add <id> <source> [--logo] [--permission … --evidence …] [--no-upload] | auto [--limit n] [--dry-run] | share <id> <from id> | push | provenance [--check] | apply-provenance <file.json>";
+const USAGE = "usage: images missing | audit | remove <id>… | find <id> [--q …] [--logo] [--sheet <file.jpg>] | add <id> <source> [--logo] [--permission … --evidence …] [--no-upload] | auto <id>… [--dry-run] | auto --all [--limit n] [--dry-run] | share <id> <from id> | push | provenance [--check] | apply-provenance <file.json>";
+
+/** The flags each command has: any other is refused before anything is read or written. */
+const FLAGS: Record<string, Flags> = {
+  missing: {},
+  audit: {},
+  remove: {},
+  find: { value: ["q", "sheet"], bare: ["logo"] },
+  add: { value: ["symbol", "credit", "license", "source", "permission", "evidence", "license-url", "creator", "title"], bare: ["no-upload", "logo"] },
+  auto: { value: ["limit"], bare: ["all", "dry-run"] },
+  share: {},
+  push: {},
+  provenance: { bare: ["check"] },
+  "apply-provenance": {},
+};
 
 /**
  * Run one command against the trip at `cfg.base`. Returns the exit code. `cache` is where processed WebP files are kept
@@ -402,6 +419,12 @@ export async function images(args: string[], cfg: ApiConfig, io: Io, cache = joi
   const draft = () => plan.call<Draft>("GET", "/draft");
   const store = storage(cfg, io);
   const cmd = argv[0];
+  if (wantsHelp(argv)) {
+    io.out(USAGE);
+    return 0;
+  }
+  const unknown = Object.hasOwn(FLAGS, cmd ?? "") ? unknownFlag(argv.slice(1), FLAGS[cmd]) : undefined;
+  if (unknown) throw new UsageError(`images ${cmd} has no ${unknown}. Nothing was done.\n${USAGE}`);
   if (cmd === "missing" || cmd === "audit") {
     const d = await draft();
     const rows = photoRows(d);
@@ -444,14 +467,28 @@ export async function images(args: string[], cfg: ApiConfig, io: Io, cache = joi
   }
   if (cmd === "auto") {
     // Openly licensed photos with no agent choosing (roadmap O.9): for each place with none, the first Commons photo whose licence permits
-    // reuse with attribution (scripts/commons-photo.ts), stored as a copy with its licence, author, credit and source. --limit caps a run.
-    const limit = Number(flag("limit") ?? 10);
-    const dry = flag("dry-run") !== undefined;
+    // reuse with attribution (scripts/commons-photo.ts), stored as a copy with its licence, author, credit and source. The places are named,
+    // so a run never puts a photo nobody looked at on a row it did not write; --all is every place, and --limit caps it.
+    // The bare flags come out by hand: `takeFlag` would take the id after one as its value.
+    const bare = (name: string) => {
+      const i = argv.indexOf(`--${name}`);
+      return i >= 0 && argv.splice(i, 1).length > 0;
+    };
+    const dry = bare("dry-run");
+    const every = bare("all");
+    const cap = flag("limit");
+    const limit = Number(cap ?? 10);
+    const ids = [...new Set(argv.slice(1))];
+    if (every === ids.length > 0 || (cap !== undefined && !every)) throw new UsageError("usage: images auto <id> [<id>…] [--dry-run]   (the places you added), or images auto --all [--limit n] [--dry-run]   (every place with no photo)");
     if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new UsageError("--limit is a whole number from 1 to 50");
     const d = await draft();
     const all = items(d);
     const { stops, options } = photoless(d);
-    const todo = [...stops.map((s) => s.ref), ...options.map((x) => x.id)].slice(0, limit);
+    const open = [...stops.map((s) => s.ref), ...options.map((x) => x.id)];
+    const strangers = ids.filter((id) => !all.has(id));
+    if (strangers.length) throw new UsageError(`no item with id ${strangers.join(", ")} in the draft`);
+    for (const id of ids) if (!open.includes(id)) io.out(`  ${id}: skipped (it has a photo, or is not shown with one)`);
+    const todo = every ? open.slice(0, limit) : ids.filter((id) => open.includes(id));
     let added = 0;
     for (const id of todo) {
       const it = all.get(id);
@@ -582,7 +619,7 @@ export async function images(args: string[], cfg: ApiConfig, io: Io, cache = joi
     // The row's record passes the schema, and the deployment's photo rule (src/shared/photo-rule.ts), before anything is uploaded.
     const row = ImageRow.parse(record);
     const ruled = photoRuleProblems(row, photoRuleOf(d.photo_rule), photoRows(d).find((r) => r.id === id));
-    if (ruled.length) throw new UsageError(`${ruled.join("; ")}. Look for an openly licensed photo instead: npm run images -- find ${id}, or npm run images -- auto`);
+    if (ruled.length) throw new UsageError(`${ruled.join("; ")}. Look for an openly licensed photo instead: npm run images -- find ${id}, or npm run images -- auto ${id}`);
     // Then the files, so the draft never names a photo the trip does not hold.
     if (!noUpload) {
       await store.upload(`${file}-t.webp`, thumb);
