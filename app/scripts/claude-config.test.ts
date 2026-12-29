@@ -4,7 +4,7 @@
  * and how to fix it.
  */
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -67,6 +67,116 @@ describe("agent-model.sh: an agent's model is chosen on purpose", () => {
     const front = readFileSync(join(CLAUDE, "agents", "task-builder.md"), "utf8").match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? "";
     expect(front).toMatch(/^name: task-builder$/m);
     expect(front, ".claude/agents/task-builder.md: model: must be sonnet, the hook's message says so").toMatch(/^model: sonnet$/m);
+  });
+});
+
+describe("paid-review-guard.sh: a session does not start or waive a paid test review, or approve a deployment (V.12)", () => {
+  const HOOK = join(HOOKS, "paid-review-guard.sh");
+  const inputFor = (command: string) => JSON.stringify({ tool_name: "Bash", tool_input: { command } });
+  const run = (command: string, env?: NodeJS.ProcessEnv) => spawnSync(HOOK, { input: inputFor(command), encoding: "utf8", env });
+
+  it.each([
+    "gh pr edit 12 --add-label test-review",
+    "gh pr edit 12 --add-label=test-review-waived",
+    'gh pr edit 12 --add-label "fix,test-review"',
+    "gh pr edit --add-label 'fix, test-review' 12",
+    "gh pr edit 12 --add-label fix --add-label test-review",
+    "gh issue edit 12 --add-label TEST-REVIEW",
+    "gh pr create --label fix --label test-review --title t --body b",
+    "gh pr create -l test-review",
+    "gh pr create -ltest-review",
+    "gh pr create -dl test-review",
+    "gh pr create -l=fix,test-review-waived",
+    "gh pr new --label=test-review",
+    "gh issue create --title t -l test-review",
+    "gh -R owner/name pr edit 12 --add-label test-review",
+    "gh pr --repo owner/name edit 12 --add-label test-review",
+    "cd app && gh pr edit 12 --add-label test-review",
+    "git status; gh pr edit 12 --add-label test-review",
+    "GH_REPO=owner/name gh pr edit 12 --add-label test-review",
+    "env GH_PAGER=cat /opt/homebrew/bin/gh pr edit 12 --add-label test-review",
+    "gh pr edit 12 \\\n  --add-label test-review",
+    "echo 12 | xargs -I{} gh pr edit {} --add-label test-review",
+    "if true; then gh pr edit 12 --add-label test-review; fi",
+    'bash -c "gh pr edit 12 --add-label test-review"',
+    "bash <<'EOF'\ngh pr edit 12 --add-label test-review\nEOF",
+    'echo "$(gh pr edit 12 --add-label test-review)"',
+    "cat <<EOF\n`gh pr edit 12 --add-label test-review`\nEOF",
+    "cat <<EOF\n$(gh pr edit 12 --add-label test-review)\nEOF",
+    "n=$((1<<4))\ngh pr edit 12 --add-label test-review",
+    'LABEL=test-review; gh pr edit 12 --add-label "$LABEL"',
+    "gh api repos/owner/name/issues/12/labels -f 'labels[]=test-review'",
+    "gh api -X POST /repos/{owner}/{repo}/issues/12/labels -F labels[]=test-review-waived",
+    "gh api repos/owner/name/pulls/12/labels --field=labels[]=test-review",
+    "gh api --method PUT repos/owner/name/issues/12/labels -f labels[]=fix -f labels[]=test-review",
+    "gh api -X PATCH repos/owner/name/issues/12 -f labels[]=test-review",
+    "gh api repos/owner/name/issues/12/labels --input labels.json",
+    'echo \'{"labels":["test-review"]}\' | gh api repos/owner/name/issues/12/labels --input -',
+    `gh api graphql -f query='mutation { addLabelsToLabelable(input: {labelableId: "a", labelIds: ["b"]}) { clientMutationId } }'`,
+    "gh api graphql --input - <<EOF\n{\"query\": \"mutation { approveDeployments(input: {}) { clientMutationId } }\"}\nEOF",
+    `gh api graphql -f query='mutation { approveDeployments(input: {environmentIds: ["a"]}) { clientMutationId } }'`,
+    "gh api repos/owner/name/actions/runs/5/pending_deployments -F 'environment_ids[]=1' -f state=approved -f comment=ok",
+    "gh api -X POST repos/owner/name/actions/runs/5/pending_deployments --input approve.json",
+  ])("refuses %j and says the maintainer does it", (command) => {
+    const r = run(command);
+    expect(r.status, `${command}\n${r.stderr}`).toBe(2);
+    expect(r.stderr).toContain("Only the maintainer");
+    expect(r.stderr).toContain("Labels, then test-review");
+    expect(r.stderr).toContain("Review deployments");
+    expect(r.stderr).toContain("How to fix");
+  });
+
+  it.each([
+    "gh label list",
+    "gh pr view 12 --json labels",
+    "gh pr list --label test-review",
+    "gh issue list -l test-review-waived",
+    "gh pr edit 12 --remove-label test-review",
+    "gh pr edit 12 --add-label fix --remove-label test-review",
+    "gh pr create --label fix --title 'V.12 no test-review by hand' --body 'gh pr edit --add-label test-review is refused'",
+    'gh pr create --label fix --body "$(cat <<\'EOF\'\nDo not run `gh pr edit 1 --add-label test-review` (it\'s refused).\nEOF\n)"',
+    "gh pr comment 12 --body 'add the test-review label when ready'",
+    "gh api repos/owner/name/issues/12/labels",
+    "gh api -X GET repos/owner/name/issues/12/labels -f per_page=100",
+    "gh api -X DELETE repos/owner/name/issues/12/labels/test-review",
+    "gh api repos/owner/name/issues/12/labels -f 'labels[]=fix'",
+    "gh api repos/owner/name/issues/12/comments -f body='put test-review on it'",
+    "gh api repos/owner/name/actions/runs/5/pending_deployments",
+    "gh api repos/owner/name/actions/runs/5/pending_deployments -f state=rejected -f comment=no -F 'environment_ids[]=1'",
+    "gh api graphql -f query='query { repository(owner: \"o\", name: \"n\") { labels(first: 9) { nodes { name } } } }'",
+    'git commit -m "refuse gh pr edit --add-label test-review; gh api pending_deployments"',
+    "git commit -F - <<'EOF'\ngh pr edit 1 --add-label test-review\nEOF",
+    "grep -rn 'gh pr edit --add-label test-review' .claude",
+    "echo done # gh pr edit 1 --add-label test-review",
+  ])("allows %j", (command) => {
+    const r = run(command);
+    expect(r.status, `${command}\n${r.stderr}`).toBe(0);
+    expect(r.stderr).toBe("");
+  });
+
+  // A guard: without python3 it reads crudely and refuses what it cannot tell apart, and still passes everything else.
+  describe("with no python3", () => {
+    const bin = mkdtempSync(join(tmpdir(), "no-python-"));
+    afterAll(() => rmSync(bin, { recursive: true, force: true }));
+    for (const tool of ["bash", "cat", "dirname"]) symlinkSync(join("/bin", tool === "dirname" ? "../usr/bin/dirname" : tool), join(bin, tool));
+    const env = { PATH: bin };
+
+    it("refuses a gh call that names the review", () => {
+      const r = run("gh pr edit 12 --add-label test-review", env);
+      expect(r.status, r.stderr).toBe(2);
+      expect(r.stderr).toContain("python3 missing");
+    });
+
+    it.each(["gh pr view 12", "git commit -m 'the test-review label'", "npm run test-review"])("passes %j quietly", (command) => {
+      const r = run(command, env);
+      expect(r.status).toBe(0);
+      expect(r.stderr).toBe("");
+    });
+  });
+
+  it("is wired to the Bash tool", () => {
+    const settings = JSON.parse(readFileSync(join(CLAUDE, "settings.json"), "utf8")) as { hooks: { PreToolUse?: { matcher?: string; hooks: { command?: string }[] }[] } };
+    expect(settings.hooks.PreToolUse?.some((g) => g.matcher === "Bash" && g.hooks.some((h) => h.command?.includes("paid-review-guard.sh")))).toBe(true);
   });
 });
 
@@ -182,7 +292,7 @@ describe("a fresh clone on a machine with none of the optional tools", () => {
       copy(join(".claude", "hooks", f));
       chmodSync(join(source, ".claude", "hooks", f), 0o755);
     }
-    for (const rel of [join(".claude", "settings.json"), join("app", ".nvmrc"), join("app", "package.json")]) copy(rel);
+    for (const rel of [join(".claude", "hooks", "paid-review-guard.py"), join(".claude", "settings.json"), join("app", ".nvmrc"), join("app", "package.json")]) copy(rel);
     const inSource = (...args: string[]) => spawnSync("git", args, { cwd: source, env, encoding: "utf8" });
     for (const args of [["init", "--quiet", "-b", "main"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--quiet", "-m", "fixture"]]) {
       const made = inSource(...args);
@@ -202,6 +312,12 @@ describe("a fresh clone on a machine with none of the optional tools", () => {
 
   it("the agent check exits 0 for an allowed call and says nothing", () => {
     const r = hook("agent-model.sh", JSON.stringify({ tool_input: { subagent_type: "task-builder", prompt: "x" } }));
+    expect(r.status).toBe(0);
+    expect(r.stderr).toBe("");
+  });
+
+  it("the paid review guard exits 0 for an ordinary command and says nothing", () => {
+    const r = hook("paid-review-guard.sh", JSON.stringify({ tool_input: { command: "git status" } }));
     expect(r.status).toBe(0);
     expect(r.stderr).toBe("");
   });
