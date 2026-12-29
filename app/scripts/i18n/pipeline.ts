@@ -3,9 +3,12 @@
  * them. Whatever comes from the model, the cache or an override goes through checkTranslation.
  */
 import type { Segment } from "./segments";
+import { factsDiff } from "../../src/shared/facts";
 import { checkTranslation, type Protected, protectSegment, restoreSegment } from "./trusted";
 
 const brief = (s: Segment) => s.text.slice(0, 80).replace(/\s+/g, " ");
+/** Why an answer was refused; for a changed fact, which one: the sentence alone does not say what the check compared. */
+const because = (why: string, s: Segment, out: string) => (why === "protected facts changed" ? `${why} (${factsDiff(s.text, out) || "the same facts, on another line"})` : why);
 
 /** Cache hits that are still good. Refused rows are re-translated and overwritten. */
 export function usableCached(segments: Segment[], cache: Map<string, string>) {
@@ -47,7 +50,7 @@ export async function translateBatch(batch: Segment[], call: (wires: Protected[]
     const restored = typeof out === "string" ? restoreSegment(out, wires[i], s.html) : { why: "missing" };
     const checked = "text" in restored ? checkTranslation(s.text, restored.text, s.html) : restored;
     if ("why" in checked) {
-      rejected.push(`${checked.why}: ${brief(s)}`);
+      rejected.push(`${because(checked.why, s, "text" in restored ? restored.text : "")}: ${brief(s)}`);
       failed.push(s.hash);
     }
     // Stored with the facts restored, the same shape as every older cache row.
