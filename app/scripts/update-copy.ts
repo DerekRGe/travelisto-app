@@ -59,6 +59,11 @@ export function updateCopy(opts: { dryRun: boolean; git?: Git; log?: (s: string)
   const migrations = lines(["diff", "--name-only", "--diff-filter=A", "origin/main", tip, "--", ":/app/migrations"]);
   log(`${arriving.length} commit(s) arrive:\n  ${arriving.join("\n  ")}`);
   log(migrations.length ? `Migrations the deploy applies:\n  ${migrations.join("\n  ")}` : "No new migrations.");
+  // What this checkout has to do for itself after the update: a running controller keeps the code it started with. Compared with this
+  // checkout's own main too, which can be behind origin (another clone pushed) or already ahead of it (a push that failed).
+  const changed = (...paths: string[]) => ["main", "origin/main"].some((from) => lines(["diff", "--name-only", from, tip, "--", ...paths.map((p) => `:/${p}`)]).length > 0);
+  if (changed("app/package-lock.json")) log("Packages changed: run npm ci here afterwards.");
+  if (changed("ci", "app/scripts/ci-local.ts", "app/scripts/ci-install.ts", "app/scripts/heavy-lane.ts")) log("The local runner's own code changed: restart its controllers once the deploy is done (docs/hosting/runners.md).");
   if (opts.dryRun) {
     log("Dry run: nothing was moved or pushed.");
     return "listed";
