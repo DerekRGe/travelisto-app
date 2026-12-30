@@ -14,7 +14,7 @@
  */
 import { type Assistant, assistantOf } from "../src/shared/assistants";
 
-export { ASSISTANTS, type Assistant, assistantOf, DEFAULT_ASSISTANT } from "../src/shared/assistants";
+export { ASSISTANTS, type Assistant, assistantOf } from "../src/shared/assistants";
 
 /** The settings read here (worker/env.ts). Its own shape, not `Env`, so the command-line tools can import this file too. */
 export interface WakeEnv {
