@@ -37,15 +37,15 @@ const WEEKDAY = `(?:${ci("mon|tue|wed|thu|fri|sat|sun|lun|mar|mi[eé]|jue|vie|s[
 const ES_DAYNAME = ci("lun(?:es)?|mar(?:tes)?|mi[eé](?:rcoles)?|jue(?:ves)?|vie(?:rnes)?|s[aá]b(?:ado)?|dom(?:ingo)?");
 const DAYNAME = `(?:${ES_DAYNAME}|${ci("mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?")})`;
 const UNTIL = `(?:\\s?${DASH}\\s?|\\s+${ci("(?:to|through|al|a)")}\\s+)`;
-/** The end of a range whose month is said once, after its second weekday: " – Sun 14 February", " al dom 14 de febrero". */
-const untilDay = (dayname: string) => `${UNTIL}(?:${dayname})\\.?\\s${DAY}\\s+(?:(?:de|of)\\s+)?${MONTH}${R}`;
-/** Its first day has no month beside it, so it is a fact of its own: the 9 of "Tue 9 – Sun 14 February". */
+/** The end of a range whose month is said once, after its second weekday: " – Sun 14 February", " – Sun Apr 4", " al dom 14 de febrero". */
+const untilDay = (dayname: string) => `${UNTIL}(?:${dayname})\\.?,?\\s(?:${DAY}\\s+(?:(?:de|of)\\s+)?${MONTH}|${MONTH}\\.?\\s?${DAY})${R}`;
+/** Its first day has no month beside it, so it is a fact of its own: the 9 of "Tue 9 – Sun 14 February", the 30 of "Tue 30 – Sun Apr 4". */
 const RANGE_START = `(?<=${L}${DAYNAME}\\.?\\s)${DAY}(?=${untilDay(DAYNAME)})`;
-/** Month names that are only Spanish. */
-const ES_MONTH = `(?:${ci("enero|ene|febrero|marzo|abril|abr|mayo|junio|julio|agosto|ago|septiembre|setiembre|octubre|noviembre|diciembre|dic")})`;
+/** Month names that are only Spanish, and the short ones both languages share when they are lower-case ("feb"): English writes "Feb". */
+const ES_MONTH = `(?:${ci("enero|ene|febrero|marzo|abril|abr|mayo|junio|julio|agosto|ago|septiembre|setiembre|octubre|noviembre|diciembre|dic")}|feb|mar|jun|jul|sept?|oct|nov)`;
 /**
  * Spanish "mar" is also Tuesday: when a month follows its day ("mar 9 de febrero", "mar 9 feb"), when a month written the Spanish way
- * follows its days ("mar 9–11 de febrero"), or when a Spanish weekday ends its range. "Mar 9 – 14 April" and "Mar 9 – Sun 14 April" are March.
+ * follows its days ("mar 9–11 de febrero", "mar 9–11 feb"), or when a Spanish weekday ends its range. "Mar 9 – 14 April" and "Mar 9 – Sun 14 April" are March.
  */
 const NOT_TUESDAY = `(?!${ci("mar")}\\.?\\s${DAY}(?:\\s+(?:de\\s+)?${MONTH}${R}|${DAY_TAIL}\\s+(?:de\\s+${MONTH}|${ES_MONTH})${R}|${untilDay(ES_DAYNAME)}))`;
 const YEAR = `(?:\\.?,?\\s*(?:de\\s+)?${D}{4})?`;
