@@ -479,6 +479,39 @@ describe("which assistant", () => {
     expect(vars(dir)).not.toHaveProperty("ASSISTANT");
   });
 
+  it("tells ChatGPT's task to say which assistant it is, and to take the token as an HTTP secret for the portal only", async () => {
+    const { d, out } = deps(fakeCloudflare(), appDir());
+    await setup([...FLAGS, "--assistant", "chatgpt"], d);
+    const step = out.find((l) => l.startsWith("  5. "));
+    expect(step).toContain("set ASSISTANT=chatgpt");
+    expect(step).toContain("HTTP secret allowed for trips.example.com only");
+  });
+
+  it("with no assistant, names exactly the earlier one's secrets the Worker still has, and deletes none", async () => {
+    const fake = fakeCloudflare();
+    const dir = appDir();
+    await setup([...FLAGS, "--routine"], deps(fake, dir).d);
+    fake.world.secrets.set("ROUTINE_FIRE_URL", "https://routine.test/fire");
+    const { d, out } = deps(fake, dir);
+    await setup(["--yes", "--assistant", "no"], d);
+    expect(out.filter((l) => l.includes("secret delete"))).toEqual([
+      "  npx wrangler secret delete AGENT_TOKEN --config wrangler.deploy.jsonc",
+      "  npx wrangler secret delete ROUTINE_FIRE_URL --config wrangler.deploy.jsonc",
+    ]);
+    expect(out.join("\n")).toMatch(/can still work on your trips/);
+    expect(fake.world.secrets.has("AGENT_TOKEN")).toBe(true);
+    // Another assistant is chosen instead: the Worker ignores Claude's address, so nothing is said.
+    const other = deps(fake, dir);
+    await setup(["--yes", "--assistant", "chatgpt"], other.d);
+    expect(other.out.join("\n")).not.toMatch(/secret delete/);
+  });
+
+  it("with no assistant on a new deployment, says nothing about secrets", async () => {
+    const { d, out } = deps(fakeCloudflare(), appDir());
+    await setup(FLAGS, d);
+    expect(out.join("\n")).not.toMatch(/secret delete|can still work/);
+  });
+
   it("asks which one, says Gemini is untried, and takes the answer in any case", async () => {
     const fake = fakeCloudflare();
     const dir = appDir();

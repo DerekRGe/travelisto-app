@@ -733,7 +733,8 @@ export async function stepResendKey(c: Ctx): Promise<string | undefined> {
   return (await c.deps.io.ask("Resend API key (sending only; nothing shows as you type, Enter to set it later): ", { secret: true })).trim() || undefined;
 }
 
-export async function stepSecrets(c: Ctx, resendKey?: string): Promise<void> {
+/** Returns the names of the secrets the Worker already had. */
+export async function stepSecrets(c: Ctx, resendKey?: string): Promise<Set<string>> {
   const listed = cf(c, ["secret", "list", "--format", "json"]);
   if (listed.status !== 0) throw new SetupError(`wrangler secret list failed: ${listed.stderr.trim().slice(0, 400)}`);
   const have = new Set((wranglerJson(listed.stdout) as { name: string }[]).map((s) => s.name));
@@ -792,11 +793,12 @@ export async function stepSecrets(c: Ctx, resendKey?: string): Promise<void> {
   }
   if (!setting.length) {
     c.deps.io.log("  secrets: all set already");
-    return;
+    return have;
   }
   c.deps.io.log(`  secrets: set ${setting.join(", ")}${have.size ? `; already there: ${[...have].sort().join(", ")}` : ""}`);
   const copied = Object.keys(toLocal).filter((k) => GENERATED.some((g) => g.local === k));
   if (copied.length) c.deps.io.log(`  your copy of ${copied.join(", ")} is in app/${OPERATOR_ENV} (git-ignored, readable by you only); keep it in a password manager too`);
+  return have;
 }
 
 /** What the owner step's done-mark names: the database it wrote to and the address, so a new prefix or a recreated database makes the owner again. */
@@ -814,14 +816,27 @@ export function stepOwner(c: Ctx): void {
   saveState(c);
 }
 
-const ASSISTANT_STEP: Record<Assistant, string> = {
-  claude: "The Claude Code routine: put AGENT_TOKEN and PORTAL_URL from app/.triage.env in the routine's environment (docs/development/routine-prompt.md).",
-  chatgpt:
-    "ChatGPT: put AGENT_TOKEN and PORTAL_URL from app/.triage.env in the environment of its scheduled task (docs/development/routine-prompt.md). Nothing wakes it: it runs on its own schedule. Running the trip skills there is still being shown.",
-  gemini: "Gemini: untried. AGENT_TOKEN and PORTAL_URL are in app/.triage.env. Nothing wakes it: it would run on its own schedule.",
+const ASSISTANT_STEP: Record<Assistant, (a: Answers) => string> = {
+  claude: () => "The Claude Code routine: put AGENT_TOKEN and PORTAL_URL from app/.triage.env in the routine's environment (docs/development/routine-prompt.md).",
+  chatgpt: (a) =>
+    `ChatGPT: in its scheduled task's environment, set ASSISTANT=chatgpt and PORTAL_URL (from app/.triage.env), and add AGENT_TOKEN as an HTTP secret allowed for ${a.portalHost} only. Never paste the token in a chat (docs/development/routine-prompt.md, "On ChatGPT"). Nothing wakes it: it runs on its own schedule. Running the trip skills there is still being shown.`,
+  gemini: () => "Gemini: untried. AGENT_TOKEN and PORTAL_URL are in app/.triage.env. Nothing wakes it: it would run on its own schedule.",
 };
 
-export function nextSteps(a: Answers, workerName: string): string[] {
+/** The secrets that let an assistant in: its token, and what wakes Claude. Setup never deletes one by itself. */
+const ASSISTANT_SECRETS = ["AGENT_TOKEN", "ROUTINE_FIRE_URL", "ROUTINE_FIRE_TOKEN"];
+
+/** What to say when no assistant was chosen but the Worker still holds an earlier one's secrets. */
+function leftoverSteps(a: Answers, secrets: ReadonlySet<string>, configFile: string): string[] {
+  const left = a.assistant === "no" ? ASSISTANT_SECRETS.filter((n) => secrets.has(n)) : [];
+  if (!left.length) return [];
+  return [
+    "You chose no assistant, but one set up earlier can still work on your trips: the Worker keeps its secrets. To stop that, run from app/:",
+    ...left.map((n) => `  npx wrangler secret delete ${n} --config ${configFile}`),
+  ];
+}
+
+export function nextSteps(a: Answers, workerName: string, secrets: ReadonlySet<string>, configFile: string): string[] {
   const mailDomain = (a.signInFrom.match(/<([^>]+)>\s*$/)?.[1] ?? a.signInFrom).split("@")[1];
   return [
     "",
@@ -831,7 +846,8 @@ export function nextSteps(a: Answers, workerName: string): string[] {
     `  2. In Resend, add and verify the sending domain ${mailDomain}: "Sign in to Cloudflare" there adds the DNS records for you, or add them by hand. Wait for "verified".`,
     `  3. Check it: https://${a.portalHost}/api/health answers once the address is attached. A certificate or "unsupported protocol" error in the first minutes is Cloudflare still issuing the certificate: wait and reload.`,
     `  4. Sign in at https://${a.portalHost} as ${a.ownerEmail} with the emailed code, and make your first trip there (New trip).`,
-    ...(a.assistant === "no" ? [] : [`  5. ${ASSISTANT_STEP[a.assistant]}`]),
+    ...(a.assistant === "no" ? [] : [`  5. ${ASSISTANT_STEP[a.assistant](a)}`]),
+    ...leftoverSteps(a, secrets, configFile),
     "Run `npm run setup` again at any time: it skips what is done. Optional extras (notifications, booking emails, the sign-in check): docs/hosting/self-hosting.md, \"Optional extras\".",
   ];
 }
@@ -913,10 +929,10 @@ async function runSteps(opts: Options, configFile: string, deps: Deps): Promise<
   deps.io.log("7. Deploy");
   stepDeploy(c);
   deps.io.log("8. Secrets");
-  await stepSecrets(c, resendKey);
+  const secrets = await stepSecrets(c, resendKey);
   deps.io.log("9. First owner");
   stepOwner(c);
-  for (const line of nextSteps(answers, names(answers).workerName)) deps.io.log(line);
+  for (const line of nextSteps(answers, names(answers).workerName, secrets, configFile)) deps.io.log(line);
   return 0;
 }
 

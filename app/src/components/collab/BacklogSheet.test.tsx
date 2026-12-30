@@ -3,6 +3,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { t } from "@/i18n";
 import type { BacklogItem, TriageStatus } from "@/shared/api";
 import { expectSentenceCase } from "@/test/sentence-case";
 import { BacklogSheet } from "./BacklogSheet";
@@ -127,6 +128,12 @@ describe("a time is promised only where a change wakes the assistant (roadmap G.
     expect(text).not.toMatch(/minutes/);
     cleanup();
     expect(shown({ enabled: false, scheduled: true }, video)).not.toMatch(/within a day/);
+  });
+
+  it("on a schedule, a video waiting for a computer with no note says no time either", () => {
+    const text = shown({ enabled: false, scheduled: true }, { ...video, status: "needs-local" });
+    expect(text).toContain(t.collab.card.tiktokBlockedLater);
+    expect(text).not.toMatch(/within a day/);
   });
 
   it("neither: says nothing about when", () => {
