@@ -79,6 +79,7 @@ function everything(w: Words, lang: Lang, name: string = NAME): Said[] {
   for (const title of [NAME, ""]) {
     out.push({ uses: ["document.added.title", "document.added.body", "document.added.digest"], title: w.document.added.title, body: w.document.added.body(title), digest: w.document.added.digest(title || SHORT) });
     out.push({ uses: ["document.updated.title", "document.updated.body", "document.updated.digest"], title: w.document.updated.title, body: w.document.updated.body(title), digest: w.document.updated.digest(title || SHORT) });
+    out.push({ uses: ["document.changed"], title: w.document.updated.title, body: w.document.changed(title, SHORT) });
   }
   for (const [c, names] of explore(name === TYPICAL ? PLACE_TYPICAL : PLACE)) out.push({ uses: ["explore.found.title", "explore.found.body", "explore.found.digest"], title: w.explore.found.title, body: w.explore.found.body(c, names), digest: w.explore.found.digest(c) });
   for (const n of [1, 2, 12]) {
@@ -213,7 +214,7 @@ describe("notification words", () => {
     expect(en).not.toHaveLength(0);
     en.forEach((s, i) => {
       expect(es[i].title, s.title).not.toBe(s.title);
-      const sameInBoth = s.titleOnly || s.uses.includes("question.body") || s.uses.includes("idea.declined.body") || s.uses.includes("journal.one.body");
+      const sameInBoth = s.titleOnly || s.uses.includes("question.body") || s.uses.includes("idea.declined.body") || s.uses.includes("journal.one.body") || s.uses.includes("document.changed");
       expect(sameInBoth || es[i].body !== s.body, s.body).toBe(true);
     });
   });

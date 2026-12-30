@@ -573,6 +573,28 @@ describe("trip documents (roadmap F.7)", () => {
     expect((await got()).map((g) => g.to).sort()).toEqual(["blair", "casey"]);
   });
 
+  it("an updated one says what the owner said changed, after the title; not to someone who has opened that file, and never for a new one (R.11)", async () => {
+    const note = (line: string | null) => h.tripDb.prepare("UPDATE documents SET change_note=? WHERE id='doc-1'").bind(line).run();
+    const opened = (who: string, at: number) =>
+      h.tripDb.prepare("INSERT OR REPLACE INTO user_seen (user_id,what,seen_at) VALUES (?,'document:doc-1:en',?)").bind(h.id(who), iso(at)).run();
+    await seedDoc("doc-1", { by: "Blair", at: NOON - 3 * 60 * MIN, files: [["en", "Packing guide", 1, NOON - 3 * 60 * MIN, "Blair"]] });
+    await note("Not said for a new one");
+    await cron(NOON - 2 * 60 * MIN);
+    expect((await got()).every((g) => g.body.includes("has been added"))).toBe(true);
+    pushes = [];
+
+    // Casey opened the version before this one, so they still get the line; Blair has opened the new one.
+    await replace("doc-1", "en", 2, NOON - 30 * MIN, "Alex");
+    await note("The north entrance now");
+    await opened("Casey", NOON - 3 * 60 * MIN);
+    await opened("Blair", NOON - 30 * MIN);
+    await cron(NOON);
+    await cron(NOON + 5 * MIN);
+    const body = async (who: string) => (await to(who)).map((g) => g.body);
+    expect(await body("casey")).toEqual(['"Packing guide": The north entrance now']);
+    expect(await body("blair")).toEqual(['"Packing guide" has a new version. Open it once with signal to keep it on your phone.']);
+  });
+
   it("a document for named people reaches only them: no other traveler, owner or follower learns of it", async () => {
     await seedDoc("visa", { by: "Blair", at: NOON - 20 * MIN, audience: ["Casey", "Blair"], files: [["en", "Casey's visa letter", 1, NOON - 20 * MIN, "Blair"]] });
     await cron(NOON);

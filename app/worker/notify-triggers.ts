@@ -700,6 +700,18 @@ interface DocumentFileRow {
   version: number;
   updated_at: string;
   updated_by_id: string | null;
+  change_note: string | null;
+}
+
+/** Of `ids`, those who have already opened one of these files at its current version (their `user_seen` marks, worker/documents.ts). */
+async function alreadyOpened(id: string, files: readonly DocumentFileRow[], ids: readonly string[]): Promise<Set<string>> {
+  const current = new Map(files.map((f) => [`document:${id}:${f.lang}`, f.updated_at]));
+  const marks = await all<{ user_id: string; what: string; seen_at: string }>(
+    tripData(),
+    `SELECT user_id, what, seen_at FROM user_seen WHERE what IN (SELECT value FROM json_each(?))`,
+    JSON.stringify([...current.keys()]),
+  );
+  return new Set(marks.filter((m) => ids.includes(m.user_id) && m.seen_at >= (current.get(m.what) as string)).map((m) => m.user_id));
 }
 
 /** Who a document is for: every traveler (and owner), or the named ones of them. */
@@ -722,7 +734,7 @@ async function documentTriggers(env: Env, t: number, aud: Audience) {
   const since = new Date(t - DOCUMENT_WITHIN_MS).toISOString();
   const rows = await all<DocumentFileRow>(
     tripData(),
-    `SELECT d.id AS document_id, d.audience, d.audience_ids, d.created_at, f.lang, f.title, f.version, f.updated_at, f.updated_by_id
+    `SELECT d.id AS document_id, d.audience, d.audience_ids, d.created_at, d.change_note, f.lang, f.title, f.version, f.updated_at, f.updated_by_id
        FROM documents d JOIN document_files f ON f.document_id = d.id
       WHERE d.removed_at IS NULL AND d.id IN (SELECT document_id FROM document_files WHERE file_key IS NOT NULL AND updated_at >= ?)`,
     since,
@@ -744,16 +756,25 @@ async function documentTriggers(env: Env, t: number, aud: Audience) {
     const titled = list.filter((r) => r.title);
     const titleIn = (lang: string) => clip((titled.find((r) => r.lang === lang) ?? titled[0])?.title ?? "", NAME_MAX);
     const state = files.map((f) => `${f.lang}.${f.version}`).sort().join("+");
-    await dispatch(env, t, {
-      to: to.map(byId),
-      kind: "document",
-      title: say((x) => (added ? x.document.added : x.document.updated).title),
-      body: say((x, lang) => (added ? x.document.added : x.document.updated).body(titleIn(lang))),
-      digest: say((x, lang) => (added ? x.document.added : x.document.updated).digest(titleIn(lang))),
-      url: `/documents/${encodeURIComponent(id)}`,
-      dedupe: `document:${id}:${state}`,
-      travelersOnly: true,
-    }, aud);
+    // What the owner said changed (R.11) is the body of an "updated" one, after the document's title. Someone who has already opened
+    // the file that changed is not sent the line. It is typed text: never logged.
+    const note = added ? null : newest.change_note;
+    const changed = files.filter((f) => at - Date.parse(f.updated_at) <= DOCUMENT_QUIET_MS);
+    const opened = note ? await alreadyOpened(id, changed, to) : new Set<string>();
+    const send = (who: string[], line: string | null) =>
+      dispatch(env, t, {
+        to: who.map(byId),
+        kind: "document",
+        title: say((x) => (added ? x.document.added : x.document.updated).title),
+        body: say((x, lang) => (line ? x.document.changed(titleIn(lang), line) : (added ? x.document.added : x.document.updated).body(titleIn(lang)))),
+        digest: say((x, lang) => (added ? x.document.added : x.document.updated).digest(titleIn(lang))),
+        url: `/documents/${encodeURIComponent(id)}`,
+        dedupe: `document:${id}:${state}`,
+        travelersOnly: true,
+      }, aud);
+    const told = to.filter((who) => !opened.has(who));
+    if (told.length) await send(told, note);
+    if (opened.size) await send([...opened], null);
   }
 }
 

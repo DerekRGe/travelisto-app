@@ -7,7 +7,7 @@
  * app comes back to the front, when the connection returns), is offered in a notice; a document removed meanwhile can be finished.
  * Removed and not-for-you are one "not available" page, so a named document's existence is never told.
  */
-import { CloudOff, Download, FileWarning, Languages, Printer, RefreshCw, RotateCw, Share2, Trash2, ZoomIn } from "lucide-react";
+import { CloudOff, Download, FileWarning, Info, Languages, Printer, RefreshCw, RotateCw, Share2, Trash2, ZoomIn } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Link, useParams } from "react-router";
@@ -26,6 +26,7 @@ import { useNavMode } from "@/lib/nav-phase";
 import { savedDocumentUrls, subscribeSavedDocuments } from "@/lib/offline-documents";
 import { usePeople } from "@/lib/people";
 import { settingsOrigin } from "@/lib/settings-origin";
+import { useSwitch } from "@/lib/switches";
 import { toast } from "@/lib/toast";
 import type { Lang } from "@/shared/languages";
 import type { TripDocument } from "@/shared/trip-documents";
@@ -63,6 +64,7 @@ function DocumentReader({ id }: { id: string }) {
   const [origin] = useState(() => settingsOrigin());
   const back = readerBack(origin, mode);
   const { documents, status, reload } = useDocuments();
+  const noteOn = useSwitch("document-change-note");
   const reloadRef = useRef(reload);
   reloadRef.current = reload;
 
@@ -326,6 +328,11 @@ function DocumentReader({ id }: { id: string }) {
           </ReaderNotice>
         )}
         {replacedSinceOpened && <ReaderNotice icon={<RefreshCw size={16} aria-hidden />}>{t.documents.reader.replacedSinceOpened}</ReaderNotice>}
+        {noteOn && !removed && doc.changeNote && (
+          <ReaderNotice icon={<Info size={16} aria-hidden />}>
+            <span className="[overflow-wrap:anywhere]">{t.documents.changed(doc.changeNote)}</span>
+          </ReaderNotice>
+        )}
         {view.state === "open" && view.savedAt && <ReaderNotice icon={<CloudOff size={16} aria-hidden />}>{t.documents.reader.savedCopy(timeAgo(view.savedAt))}</ReaderNotice>}
         {removed && <ReaderNotice icon={<Trash2 size={16} aria-hidden />}>{t.documents.reader.removed}</ReaderNotice>}
         {langs.length === 1 && langs[0] !== ui && <ReaderNotice icon={<Languages size={16} aria-hidden />}>{t.documents.reader.onlyIn(t.documents.lang[langs[0]])}</ReaderNotice>}

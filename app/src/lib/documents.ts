@@ -23,6 +23,7 @@ import {
   DOCUMENT_SEEN_MAX,
   DOCUMENT_TYPE,
   DocumentAddSchema,
+  DocumentNoteSchema,
   DocumentChangeSchema,
   DocumentOrderSchema,
   DocumentTitleSchema,
@@ -328,10 +329,13 @@ export async function addDocument(input: NewDocument): Promise<DocumentResult<{ 
 }
 
 /** Add or replace one language's file (its version goes up). `title` is needed only for a language the document has no title in yet. */
-export async function putDocumentFile(id: string, lang: Lang, file: Blob, title?: string, opts: { signal?: AbortSignal } = {}): Promise<DocumentResult<TripDocument>> {
+export async function putDocumentFile(id: string, lang: Lang, file: Blob, title?: string, opts: { signal?: AbortSignal; note?: string } = {}): Promise<DocumentResult<TripDocument>> {
   if (title !== undefined && !DocumentTitleSchema.safeParse(title).success) return { ok: false, problem: "titles" };
-  const q = title === undefined ? "" : `?${new URLSearchParams({ title })}`;
-  const r = await send<TripDocument>("PUT", `${BASE}/${enc(id)}/files/${lang}${q}`, { file, signal: opts.signal });
+  // "What changed?" (R.11), as one line: none sent clears the document's line.
+  const note = opts.note?.replace(/\s+/g, " ").trim();
+  if (note && !DocumentNoteSchema.safeParse(note).success) return { ok: false, problem: "note" };
+  const q = new URLSearchParams({ ...(title === undefined ? {} : { title }), ...(note ? { note } : {}) });
+  const r = await send<TripDocument>("PUT", `${BASE}/${enc(id)}/files/${lang}${q.size ? `?${q}` : ""}`, { file, signal: opts.signal });
   if (r.ok) upsert(r.value);
   return r;
 }
