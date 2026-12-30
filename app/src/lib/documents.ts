@@ -23,7 +23,6 @@ import {
   DOCUMENT_SEEN_MAX,
   DOCUMENT_TYPE,
   DocumentAddSchema,
-  DocumentNoteSchema,
   DocumentChangeSchema,
   DocumentOrderSchema,
   DocumentTitleSchema,
@@ -329,21 +328,21 @@ export async function addDocument(input: NewDocument): Promise<DocumentResult<{ 
 }
 
 /** Add or replace one language's file (its version goes up). `title` is needed only for a language the document has no title in yet. */
-export async function putDocumentFile(id: string, lang: Lang, file: Blob, title?: string, opts: { signal?: AbortSignal; note?: string } = {}): Promise<DocumentResult<TripDocument>> {
+export async function putDocumentFile(id: string, lang: Lang, file: Blob, title?: string, opts: { signal?: AbortSignal } = {}): Promise<DocumentResult<TripDocument>> {
   if (title !== undefined && !DocumentTitleSchema.safeParse(title).success) return { ok: false, problem: "titles" };
-  // "What changed?" (R.11), as one line: none sent clears the document's line.
-  const note = opts.note?.replace(/\s+/g, " ").trim();
-  if (note && !DocumentNoteSchema.safeParse(note).success) return { ok: false, problem: "note" };
-  const q = new URLSearchParams({ ...(title === undefined ? {} : { title }), ...(note ? { note } : {}) });
-  const r = await send<TripDocument>("PUT", `${BASE}/${enc(id)}/files/${lang}${q.size ? `?${q}` : ""}`, { file, signal: opts.signal });
+  const q = title === undefined ? "" : `?${new URLSearchParams({ title })}`;
+  const r = await send<TripDocument>("PUT", `${BASE}/${enc(id)}/files/${lang}${q}`, { file, signal: opts.signal });
   if (r.ok) upsert(r.value);
   return r;
 }
 
-/** Change titles (merged by language), who it is for, or its Prepare topic. */
+/** Change titles (merged by language), who it is for, its Prepare topic, or the line about a replaced file (R.11). */
 export async function changeDocument(id: string, change: DocumentChange, opts: { signal?: AbortSignal } = {}): Promise<DocumentResult<TripDocument>> {
   const parsed = DocumentChangeSchema.safeParse(change);
-  if (!parsed.success) return { ok: false, problem: parsed.error.issues.some((i) => i.path[0] === "audience") ? "audience" : "titles" };
+  if (!parsed.success) {
+    const at = parsed.error.issues[0]?.path[0];
+    return { ok: false, problem: at === "audience" ? "audience" : at === "changeNote" ? "failed" : "titles" };
+  }
   const r = await send<TripDocument>("PATCH", `${BASE}/${enc(id)}`, { json: parsed.data, signal: opts.signal });
   if (r.ok) upsert(r.value);
   return r;

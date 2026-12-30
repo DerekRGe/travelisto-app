@@ -458,7 +458,7 @@ export const LOG_EVENTS = {
   "trip.document_refused": {
     service: "api",
     level: "info",
-    fields: { reason: ["type", "not_pdf", "empty", "too_large", "length", "lang", "titles", "query", "audience", "note"] },
+    fields: { reason: ["type", "not_pdf", "empty", "too_large", "length", "lang", "titles", "query", "audience"] },
     doc: "A document upload or change was refused before anything was stored (not_pdf: declared a PDF, its first bytes are not one). What was sent is never logged.",
   },
   "gallery.look_added": {

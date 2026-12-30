@@ -299,6 +299,27 @@ interface PendingRow {
   travelers_only: number;
 }
 
+/**
+ * What was held about a document, for this person as it stands now (R.11): dropped when the document was removed, or is no longer
+ * for them, so its title and what changed never reach someone taken off it overnight.
+ */
+async function dropDocumentsNotTheirs(held: readonly PendingRow[], email: string): Promise<PendingRow[]> {
+  const kept: PendingRow[] = [];
+  const travelers = new Set<string>(travelerIds());
+  for (const r of held) {
+    if (r.kind === "document") {
+      const id = decodeURIComponent(r.url.slice("/documents/".length));
+      const doc = await tripData().prepare("SELECT audience, audience_ids FROM documents WHERE id=? AND removed_at IS NULL").bind(id).first<Pick<DocumentFileRow, "audience" | "audience_ids">>();
+      if (!doc || !documentReaders(doc, travelers).includes(uid(email))) {
+        await tripData().prepare("DELETE FROM notify_pending WHERE id=?").bind(r.id).run();
+        continue;
+      }
+    }
+    kept.push(r);
+  }
+  return kept;
+}
+
 /** Quiet hours are over for them: send what was held back, one notification per kind. */
 export async function flushPending(env: Env, t: number, aud?: Audience): Promise<void> {
   const rows = aud ? aud.pending : pendingRows(await all<PendingStored>(tripData(), "SELECT * FROM notify_pending ORDER BY id ASC"));
@@ -310,7 +331,7 @@ export async function flushPending(env: Env, t: number, aud?: Audience): Promise
       if (isQuietHour(await localHour(env, email, t, aud))) continue;
       const kinds = new Map<string, PendingRow[]>();
       // What was held about new places is said as it stands now, or not at all (`refreshExploreHeld`).
-      for (const r of await refreshExploreHeld(env, t, list, exploreNow)) kinds.set(r.kind, [...(kinds.get(r.kind) ?? []), r]);
+      for (const r of await dropDocumentsNotTheirs(await refreshExploreHeld(env, t, list, exploreNow), email)) kinds.set(r.kind, [...(kinds.get(r.kind) ?? []), r]);
       for (const [kind, group] of kinds) {
         if (!d1Room(env, sendCost() + 2)) {
           d1Defer(env); // still held: the next tick sends it
@@ -703,17 +724,6 @@ interface DocumentFileRow {
   change_note: string | null;
 }
 
-/** Of `ids`, those who have already opened one of these files at its current version (their `user_seen` marks, worker/documents.ts). */
-async function alreadyOpened(id: string, files: readonly DocumentFileRow[], ids: readonly string[]): Promise<Set<string>> {
-  const current = new Map(files.map((f) => [`document:${id}:${f.lang}`, f.updated_at]));
-  const marks = await all<{ user_id: string; what: string; seen_at: string }>(
-    tripData(),
-    `SELECT user_id, what, seen_at FROM user_seen WHERE what IN (SELECT value FROM json_each(?))`,
-    JSON.stringify([...current.keys()]),
-  );
-  return new Set(marks.filter((m) => ids.includes(m.user_id) && m.seen_at >= (current.get(m.what) as string)).map((m) => m.user_id));
-}
-
 /** Who a document is for: every traveler (and owner), or the named ones of them. */
 function documentReaders(row: Pick<DocumentFileRow, "audience" | "audience_ids">, travelers: ReadonlySet<string>): string[] {
   if (row.audience !== "named") return [...travelers];
@@ -756,25 +766,18 @@ async function documentTriggers(env: Env, t: number, aud: Audience) {
     const titled = list.filter((r) => r.title);
     const titleIn = (lang: string) => clip((titled.find((r) => r.lang === lang) ?? titled[0])?.title ?? "", NAME_MAX);
     const state = files.map((f) => `${f.lang}.${f.version}`).sort().join("+");
-    // What the owner said changed (R.11) is the body of an "updated" one, after the document's title. Someone who has already opened
-    // the file that changed is not sent the line. It is typed text: never logged.
-    const note = added ? null : newest.change_note;
-    const changed = files.filter((f) => at - Date.parse(f.updated_at) <= DOCUMENT_QUIET_MS);
-    const opened = note ? await alreadyOpened(id, changed, to) : new Set<string>();
-    const send = (who: string[], line: string | null) =>
-      dispatch(env, t, {
-        to: who.map(byId),
-        kind: "document",
-        title: say((x) => (added ? x.document.added : x.document.updated).title),
-        body: say((x, lang) => (line ? x.document.changed(titleIn(lang), line) : (added ? x.document.added : x.document.updated).body(titleIn(lang)))),
-        digest: say((x, lang) => (added ? x.document.added : x.document.updated).digest(titleIn(lang))),
-        url: `/documents/${encodeURIComponent(id)}`,
-        dedupe: `document:${id}:${state}`,
-        travelersOnly: true,
-      }, aud);
-    const told = to.filter((who) => !opened.has(who));
-    if (told.length) await send(told, note);
-    if (opened.size) await send([...opened], null);
+    // What the owner said changed (R.11) is the body of an "updated" one, after the document's title. It is typed text: never logged.
+    const line = added ? null : newest.change_note;
+    await dispatch(env, t, {
+      to: to.map(byId),
+      kind: "document",
+      title: say((x) => (added ? x.document.added : x.document.updated).title),
+      body: say((x, lang) => (line ? x.document.changed(titleIn(lang), line) : (added ? x.document.added : x.document.updated).body(titleIn(lang)))),
+      digest: say((x, lang) => (added ? x.document.added : x.document.updated).digest(titleIn(lang))),
+      url: `/documents/${encodeURIComponent(id)}`,
+      dedupe: `document:${id}:${state}`,
+      travelersOnly: true,
+    }, aud);
   }
 }
 

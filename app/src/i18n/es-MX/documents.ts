@@ -114,6 +114,7 @@ export const documents: typeof en = {
     offline: "Estás sin conexión. Para agregar un documento necesitas señal: lo que elegiste se queda aquí hasta que lo intentes de nuevo.",
     failed: "No se pudo subir. Inténtalo de nuevo en un momento.",
     changed: "Alguien cambió este documento mientras lo editabas, así que esto no se guardó. Ciérralo y vuelve a abrirlo.",
+    noteNotSaved: "El archivo nuevo se guardó, pero lo que cambió no. Vuelve a tocar Guardar.",
   },
   reader: {
     language: "Idioma del documento",

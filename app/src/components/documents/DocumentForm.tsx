@@ -38,7 +38,7 @@ interface LangState {
   fileError: string | null;
 }
 /** A refusal said at the top of the sheet. */
-type BoxProblem = "offline" | "tooMany" | "notSetUp" | "failed" | "changed" | "noPeople";
+type BoxProblem = "offline" | "tooMany" | "notSetUp" | "failed" | "changed" | "noPeople" | "noteNotSaved";
 
 /** The trip's languages, the reader's own first (form.md: "the reader's own interface language first"). */
 const formLangs = (): Lang[] => {
@@ -80,6 +80,8 @@ export function DocumentForm({
   const [named, setNamed] = useState<string[]>([]);
   const [topic, setTopic] = useState<PrepTopic | "">("");
   const [note, setNote] = useState("");
+  // A replacement went up in this sheet and its line has not been saved yet, so the line is still asked for (R.11).
+  const [noteOwed, setNoteOwed] = useState(false);
   const noteOn = useSwitch("document-change-note");
   const [attempt, setAttempt] = useState(0);
   const [showErrors, setShowErrors] = useState(false);
@@ -118,6 +120,8 @@ export function DocumentForm({
     setNamed(doc?.audience.kind === "named" ? doc.audience.ids : myId ? [myId] : []);
     setTopic(doc?.topic ?? "");
     setNote("");
+    setNoteOwed(false);
+    stored.current = { langs: [], changed: false };
     setAttempt(0);
     setShowErrors(false);
     setBox(null);
@@ -133,8 +137,8 @@ export function DocumentForm({
   const patch = (l: Lang, p: Partial<LangState>) => setByLang((s) => ({ ...s, [l]: { ...st(l), ...s[l], ...p } }));
   const current = (l: Lang) => doc?.languages.find((x) => x.lang === l && x.file)?.file ?? null;
 
-  /** A file that is there now is about to be replaced (never when adding a document): the one time "What changed?" is asked (R.11). */
-  const replacing = noteOn && !!doc && langs.some((l) => st(l).file && current(l));
+  /** A file that is there is being replaced (never when adding a document): the one time "What changed?" is asked (R.11). */
+  const replacing = noteOn && !!doc && (noteOwed || langs.some((l) => st(l).file && current(l)));
 
   // ---------- what is wrong, by field ----------
   const titleErr = (l: Lang): string | null => {
@@ -192,7 +196,6 @@ export function DocumentForm({
     const ac = new AbortController();
     inFlight.current = ac;
     const { signal } = ac;
-    stored.current = { langs: [], changed: false };
     setSending(true);
     const titles = Object.fromEntries(langs.map((l) => [l, st(l).title.trim()]));
     const topicValue = topic || null;
@@ -219,6 +222,10 @@ export function DocumentForm({
     const now = audience();
     if (was.kind !== now.kind || (was.kind === "named" && now.kind === "named" && [...was.ids].sort().join() !== [...now.ids].sort().join())) change.audience = now;
     if ((doc.topic ?? null) !== topicValue) change.topic = topicValue;
+    const picked = langs.filter((l) => st(l).file);
+    const line = replacing ? note.replace(/\s+/g, " ").trim() : "";
+    // Saving again after only the line failed: every file is up, so the line goes with whatever else changed.
+    if (line && !picked.length) change.changeNote = line;
     if (Object.keys(change).length) {
       const r = await changeDocument(doc.id, change, { signal });
       if (r.ok) stored.current.changed = true;
@@ -226,20 +233,32 @@ export function DocumentForm({
       if (!r.ok) {
         inFlight.current = null;
         setSending(false);
-        return sayProblem(r.problem);
+        return change.changeNote ? setBox("noteNotSaved") : sayProblem(r.problem);
       }
     }
-    for (const l of langs) {
-      const file = st(l).file;
-      if (!file) continue;
-      // One line for the whole save: every file sent with it carries the same one.
-      const r = await putDocumentFile(doc.id, l, file, undefined, { signal, note: replacing ? note : undefined });
+    for (const l of picked) {
+      const file = st(l).file as File;
+      const replaces = !!current(l);
+      const r = await putDocumentFile(doc.id, l, file, undefined, { signal });
       if (r.ok) stored.current.langs.push(l);
       if (generation.current !== mine) return;
       if (!r.ok) {
         inFlight.current = null;
         setSending(false);
         return sayProblem(r.problem, l);
+      }
+      // It is up: saving again must not send it twice.
+      if (replaces) setNoteOwed(true);
+      patch(l, { file: null });
+    }
+    // The line, once for the whole save and after the files, each of which cleared the old one. In the request's body: an address is logged.
+    if (line && picked.length) {
+      const r = await changeDocument(doc.id, { changeNote: line }, { signal });
+      if (generation.current !== mine) return;
+      if (!r.ok) {
+        inFlight.current = null;
+        setSending(false);
+        return setBox("noteNotSaved");
       }
     }
     inFlight.current = null;

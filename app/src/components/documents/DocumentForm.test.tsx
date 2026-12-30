@@ -376,7 +376,6 @@ describe("editing", () => {
 describe("what changed (R.11)", () => {
   const field = () => screen.queryByLabelText(t.documents.form.noteLabel);
   const both: TripDocument = { ...existing, languages: existing.languages.map((l) => ({ ...l, file: existing.languages[0].file })) };
-  const notes = () => sent.filter((x) => x.method === "PUT").map((x) => new URLSearchParams(x.search).get("note"));
 
   it("is asked only while a file is being replaced: never when adding, for a title, or for a language's first file", async () => {
     open();
@@ -394,7 +393,10 @@ describe("what changed (R.11)", () => {
     expect(field()).toBeNull();
   });
 
-  it("sends one line, tidied, with every file of the save", async () => {
+  const calls = () => sent.map((x) => `${x.method} ${x.path.replace("/api/trip/documents/d-pack", "")}`);
+  const addresses = () => sent.map((x) => decodeURIComponent(`${x.path}${x.search}`.replace(/\+/g, " "))).join();
+
+  it("sends one line, tidied, once, after every file of the save, and in no address", async () => {
     answer = () => json(both);
     const onDone = open(both);
     await choose("English", pdf("v2.pdf"));
@@ -402,7 +404,43 @@ describe("what changed (R.11)", () => {
     fireEvent.change(field()!, { target: { value: "  New <north>\tentrance  " } });
     submit();
     await waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(notes()).toEqual(["New <north> entrance", "New <north> entrance"]);
+    expect(calls()).toEqual(["PUT /files/en", "PUT /files/es-MX", "PATCH "]);
+    expect(sent[2].body).toEqual({ changeNote: "New <north> entrance" });
+    expect(addresses()).not.toContain("entrance");
+  });
+
+  it("when only the line fails, says so, and Save again sends the line and not the file", async () => {
+    let fail = true;
+    answer = (x) => (x.method === "PATCH" && fail ? json({ error: "x" }, 500) : json(both));
+    const onDone = open(both);
+    await choose("English", pdf("v2.pdf"));
+    fireEvent.change(field()!, { target: { value: "New gate" } });
+    submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent(t.documents.problem.noteNotSaved);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(field()).toHaveValue("New gate");
+    fail = false;
+    sent = [];
+    submit();
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(calls()).toEqual(["PATCH "]);
+    expect(sent[0].body).toEqual({ changeNote: "New gate" });
+  });
+
+  it("when the second file fails, Save again sends it alone, then the line", async () => {
+    let fail = true;
+    answer = (x) => (x.path.endsWith("es-MX") && fail ? json({ error: "x" }, 500) : json(both));
+    const onDone = open(both);
+    await choose("English", pdf("v2.pdf"));
+    await choose("Spanish", pdf("v2-es.pdf"));
+    fireEvent.change(field()!, { target: { value: "New gate" } });
+    submit();
+    await screen.findByRole("alert");
+    fail = false;
+    sent = [];
+    submit();
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(calls()).toEqual(["PUT /files/es-MX", "PATCH "]);
   });
 
   it("left empty, sends none; and with the switch off there is no field", async () => {
@@ -412,7 +450,7 @@ describe("what changed (R.11)", () => {
     fireEvent.change(field()!, { target: { value: "   " } });
     submit();
     await waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(notes()).toEqual([null]);
+    expect(calls()).toEqual(["PUT /files/en"]);
     cleanup();
     sw.on = false;
     open(existing);
