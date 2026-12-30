@@ -557,6 +557,8 @@ describe("a Spanish Tuesday is not March (roadmap G.6)", () => {
     ["Tue 9 – Sun 14 February 2027", "mar 2 – dom 14 de febrero de 2027"], // the range's first day changed
     ["Tue 9 – Sun 14 February", "Hasta el dom 14 de febrero"], // or was lost
     ["Mar 9 – Sun 14 April", "Hasta el dom 14 de abril"],
+    ["Mar 9 – 14 April", "9–14 de abril"],
+    ["Mar 9, 14 April", "9 y 14 de abril"],
     ["Feb 9", "mar 9"], // nothing says it is a weekday
     ["Mar 9", "9 de febrero"],
     ["Mar 9 – Sun 14", "9 de febrero – dom 14"],

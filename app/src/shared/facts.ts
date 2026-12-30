@@ -41,8 +41,13 @@ const UNTIL = `(?:\\s?${DASH}\\s?|\\s+${ci("(?:to|through|al|a)")}\\s+)`;
 const untilDay = (dayname: string) => `${UNTIL}(?:${dayname})\\.?\\s${DAY}\\s+(?:(?:de|of)\\s+)?${MONTH}${R}`;
 /** Its first day has no month beside it, so it is a fact of its own: the 9 of "Tue 9 – Sun 14 February". */
 const RANGE_START = `(?<=${L}${DAYNAME}\\.?\\s)${DAY}(?=${untilDay(DAYNAME)})`;
-/** Spanish "mar" is also Tuesday: when a month follows its day ("mar 9 de febrero"), or a Spanish weekday ends its range. "Mar 9 – Sun 14 April" is March. */
-const NOT_TUESDAY = `(?!${ci("mar")}\\.?\\s${DAY}(?:${DAY_TAIL}\\s+(?:de\\s+)?${MONTH}${R}|${untilDay(ES_DAYNAME)}))`;
+/** Month names that are only Spanish. */
+const ES_MONTH = `(?:${ci("enero|ene|febrero|marzo|abril|abr|mayo|junio|julio|agosto|ago|septiembre|setiembre|octubre|noviembre|diciembre|dic")})`;
+/**
+ * Spanish "mar" is also Tuesday: when a month follows its day ("mar 9 de febrero", "mar 9 feb"), when a month written the Spanish way
+ * follows its days ("mar 9–11 de febrero"), or when a Spanish weekday ends its range. "Mar 9 – 14 April" and "Mar 9 – Sun 14 April" are March.
+ */
+const NOT_TUESDAY = `(?!${ci("mar")}\\.?\\s${DAY}(?:\\s+(?:de\\s+)?${MONTH}${R}|${DAY_TAIL}\\s+(?:de\\s+${MONTH}|${ES_MONTH})${R}|${untilDay(ES_DAYNAME)}))`;
 const YEAR = `(?:\\.?,?\\s*(?:de\\s+)?${D}{4})?`;
 const MONTH_FIRST = `${NOT_TUESDAY}${MONTH}\\.?\\s?${DAY}${LIST_TAIL}${YEAR}`; // Nov 8, Nov 8–18, Nov 15th, Nov 8, 2026
 const DAY_FIRST = `${DAY}${DAY_TAIL}\\s*(?:(?:de|of)\\s+)?${MONTH}${YEAR}`; // 9 Nov, 8–11 de noviembre
