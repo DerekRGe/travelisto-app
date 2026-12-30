@@ -25,9 +25,16 @@ const MONTH = `(?:${ci("jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|june?|j
 /** A day of the month, never the hour of a time ("Nov 8, 18:30"). */
 const DAY = `${D}{1,2}(?:st|nd|rd|th)?(?![:：.]${D})`;
 const NOT_QUANTITY = "(?!\\s+(?:nights?|days?|weeks?|hours?|people|km|min|noches?|d[ií]as?|semanas?|horas?|personas?))";
-const DAY_TAIL = `(?:(?:\\s?${DASH}\\s?|\\s*,\\s*|\\s*&\\s*|\\s+(?:and|y|al|a|to|through)\\s+)${DAY}${NOT_QUANTITY})*`;
+/** A further day in a list or range is 1–31, so a count after a date ("May 1, 50 boats") stays out of it. */
+const NEXT_DAY = `(?=(?:[0０]?[1-9１-９]|[1１2２]${D}|[3３][0０1１])(?!${D}))${DAY}`;
+const DAY_TAIL = `(?:(?:\\s?${DASH}\\s?|\\s*,\\s*|\\s*&\\s*|\\s+(?:and|y|al|a|to|through)\\s+)${NEXT_DAY}${NOT_QUANTITY})*`;
+/** What may follow a listed day; any other lower-case word makes the number a count ("March 1, 20 boats", "Mar 3 and 4 hotels"). */
+const AFTER_DAY = ci("and|or|to|through|at|in|on|for|from|with|by|if|when|only|is|are|was|were|will|we|you|they|it|the|y|e|o|u|a|al|en|de|del|con|por|para|desde|hasta|si|es|son|el|la|los|las|se");
+const NOT_COUNTED = `(?!\\s+(?!(?:${AFTER_DAY})${R})\\p{Ll})`;
+/** The days after "Nov 8": a range as it is, a list only while each number can be a day. */
+const LIST_TAIL = `(?:(?:\\s?${DASH}\\s?|\\s+(?:al|a|to|through)\\s+)${NEXT_DAY}${NOT_QUANTITY}|(?:\\s*[,&]\\s*|\\s+(?:and|y)\\s+)${NEXT_DAY}${NOT_QUANTITY}${NOT_COUNTED})*`;
 const YEAR = `(?:\\.?,?\\s*(?:de\\s+)?${D}{4})?`;
-const MONTH_FIRST = `${MONTH}\\.?\\s?${DAY}${DAY_TAIL}${YEAR}`; // Nov 8, Nov 8–18, Nov 15th, Nov 8, 2026
+const MONTH_FIRST = `${MONTH}\\.?\\s?${DAY}${LIST_TAIL}${YEAR}`; // Nov 8, Nov 8–18, Nov 15th, Nov 8, 2026
 const DAY_FIRST = `${DAY}${DAY_TAIL}\\s*(?:(?:de|of)\\s+)?${MONTH}${YEAR}`; // 9 Nov, 8–11 de noviembre
 
 const WEEKDAY = `(?:${ci("mon|tue|wed|thu|fri|sat|sun|lun|mar|mi[eé]|jue|vie|s[aá]b|dom|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo")})`;
@@ -108,6 +115,7 @@ const ES_SHORT = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep",
 const EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const EN_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+/** `long` is the full month name. May always is: "1 may" is not read as a date (MONTH), so a restored one would be refused. */
 type MonthDate = { month: number; days: number[]; ranges: boolean[]; year?: number; long: boolean };
 
 /** A month-name date as values. ranges[i] says day i+1 ends a range ("15–18") rather than listing ("15 y 18"). */
@@ -127,7 +135,7 @@ function parseMonthDate(raw: string): MonthDate | null {
     last = m.index + m[0].length;
   }
   const lower = name.toLowerCase();
-  return { month: MONTHS[lower.slice(0, 3)], days, ranges, year: year ? Number(year) : undefined, long: lower.length > 4 || lower === "june" || lower === "july" };
+  return { month: MONTHS[lower.slice(0, 3)], days, ranges, year: year ? Number(year) : undefined, long: lower.length > 4 || ["may", "june", "july"].includes(lower) };
 }
 
 function renderDays(d: MonthDate, and: string): string {

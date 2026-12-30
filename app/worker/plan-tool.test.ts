@@ -56,10 +56,12 @@ async function run(tool: typeof plan, argv: string[], env: Record<string, string
 /** Claim trip A through the agent tool: the run's environment, as the routine would `eval` it. */
 async function claimA(): Promise<Record<string, string>> {
   // Its own claim file each time: the default is the real ~/.trip-engine one, and a second claim is refused while one is saved.
-  const r = await run(agent, ["claim", "trip-a", "--json"], { AGENT_TOKEN: "test-agent-token", PORTAL_URL: `https://${PORTAL}`, TRIP_CLAIM_FILE: join(scratch, `claim-${claims++}.json`) });
+  // It stays in the run's environment, so a release never reads (or clears) the real one.
+  const file = join(scratch, `claim-${claims++}.json`);
+  const r = await run(agent, ["claim", "trip-a", "--json"], { AGENT_TOKEN: "test-agent-token", PORTAL_URL: `https://${PORTAL}`, TRIP_CLAIM_FILE: file });
   expect(r.code).toBe(0);
   const j = JSON.parse(r.text) as { run: string; token: string };
-  return { TRIP_RUN_TOKEN: j.token, TRIP_RUN_ID: j.run };
+  return { TRIP_RUN_TOKEN: j.token, TRIP_RUN_ID: j.run, TRIP_CLAIM_FILE: file };
 }
 
 describe("the plan tool over the Trip API", () => {
@@ -85,6 +87,48 @@ describe("the plan tool over the Trip API", () => {
     expect((await p("publish")).text).toBe("published version 2");
     await p("set", source.items.restaurants.rows[1].id, "notes=Checked again");
     await expect(p("publish", "--triage-since", clean.generation)).rejects.toThrow(/Version 2 was published after this run started/);
+  });
+
+  it("publishes a run's own writes on a person's unpublished quick add; a person's edit or an earlier run's still holds, and is named", async () => {
+    const source = readPlanFolder(FIXTURE_ROOT);
+    const as = (who: string) => ({ host: A, as: `${who}@example.com` });
+    expect((await h.call("PUT", "/api/plan/source", source, as("alex"))).status).toBe(200);
+    expect((await h.call("POST", "/api/plan/publish", {}, as("alex"))).status).toBe(200);
+    const added = { id: "rs-corner", name_en: "Corner Noodles", city: "lisbon", status: "suggested", lat: "38.6", lng: "-8.3", tier: "local" };
+    expect((await h.call("PUT", "/api/plan/items/rs-corner", { kind: "restaurant", quick_add: true, data: added }, { ...as("blair"), headers: { "x-idempotency-key": "quick-add-corner" } })).status).toBe(201);
+
+    const env = await claimA();
+    const p = (...argv: string[]) => run(plan, argv, env);
+    const status = async (tool = p) => JSON.parse((await tool("status", "--triage")).text);
+    const revision = async () => (await p("get", "rs-corner")).text.match(/^# revision (\d+)$/m)![1];
+    const start = await status();
+    expect(start).toMatchObject({ otherUnpublished: 0, others: [], unpublishedQuickAdds: 1 });
+    await p("set", "rs-corner", "--revision", await revision(), "cuisine=Noodles");
+    await p("choose", "rs-corner");
+    await p("add", "prep-tasks", "id=prep-permit", "topic=entry", "title=Apply for the entry permit", "who=all", "minutes=10", "why=One passport needs it.", "steps=Open the official site | Apply", "status=active");
+    await p("filled", `rs-corner:${start.quickAddChanges["rs-corner"]}:${await revision()}`);
+    expect((await p("check")).code).toBe(0);
+    expect(await status()).toMatchObject({ otherUnpublished: 0, others: [] });
+    expect((await p("publish", "--triage-since", start.generation)).text).toBe("published version 2");
+
+    // A person's edit after the run read its starting generation: held, and named by account id.
+    const clean = await status();
+    const [first, second] = source.items.restaurants.rows;
+    expect((await h.call("PUT", `/api/plan/items/${first.id}`, { kind: "restaurant", data: { ...first, name_en: "Edited By Hand" } }, as("blair"))).status).toBe(200);
+    const held = await p("status", "--triage");
+    expect(JSON.parse(held.text)).toMatchObject({ otherUnpublished: 1, others: [{ row: `items/${first.id}`, by: h.id("Blair"), run: null }] });
+    expect(held.text).not.toContain("@");
+    await expect(p("publish", "--triage-since", clean.generation)).rejects.toThrow(/work outside this triage run/);
+    expect((await h.call("POST", "/api/plan/publish", {}, as("alex"))).status).toBe(200);
+
+    // Another run's unpublished write holds the next run's publish, though both are triage.
+    await p("set", second.id, "notes=Left unpublished");
+    await run(agent, ["release"], { ...env, AGENT_TOKEN: "test-agent-token", PORTAL_URL: `https://${PORTAL}` });
+    const next = await claimA();
+    const q = (...argv: string[]) => run(plan, argv, next);
+    const found = await status(q);
+    expect(found).toMatchObject({ otherUnpublished: 1, others: [{ row: `items/${second.id}`, by: "triage", run: env.TRIP_RUN_ID }] });
+    await expect(q("publish", "--triage-since", found.generation)).rejects.toThrow(/work outside this triage run/);
   });
 
   it("asking a tool for help, or a flag it does not have, never does the work", async () => {
@@ -453,7 +497,7 @@ describe("the plan tool over the Trip API", () => {
 
   it("the agent tool lists the queue and releases its run", async () => {
     const env = await claimA();
-    const portal = { AGENT_TOKEN: "test-agent-token", PORTAL_URL: `https://${PORTAL}` };
+    const portal = { AGENT_TOKEN: "test-agent-token", PORTAL_URL: `https://${PORTAL}`, TRIP_CLAIM_FILE: env.TRIP_CLAIM_FILE };
     const q = await run(agent, ["queue", "--json"], portal);
     expect(q.code).toBe(0);
     const ctx = await run(agent, ["context"], env);
