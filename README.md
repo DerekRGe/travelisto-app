@@ -81,6 +81,16 @@ The engine was built almost entirely with AI coding agents (Claude Code), with a
 | `ci/` | The container image and scripts for running the pipeline on your own machine |
 | `.claude/` | Skills and hooks for coding agents, including the `trip-*` skills that work on a trip's plan |
 
+## Self-hosting and third-party services
+
+Travelisto is provided “as is” under the [MIT licence](LICENSE). If you host a copy, you manage its security, access, updates, backups and recovery. The built-in backups cover the trip database. Back up files such as tickets and journal photos separately. [Backup and restore guide](docs/hosting/trip-database.md#daily-backups-in-r2)
+
+Forks may change how Travelisto works or handles trip data. For questions about a fork's changes or a specific deployment, contact the fork maintainer or the person running that copy.
+
+Travelisto is developed independently of Anthropic. If you enable the optional Claude Code routine, it can process trip content, including forwarded booking confirmations. Check AI-generated booking details against the original confirmation.
+
+If you find a security issue in Travelisto, [report it privately on GitHub](https://github.com/DerekRGe/travelisto-app/security/advisories/new).
+
 ## Licence
 
 MIT: see [LICENSE](LICENSE).
