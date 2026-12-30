@@ -440,6 +440,7 @@ describe("what changed (R.11)", () => {
     fireEvent.change(field()!, { target: { value: "New gate" } });
     submit();
     expect(await screen.findByRole("alert")).toHaveTextContent(t.documents.problem[problem]);
+    expect(screen.getByRole("alert")).toHaveTextContent(/^The new file is saved, but .*what changed isn't\./);
     expect(calls()).toEqual(["PUT /files/en", "PATCH "]);
     sent = [];
     submit();
@@ -448,6 +449,17 @@ describe("what changed (R.11)", () => {
     expect(calls()).toEqual(["PATCH "]);
     expect(field()).toHaveValue("New gate");
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it.each<["tooMany" | "notSetUp", number]>([["tooMany", 429], ["notSetUp", 503]])("when the file itself is refused, never says it is saved, keeps it and sends no line (%s)", async (problem, status) => {
+    answer = (x) => (x.method === "PUT" ? json({ error: "x" }, status) : json(both));
+    open(both);
+    await choose("English", pdf("v2.pdf"));
+    fireEvent.change(field()!, { target: { value: "New gate" } });
+    submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent(t.documents.problem[problem]);
+    expect(group("English")).toHaveTextContent("v2.pdf");
+    expect(calls()).toEqual(["PUT /files/en"]);
   });
 
   it("pressing Save with no signal and only the line left says the file is saved, and sends nothing", async () => {
