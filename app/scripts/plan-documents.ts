@@ -7,9 +7,12 @@
  *   plan documents list                                          each document: id, who it is for, topic, and a title and file per language
  *   plan documents add <file.pdf> --lang <code> --title <code>=<text> [--title <code>=<text> …] [--for <account id> …] [--topic <topic>] [--yes]
  *                                                                a new document with its first file; a title for EVERY language of the trip
- *   plan documents replace <id> <code> <file.pdf> [--title <text>] [--yes]
+ *   plan documents replace <id> <code> <file.pdf> [--title <text>] [--note <text>] [--yes]
  *                                                                a newer version of one language's file, or that language's first file
  *                                                                (--title is needed when the document has no title in that language yet)
+ *                                                                (--note says what changed, up to 140 characters, and readers see it. It is sent
+ *                                                                after the file, in a body. Each replacement clears it, so give it again with
+ *                                                                the other language's file)
  *   plan documents remove <id> [--yes]                           take a document off the list (owners; the server keeps its row)
  *   plan documents add-folder <dir> [--titles <file>] [--for <account id> …] [--topic <topic>] [--resume <code>] [--yes]
  *                                                                every document of a folder with one sub-folder per language
@@ -44,6 +47,7 @@ import {
   DOCUMENT_MAX_BYTES,
   DOCUMENT_TYPE,
   DocumentAudienceSchema,
+  DocumentNoteSchema,
   DocumentTitleSchema,
   DocumentTopicSchema,
   EVERY_TRAVELER,
@@ -151,7 +155,7 @@ interface Flags {
   values: Record<string, string[]>;
   yes: boolean;
 }
-const VALUE_FLAGS = new Set(["lang", "title", "for", "topic", "titles", "resume", "as"]);
+const VALUE_FLAGS = new Set(["lang", "title", "note", "for", "topic", "titles", "resume", "as"]);
 function parseFlags(args: string[], Usage: DocumentsEnv["UsageError"]): Flags {
   const f: Flags = { positional: [], values: {}, yes: false };
   for (let i = 0; i < args.length; i++) {
@@ -169,7 +173,7 @@ function parseFlags(args: string[], Usage: DocumentsEnv["UsageError"]): Flags {
 }
 
 const USAGE =
-  "usage: plan documents list | add <file.pdf> --lang <code> --title <code>=<text> … [--for <id> …] [--topic <topic>] [--yes] | replace <id> <code> <file.pdf> [--title <text>] [--yes] | remove <id> [--yes] | add-folder <dir> [--titles <file>] [--for <id> …] [--topic <topic>] [--resume <code>] [--yes]";
+  "usage: plan documents list | add <file.pdf> --lang <code> --title <code>=<text> … [--for <id> …] [--topic <topic>] [--yes] | replace <id> <code> <file.pdf> [--title <text>] [--note <text>] [--yes] | remove <id> [--yes] | add-folder <dir> [--titles <file>] [--for <id> …] [--topic <topic>] [--resume <code>] [--yes]";
 
 export async function documents(args: string[], cfg: ApiConfig, env: DocumentsEnv): Promise<number> {
   const Usage = env.UsageError;
@@ -181,6 +185,7 @@ export async function documents(args: string[], cfg: ApiConfig, env: DocumentsEn
   const conn: ApiConfig = { ...cfg, ...(as ? { as } : {}) };
   const one = (name: string) => flags.values[name]?.[0];
   const resume = one("resume");
+  if (one("note") !== undefined && sub !== "replace") throw new Usage("--note is only for replace");
   if (resume !== undefined && sub !== "add-folder") throw new Usage("--resume is only for add-folder");
 
   // ---- who and how: the member routes take a session, never a token ----
@@ -195,16 +200,17 @@ export async function documents(args: string[], cfg: ApiConfig, env: DocumentsEn
     }
     return h;
   };
-  async function call<T>(method: string, route: string, init: { query?: URLSearchParams; body?: Uint8Array; operationKey?: string } = {}): Promise<T> {
+  async function call<T>(method: string, route: string, init: { query?: URLSearchParams; body?: Uint8Array; json?: unknown; operationKey?: string } = {}): Promise<T> {
     const write = method !== "GET";
     const url = `${conn.base}/api/trip/documents${route}${init.query?.size ? `?${init.query}` : ""}`;
     const request: RequestInit = {
       method,
       headers: headers({
         ...(init.body ? { "content-type": DOCUMENT_TYPE } : {}),
+        ...(init.json ? { "content-type": "application/json" } : {}),
         ...(write ? { "x-idempotency-key": init.operationKey ?? randomUUID() } : {}),
       }),
-      body: init.body as BodyInit | undefined,
+      body: init.json ? JSON.stringify(init.json) : (init.body as BodyInit | undefined),
     };
     let res = await conn.fetch(url, request);
     // Folder imports can exceed the per-account upload window. Give each write two retries with the same key.
@@ -357,13 +363,25 @@ export async function documents(args: string[], cfg: ApiConfig, env: DocumentsEn
       const row = doc.languages.find((l) => l.lang === lang);
       const title = one("title") === undefined ? undefined : checkTitle(lang, one("title")!, "--title");
       if (!row && title === undefined) throw new Usage(`${id} has no ${lang} title yet: add --title <text>`);
+      const said = DocumentNoteSchema.safeParse(one("note") ?? "");
+      if (!said.success) throw new Usage("--note: one line of up to 140 characters");
+      const note = said.data;
       const upload: Upload = { lang, file, bytes: readFileChecked(file) };
       out(`would ${row?.file ? `replace the ${lang} file of` : `add a ${lang} file to`} ${id} ("${title ?? row?.title}"): ${file} (${size(upload)})${row?.file ? `, now version ${row.file.version}, ${row.file.size} bytes` : ""}`);
+      if (note) out(`    what changed: "${note}"`);
       if (!gate([{ label: id, titles: {}, uploads: [upload] }], "it")) return 0;
       const q = new URLSearchParams();
       if (title !== undefined) q.set("title", title);
       const done = await call<TripDocument>("PUT", `/${encodeURIComponent(id)}/files/${lang}`, { query: q, body: upload.bytes });
       out(`${id}: ${lang} is now version ${done.languages.find((l) => l.lang === lang)?.file?.version ?? "?"}`);
+      if (note) {
+        try {
+          await call<TripDocument>("PATCH", `/${encodeURIComponent(id)}`, { json: { changeNote: note } });
+        } catch (e) {
+          out(`${id}: the file is stored, but what changed was not saved (running this again uploads the file again)`);
+          throw e;
+        }
+      }
       return 0;
     }
 

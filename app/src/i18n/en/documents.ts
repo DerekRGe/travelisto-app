@@ -45,6 +45,8 @@ export const documents = {
     forYouAnd: (names: string) => `For you and ${names}`,
     notSaved: "Not on this device yet",
   },
+  /** The owner's line about a replaced file, on the row and in the reader. */
+  changed: (line: string) => `What changed: ${line}`,
   size: {
     kb: (n: number | string) => `${n} KB`,
     mb: (n: number | string) => `${n} MB`,
@@ -79,6 +81,9 @@ export const documents = {
     noFileYet: (lang: string) => `No file in ${lang} yet.`,
     replaceNote: "Everyone gets the new file the next time they're online. The old one is deleted.",
     keepCurrent: "Keep the current file",
+    noteLabel: "What changed? (optional)",
+    noteHelp: "One short line, up to 140 characters. The people this document is for read it, also in its notification.",
+    noteCount: (n: number | string) => `${n} of 140`,
     whoLabel: "Who it's for",
     whoAll: "All the travelers",
     whoSome: "Only some travelers",
@@ -119,6 +124,7 @@ export const documents = {
     offline: "You're offline. Adding a document needs signal: what you chose stays here until you try again.",
     failed: "Couldn't upload it. Try again in a moment.",
     changed: "Someone changed this document while you were editing, so this wasn't saved. Close it and open it again.",
+    noteNotSaved: "The new file is saved, but what changed isn't. Press Save again.",
   },
   reader: {
     language: "Language of the document",

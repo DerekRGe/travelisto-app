@@ -12,6 +12,9 @@ import {
   type Api, BOT, type Claimed, type Comment, confirmClaim, type Context, CONTEXT, decideRun, type Event, finishRun, gitAt, githubApi, MARKER, postable, readApprovers, readMax, readRecords, type Result, REVIEW_LABEL, unpaidResult, WAIVER_LABEL, writeMarker,
 } from "./test-review-gate";
 
+// Each test makes real git commits, several of them: about 4 s on a busy machine, against the 5 s a test gets.
+vi.setConfig({ testTimeout: 30_000 });
+
 const made: string[] = [];
 afterAll(() => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true });

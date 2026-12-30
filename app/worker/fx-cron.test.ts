@@ -2,10 +2,11 @@
  * The timer keeps every day's exchange rates (issue #75, roadmap O.7): a missing past day is fetched, a failed fetch is tried again on
  * a later tick, a currency added later is filled into the days already stored, and the shared database's per-tick budget is untouched.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { tripToday } from "../src/shared/deadline";
+import { tripSettings } from "../src/shared/trip-settings";
 import { d1Usage, metered } from "./d1-budget";
-import { fxBackfill, FX_BACKFILL_DAYS } from "./fx";
+import { fxBackfill, fxFor, FX_BACKFILL_DAYS } from "./fx";
 import { createHarness, type Harness } from "./test-harness";
 
 let h: Harness;
@@ -149,5 +150,206 @@ describe("the timer fills the days it missed", () => {
     expect(await h.inTrip(() => fxBackfill(h.env))).toBe(0);
     expect(calls).toEqual([]);
     expect(JSON.parse((await days())[0].rates).AUD).toBe(9);
+  });
+});
+
+/**
+ * A day stored before the source published it holds the day before's rates, and is asked for again until it can be counted on
+ * (roadmap R.9). The clock is fixed (January 2027, before the fixture trip's window), and this source publishes a weekday's own
+ * rates at 15:00 UTC, different every day; a closing day has none.
+ */
+describe("a day stored before its publication", () => {
+  // Wednesday 13 January 2027. In Sydney it ends at 13:00 UTC, two hours before the source publishes.
+  const DAY = "2027-01-13";
+  const BEFORE = "2027-01-12";
+  const SYDNEY = "sydney.trip.test";
+  let closed: Set<string>;
+  /** The newest day the source has taken in, when it lags behind the clock. */
+  let newest: string;
+  let ranges: string[];
+
+  const perLocal = (day: string, base: string, code: string) => (source[code] + Number(day.slice(8)) / 100) * (base === "EUR" ? 1 : 0.9);
+  /** What a stored row holds for `code` when its rates are `day`'s. */
+  const rate = (day: string, code = "AUD", base = "EUR") => Math.round(10_000 / perLocal(day, base, code)) / 10_000;
+  const published = (day: string) => weekday(day) && !closed.has(day) && day <= newest && Date.now() >= Date.parse(`${day}T15:00:00Z`);
+
+  const at = (iso: string) => vi.setSystemTime(new Date(iso));
+  const addSydney = async (id = "sydney-trip", hostname = SYDNEY, localCurrency = "EUR") => {
+    const s = await h.inTrip(() => tripSettings());
+    await h.addTrip(id, hostname, { ...s, timeZone: "Australia/Sydney", money: { ...s.money, localCurrency } });
+    await h.tripDbFor(id).prepare("DELETE FROM fx_days").run();
+    return h.tripDbFor(id);
+  };
+  type Db = Awaited<ReturnType<typeof addSydney>>;
+  const rowOf = async (db: Db, date = DAY) => {
+    const r = await db.prepare("SELECT rate_date, rates FROM fx_days WHERE date=?").bind(date).first<{ rate_date: string; rates: string }>();
+    return { rate_date: r!.rate_date, rates: JSON.parse(r!.rates) as Record<string, number> };
+  };
+  const put = (db: Db, date: string, rateDate: string, fetchedAt: string, extra: Record<string, number> = {}) =>
+    db
+      .prepare("INSERT INTO fx_days (date,rate_date,rates,source,fetched_at) VALUES (?,?,?,?,?)")
+      .bind(date, rateDate, JSON.stringify({ AUD: rate(rateDate), USD: rate(rateDate, "USD"), CAD: rate(rateDate, "CAD"), ...extra, _base: "EUR", _asked: ["AUD", "CAD", "USD"] }), "ecb", fetchedAt)
+      .run();
+  const backfill = (host = SYDNEY) => h.inTrip(() => fxBackfill(h.env), host);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    closed = new Set();
+    newest = "2099-12-31";
+    ranges = [];
+    vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
+      const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+      calls.push(url.pathname);
+      if (down) throw new TypeError("offline");
+      const base = url.searchParams.get("base")!;
+      const symbols = (url.searchParams.get("symbols") ?? "").split(",").filter((c) => c in source && c !== base);
+      const per = (day: string) => Object.fromEntries(symbols.map((c) => [c, perLocal(day, base, c)]));
+      const range = url.pathname.match(/(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})/);
+      if (range) {
+        ranges.push(`${range[1]}..${range[2]}`);
+        const rates: Record<string, unknown> = {};
+        for (let d = range[1]; d <= range[2]; d = addDays(d, 1)) if (published(d)) rates[d] = per(d);
+        return Response.json({ base, rates });
+      }
+      let date = url.pathname.match(/(\d{4}-\d{2}-\d{2})/)![1];
+      while (!published(date)) date = addDays(date, -1);
+      return Response.json({ base, date, rates: per(date) });
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("is corrected on a later tick, once published", async () => {
+    at(`${DAY}T10:00:00Z`);
+    const db = await addSydney();
+    await h.scheduled();
+    expect(await rowOf(db)).toMatchObject({ rate_date: BEFORE, rates: { AUD: rate(BEFORE) } });
+    // Past in Sydney, not yet published: asked, and left as it is.
+    at(`${DAY}T13:30:00Z`);
+    await h.scheduled();
+    expect((await rowOf(db)).rate_date).toBe(BEFORE);
+    at(`${DAY}T16:00:00Z`);
+    await h.scheduled();
+    expect(await rowOf(db)).toMatchObject({ rate_date: DAY, rates: { AUD: rate(DAY) } });
+  });
+
+  it("is asked for at most hourly while it may still be published", async () => {
+    const db = await addSydney();
+    await put(db, DAY, BEFORE, `${DAY}T13:10:00Z`);
+    at(`${DAY}T14:00:00Z`);
+    expect(await backfill()).toBe(0);
+    expect(ranges).toEqual([]);
+    at(`${DAY}T14:15:00Z`);
+    await backfill();
+    expect(ranges).toHaveLength(1);
+  });
+
+  it("is corrected when it was stored wrong long ago, without the range growing to reach it", async () => {
+    const db = await addSydney();
+    const old = "2026-10-07";
+    await put(db, old, "2026-10-06", `${old}T10:00:00Z`);
+    for (let d = addDays(old, 1); d < DAY; d = addDays(d, 1)) await put(db, d, d, `${DAY}T09:00:00Z`);
+    await put(db, DAY, BEFORE, `${DAY}T10:00:00Z`);
+    at("2027-01-20T12:00:00Z");
+    await backfill();
+    expect((await rowOf(db, old)).rate_date).toBe(old);
+    expect(ranges).toEqual([`${addDays(old, -7)}..${old}`]);
+    await backfill();
+    expect(await rowOf(db)).toMatchObject({ rate_date: DAY, rates: { AUD: rate(DAY) } });
+  });
+
+  it("leaves a weekend and a closing day their earlier rates, and asks once after they are settled", async () => {
+    const db = await addSydney();
+    closed.add("2027-01-15");
+    await put(db, "2027-01-15", "2027-01-14", "2027-01-15T10:00:00Z");
+    await put(db, "2027-01-16", "2027-01-14", "2027-01-16T10:00:00Z");
+    await put(db, "2027-01-17", "2027-01-14", "2027-01-17T10:00:00Z");
+    at("2027-01-19T12:00:00Z");
+    await backfill();
+    for (const d of ["2027-01-15", "2027-01-16", "2027-01-17"]) expect((await rowOf(db, d)).rate_date).toBe("2027-01-14");
+    expect(ranges).toEqual(["2027-01-08..2027-01-18"]);
+    ranges = [];
+    calls = [];
+    at("2027-01-19T23:00:00Z");
+    // Later days are still to be filled; the settled three are not among the days asked for.
+    await backfill();
+    expect(ranges).toEqual(["2027-01-12..2027-01-19"]);
+    for (const d of ["2027-01-15", "2027-01-16", "2027-01-17"]) await h.inTrip(() => fxFor(h.env, d), SYDNEY);
+    expect(calls.filter((c) => !c.includes(".."))).toEqual([]);
+  });
+
+  it("is tried again after a failed request", async () => {
+    const db = await addSydney();
+    await put(db, DAY, BEFORE, `${DAY}T10:00:00Z`);
+    at("2027-01-14T12:00:00Z");
+    down = true;
+    expect(await backfill()).toBe(0);
+    down = false;
+    await backfill();
+    expect((await rowOf(db)).rate_date).toBe(DAY);
+  });
+
+  it("is corrected for each trip in its own base currency", async () => {
+    const eur = await addSydney();
+    const usd = await addSydney("usd-trip", "usd.trip.test", "USD");
+    at(`${DAY}T10:00:00Z`);
+    await h.scheduled();
+    at(`${DAY}T16:00:00Z`);
+    await h.scheduled();
+    expect(await rowOf(eur)).toMatchObject({ rate_date: DAY, rates: { _base: "EUR", AUD: rate(DAY) } });
+    expect(await rowOf(usd)).toMatchObject({ rate_date: DAY, rates: { _base: "USD", AUD: rate(DAY, "AUD", "USD") } });
+  });
+
+  it("keeps a currency added later, and never takes older rates than it holds", async () => {
+    const db = await addSydney();
+    await put(db, DAY, BEFORE, `${DAY}T10:00:00Z`, { JPY: 0.006 });
+    at("2027-01-14T12:00:00Z");
+    await backfill();
+    expect(await rowOf(db)).toMatchObject({ rate_date: DAY, rates: { JPY: 0.006, AUD: rate(DAY) } });
+    // A source that has fallen behind answers with an older day: the newer rates stay, and the day is not asked for again.
+    await db.prepare("DELETE FROM fx_days").run();
+    await put(db, DAY, BEFORE, `${DAY}T10:00:00Z`);
+    newest = "2027-01-11";
+    await backfill();
+    expect(await rowOf(db)).toMatchObject({ rate_date: BEFORE, rates: { AUD: rate(BEFORE) } });
+    ranges = [];
+    at("2027-01-14T20:00:00Z");
+    await backfill();
+    // It is the 15th in Sydney: only the 14th, which has no row, is asked for.
+    expect(ranges).toEqual(["2027-01-07..2027-01-14"]);
+  });
+
+  it("leaves a locked record its rate, and gives a new lock the corrected one", async () => {
+    const db = await addSydney();
+    await put(db, DAY, BEFORE, `${DAY}T10:00:00Z`);
+    const locked = JSON.stringify({ date: DAY, rate_date: BEFORE, rates: { AUD: rate(BEFORE) }, source: "ecb", card: null });
+    const spend = (id: string, fx: string | null) =>
+      db
+        .prepare("INSERT INTO expenses (id,paid_by_id,amount,currency,description,category,date,split_ids,created_by_id,created_at,fx,amount_local) VALUES (?,'seed-alex',100,'AUD','x','food',?,'[]','seed-alex','t',?,?)")
+        .bind(id, DAY, fx, fx ? 100 * rate(BEFORE) : null)
+        .run();
+    await spend("ex-old", locked);
+    await spend("ex-new", null);
+    at("2027-01-14T12:00:00Z");
+    await h.scheduled();
+    const got = (await db.prepare("SELECT id, fx, amount_local FROM expenses ORDER BY id").all<{ id: string; fx: string; amount_local: number }>()).results;
+    expect(rate(DAY)).not.toBe(rate(BEFORE));
+    expect(JSON.parse(got[0].fx)).toMatchObject({ rate_date: DAY, rates: { AUD: rate(DAY) } });
+    expect(got[0].amount_local).toBeCloseTo(100 * rate(DAY), 2);
+    expect(got[1]).toEqual({ id: "ex-old", fx: locked, amount_local: 100 * rate(BEFORE) });
+  });
+
+  it("is corrected as soon as it is read, except on an archived trip", async () => {
+    const db = await addSydney();
+    await put(db, DAY, BEFORE, `${DAY}T10:00:00Z`);
+    at("2027-01-14T12:00:00Z");
+    await h.db.prepare("UPDATE trips SET life='archived' WHERE id='sydney-trip'").run();
+    expect((await h.inTrip(() => fxFor(h.env, DAY), SYDNEY)).rate_date).toBe(BEFORE);
+    expect(calls).toEqual([]);
+    await h.db.prepare("UPDATE trips SET life='active' WHERE id='sydney-trip'").run();
+    at("2027-01-14T13:00:00Z"); // past the trips list's short cache
+    expect((await h.inTrip(() => fxFor(h.env, DAY), SYDNEY)).rate_date).toBe(DAY);
+    expect((await rowOf(db)).rate_date).toBe(DAY);
   });
 });

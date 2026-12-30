@@ -58,8 +58,6 @@ vi.mock("@/components/home/HomePlanning", () => ({ NeedsAction: () => null, Grou
 vi.mock("@/components/home/Family", () => ({ FamilyRequests: () => null }));
 vi.mock("@/components/home/WrapUpCard", () => ({ WrapUpCard: () => null })); // the wrap-up card has its own tests
 vi.mock("@/components/itinerary/Weather", () => ({ DayWeather: () => <span data-testid="weather" /> }));
-// The row has its own tests (DocumentsRow.test.tsx): here, where the trip's Home puts it.
-vi.mock("@/components/home/DocumentsRow", () => ({ DocumentsRow: ({ mode }: { mode: string }) => <a href="/documents" data-testid="documents-row" data-mode={mode}>Documents</a> }));
 // The card has its own tests (NewInExplore.test.tsx): here, where this Home puts it, and in which form.
 vi.mock("@/components/home/NewInExplore", () => ({ NewInExplore: ({ compact }: { compact?: boolean }) => <a href="/explore" data-testid="new-in-explore" data-compact={String(!!compact)}>New in Explore</a> }));
 vi.mock("@/components/family/TripRibbon", () => ({ TripRibbon: () => null }));
@@ -147,21 +145,12 @@ describe("HomeTrip by time of day", () => {
     }
   });
 
-  it("puts the Documents row right after the weather line, after today's own business (roadmap F.7)", () => {
-    at("2027-02-10T19:30:00Z"); // 08:30
-    show();
-    const docs = screen.getByTestId("documents-row");
-    expect(docs).toHaveAttribute("data-mode", "trip");
-    expect(docs.previousElementSibling).toContainElement(screen.getByTestId("weather"));
-    expect(card().compareDocumentPosition(docs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it("says what is new in Explore in its compact form, after today's own business and the documents (decided 2026-12-10)", () => {
+  it("says what is new in Explore in its compact form, after today's own business (decided 2026-12-10)", () => {
     at("2027-02-10T19:30:00Z"); // 08:30
     show();
     const news = screen.getByTestId("new-in-explore");
     expect(news).toHaveAttribute("data-compact", "true");
-    expect(news.previousElementSibling).toBe(screen.getByTestId("documents-row"));
+    expect(news.previousElementSibling).toContainElement(screen.getByTestId("weather"));
     expect(card().compareDocumentPosition(news) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

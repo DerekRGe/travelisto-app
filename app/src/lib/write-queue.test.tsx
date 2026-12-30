@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Me, PeopleState } from "@/shared/api";
 import { VoteButtons } from "@/components/VoteButtons";
 import { PeopleProvider, usePeople, type PeopleApi } from "./people";
-import { voteWrite } from "./people-writes";
+import { emailDoneWrite, voteWrite } from "./people-writes";
 import { toast } from "./toast";
 import { defineWrite, IDEMPOTENCY_HEADER, MAX_TRIES } from "./write-queue";
 
@@ -401,5 +401,35 @@ describe("queued wording (U10)", () => {
       await api.write(voteWrite, { target_id: "h-2", value: 2 }, { toast: { sent: "Sent", queued: "Kept for later" } });
     });
     expect(ok.mock.calls.map((c) => c[0])).toEqual(["Saved on this phone. Sends when you're back online.", "Kept for later"]);
+  });
+});
+
+describe("Undo on a toast", () => {
+  const email = { id: "em-1", user: "Alex", subject: "Your stay", received_at: "2026-12-20T09:00:00Z", synced_at: null } as unknown as NonNullable<PeopleState["emails"]>[number];
+  const withEmail = { "GET /api/state": () => json(state(alex, { emails: [email] })), "POST /api/emails/em-1/done": () => json({ id: "em-1", synced_at: "2026-12-30T09:00:00Z" }) };
+
+  it("online, is offered only for a write that can be taken back: the server drops a finished email's text", async () => {
+    const ok = vi.spyOn(toast, "success");
+    server({ ...routes(), ...withEmail });
+    mount();
+    await waitFor(() => expect(api.connection).toBe("online"));
+    await act(async () => {
+      await api.write(emailDoneWrite, { id: "em-1" }, { toast: "Done" });
+      await api.write(voteWrite, { target_id: "h-1", value: 2 }, { toast: "Saved" });
+    });
+    expect(ok.mock.calls.map(([message, action]) => [message, action?.label])).toEqual([["Done", undefined], ["Saved", "Undo"]]);
+  });
+
+  it("offline, is offered for that write too, and drops it before it is sent", async () => {
+    const ok = vi.spyOn(toast, "success");
+    const srv = await startOffline(withEmail);
+    await act(async () => {
+      await api.write(emailDoneWrite, { id: "em-1" }, { toast: "Done" });
+    });
+    expect(api.pendingWrites).toBe(1);
+    await act(async () => ok.mock.calls[0][1]?.onClick());
+    expect(api.pendingWrites).toBe(0);
+    await goOnline(srv);
+    expect(srv.count("POST /api/emails/em-1/done")).toBe(0);
   });
 });

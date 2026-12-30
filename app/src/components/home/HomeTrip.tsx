@@ -8,10 +8,9 @@
  */
 import clsx from "clsx";
 import { BedDouble, BookOpen, Check, ChevronRight, Navigation, Plane, Ticket } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { CheckInButton } from "@/components/family/CheckInButton";
-import { DocumentsRow } from "@/components/home/DocumentsRow";
 import { NewInExplore } from "@/components/home/NewInExplore";
 import { nightOf } from "@/lib/nights";
 import { TripRibbon } from "@/components/family/TripRibbon";
@@ -101,7 +100,7 @@ function useTodayPlan() {
   return { today, plan, nn, minutesOf, others };
 }
 
-export function HomeTrip() {
+export function HomeTrip({ top }: { top?: ReactNode }) {
   const { data } = useContent();
   const { today, plan, nn, minutesOf, others } = useTodayPlan();
   if (!data) return <Skeleton className="h-96" />;
@@ -114,7 +113,7 @@ export function HomeTrip() {
       <div className="space-y-4">
         {/* The whole trip first: where each of us is on the route now (the family view's map, decided 2026-12-14), in the
             trip's look down to the day's title. */}
-        <Masthead lead={<TripMap />}>
+        <Masthead top={top} lead={<TripMap />}>
           <DayHeading today={today} />
         </Masthead>
         <NowNextCard today={today} nn={nn} minutesOf={minutesOf} />
@@ -130,8 +129,6 @@ export function HomeTrip() {
       <div className="text-sm text-ink-2">
         <DayWeather date={today} fallback={day?.weather} />
       </div>
-      {/* The first thing that is not about today (F.2 finding.md). */}
-      <DocumentsRow mode="trip" />
       <NewInExplore compact />
       <YourIdeas hideWhenEmpty />
       <JournalCue />
@@ -161,7 +158,7 @@ function TripMap() {
   );
 }
 
-/** The day's title and its number, under the map in the trip's look. The right is left to the look's drawing (Masthead). */
+/** The day's title and its number, under the map in the trip's look. */
 function DayHeading({ today }: { today: string }) {
   const { data } = useContent();
   const phase = usePhase();
@@ -171,7 +168,7 @@ function DayHeading({ today }: { today: string }) {
   const city = day ? cityName(cities, day.city).en : "";
   const dayLine = [phase.day && phase.of ? h.dayOf(phase.day, phase.of) : undefined, fmtDay(today)].filter(Boolean).join(" · ");
   return (
-    <div className="flex flex-col gap-0.5 pt-1 pr-22 pb-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3 min-[90rem]:pr-0">
+    <div className="flex flex-col gap-0.5 pt-1 pb-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
       <h1 className="min-w-0 font-display text-xl font-medium text-balance text-ink sm:truncate">
         <Link to={`/itinerary/${today}`} className="hover:text-accent">
           {day?.title ?? (city || t.home.hero.dayPlan)}

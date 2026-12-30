@@ -1,5 +1,5 @@
 /**
- * The travelers' Home in the last week before the trip (roadmap D.8, D.10): the countdown, then "Before we go", the first
+ * The travelers' Home in the last week before the trip (roadmap D.8, D.10): the countdown over the route map, then "Before we go", the first
  * rows of Prepare's one list of what is left for me to do, book and pay (lib/before-trip.ts), each with its date and its
  * one action, and "See all (n)" to Prepare. What is still to pay is rows of that list, not a card of its own. Saving the
  * plan for offline is a step for this phone, not an item, so it is one small row linking to where it is saved (Prepare). Then a look at the first day: its
@@ -7,11 +7,12 @@
  * Proposals aren't repeated here: the strip above Home (PendingApprovals) already leads with them.
  */
 import { ChevronRight, CloudDownload } from "lucide-react";
-import { Masthead } from "@/components/home/Masthead";
-import { DocumentsRow } from "@/components/home/DocumentsRow";
+import { RouteHeroMap } from "@/components/home/RouteHeroMap";
+import { useToday } from "@/lib/trip";
+import { useTripJourney } from "@/lib/trip-journey";
 import { NewInExplore } from "@/components/home/NewInExplore";
 import { tripSettings } from "@/shared/trip-settings";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Link } from "react-router";
 import { BeforeTripList } from "@/components/BeforeTripList";
 import { RoleEmptyState } from "@/components/RoleEmptyState";
@@ -24,7 +25,7 @@ import { t } from "@/i18n";
 import { useBeforeTrip } from "@/lib/before-trip";
 import { useContent } from "@/lib/content";
 import { fmtDay } from "@/lib/dates";
-import { isDecided, legRoute } from "@/lib/items";
+import { isDecided, legRoute, routeCities, useCities } from "@/lib/items";
 import { offlineSupported, lastSaved } from "@/lib/offline";
 import { usePeople } from "@/lib/people";
 import { usePhase } from "@/lib/phase";
@@ -167,19 +168,25 @@ function PlanLinks() {
  * The final week's Home answers "what do I still have to do before we leave?" (roadmap D.10): the countdown in the trip's
  * look, then that one list, what is left to pay, and a look at the first day.
  */
-export function HomeFinalWeek() {
+export function HomeFinalWeek({ top }: { top?: ReactNode }) {
   const { daysUntil } = usePhase();
+  const route = routeCities(useCities());
+  const journey = useTripJourney();
+  const today = useToday();
   const m = f();
   return (
     <div className="space-y-8 sm:space-y-10">
-      <Masthead>
-        <header className="pt-1 pb-2">
-          <h1 className="font-display text-display leading-tight font-medium text-balance sm:text-hero">{m.countdown(daysUntil ?? 0)}</h1>
-          <p className="mt-2 text-copy text-ink-2">{fmtDay(tripSettings().dates.start)}</p>
-        </header>
-      </Masthead>
-      {/* This week's reading (the packing list, the airport walk-through) comes first, under the countdown (F.2 finding.md). */}
-      <DocumentsRow mode="final-week" />
+      {/* The route map stays until the trip day's own map takes its place (decided 2026-12-30), a little shorter than while planning. */}
+      <div className="relative isolate">
+        <div className="home-backdrop" aria-hidden />
+        {top}
+        <RouteHeroMap route={route} journey={journey} today={today} className="-mx-4 -mt-4 h-[26.25rem] sm:-mx-6 lg:mx-0 lg:mt-0 lg:h-[23.75rem]">
+          <header className="route-hero-text px-4 pt-5 sm:px-6 sm:pt-7 lg:px-2 @min-[720px]:pt-0">
+            <h1 className="font-display text-hero leading-none font-medium tracking-tight text-balance sm:text-5xl">{m.countdown(daysUntil ?? 0)}</h1>
+            <p className="mt-2 text-copy text-ink-2">{fmtDay(tripSettings().dates.start)}</p>
+          </header>
+        </RouteHeroMap>
+      </div>
       <BeforeWeGo />
       {/* Under "Before we go", which stays on the first screen this week (decided 2026-12-10). */}
       <NewInExplore />

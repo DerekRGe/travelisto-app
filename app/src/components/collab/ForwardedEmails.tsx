@@ -10,6 +10,8 @@ import { useConfirmFocus } from "@/lib/confirm-focus";
 import { usePeople } from "@/lib/people";
 import { api } from "@/lib/people-api";
 import { toast } from "@/lib/toast";
+import { useFinishByHand } from "@/lib/finish-by-hand";
+import { emailDoneWrite } from "@/lib/people-writes";
 import { FileRow } from "./Tickets";
 import { withAssistantName } from "@/components/AssistantName";
 import { ASSISTANT_DISPLAY_NAME, noAssistant } from "@/lib/assistant";
@@ -134,6 +136,7 @@ export function ForwardedEmailList() {
   const { address, pending, done, byHand } = useForwardedEmails();
   const f = t.collab.forward;
   const h = t.byHand.forward;
+  const canFinish = useFinishByHand();
   const now = useNow(60_000);
   // Files from an email that hasn't been filed under a booking yet (filed ones show on the booking).
   const unfiled = (emailId: string) => people.attachments.filter((a) => a.email_id === emailId && !a.target_id);
@@ -160,12 +163,22 @@ export function ForwardedEmailList() {
       <div className="min-w-0 [overflow-wrap:anywhere]">
         <div className="text-ink">
           <Avatar name={e.user} size={16} className="mr-1 -translate-y-px" />
-          <span className="font-medium">{e.subject}</span>
+          <span id={`email-${e.id}`} className="font-medium">{e.subject}</span>
           {e.attachments.length > 0 && <Paperclip size={12} className="ml-1 inline text-ink-3" aria-label={f.hasAttachments} />}
         </div>
-        <div className="text-xs text-ink-3">{e.synced_at ? (e.result ?? f.logged) : (byHand ? h : f).forwardedBy(e.user, timeAgo(e.received_at))}</div>
+        <div className="text-xs text-ink-3">{e.synced_at ? (e.result ?? t.byHand.finish.dealt) : (byHand ? h : f).forwardedBy(e.user, timeAgo(e.received_at))}</div>
         {/* Nobody will read it: what to do is said at once, not after a wait. */}
         {!e.synced_at && byHand && <p className="mt-1 text-xs text-ink-2">{t.byHand.waits.email(t.common.act.booked)}</p>}
+        {!e.synced_at && canFinish && (
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm mt-2"
+            aria-describedby={`email-${e.id}`}
+            onClick={() => void people.write(emailDoneWrite, { id: e.id }, { toast: t.byHand.finish.emailDone }).catch(() => {})}
+          >
+            <Check size={14} aria-hidden /> {t.byHand.finish.email}
+          </button>
+        )}
         {!e.synced_at && !byHand && waitedOver(e.received_at, WAIT_DAYS.email, now) && (
           <p data-email-waiting={e.id} className="mt-1 text-xs text-ink-2">
             {withAssistantName(t.collab.waits.email(ASSISTANT_DISPLAY_NAME, t.common.act.booked), true)}

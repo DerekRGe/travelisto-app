@@ -3,11 +3,11 @@
  * after a reload is shown again before it's sent. PeopleApi's methods (people-actions.ts) send these; a new
  * in-trip write is defined here the same way. Kinds are stored with each waiting write: never rename one.
  */
-import type { Approval, BacklogItem, CheckIn, ItemOwner, BacklogStatus, ChecklistTick, Comment, NewBacklog, NewPrepCustom, PeopleState, PrepCustom, PrepOverride, PrepOverrideScope, PrepOverrideState, SpendDismissal, SpendDismissReason, StopOutcome } from "@/shared/api";
+import type { Approval, BacklogItem, BacklogPatch, CheckIn, ItemOwner, BacklogStatus, ChecklistTick, Comment, NewBacklog, NewPrepCustom, PeopleState, PrepCustom, PrepOverride, PrepOverrideScope, PrepOverrideState, SpendDismissal, SpendDismissReason, StopOutcome } from "@/shared/api";
 import type { StopOrder } from "@/shared/stop-order";
 import type { StopOutcomeState } from "@/shared/stops";
 import { api } from "./people-api";
-import { defineWrite, type Inverse, undoWith, writeHeaders } from "./write-queue";
+import { defineWrite, type Inverse, undoWith, type WriteKind, writeHeaders } from "./write-queue";
 // Send feedback (roadmap U.7) is defined in its own file with the direct send; importing it here registers it with every other write.
 import "./feedback-write";
 // Who a to-book item is for (issue #76): its own file, registered here with the rest.
@@ -69,12 +69,17 @@ export const addBacklogWrite = defineWrite<{ input: NewBacklog; temp: BacklogIte
   usageNames: ["idea.add"],
   usage: () => ({ name: "idea.add" }),
 });
-export const updateBacklogWrite = defineWrite<{ id: string; patch: { status?: BacklogStatus; resolution_note?: string; question_for?: "group"; question_at?: string } }, BacklogItem>("backlog.update", {
+/** `back`: what a `reopen` puts on screen until the server's row arrives. It is never sent. */
+type BacklogArgs = { id: string; patch: BacklogPatch; back?: Partial<BacklogItem> };
+export const updateBacklogWrite: WriteKind<BacklogArgs, BacklogItem> = defineWrite<BacklogArgs, BacklogItem>("backlog.update", {
   // "Ask everyone" changes who a question is for and nothing else: its time stays, so answers already given still count while the write waits.
   apply: (st, a) => {
-    const { question_at: _revision, ...patch } = a.patch;
+    const { question_at: _revision, seen: _seen, reopen, ...patch } = a.patch;
+    if (reopen) return { ...st, backlog: st.backlog.map((x) => (x.id === a.id ? { ...x, ...a.back } : x)) };
     const audienceOnly = patch.question_for !== undefined && patch.status === undefined && patch.resolution_note === undefined;
-    return { ...st, backlog: st.backlog.map((x) => (x.id === a.id ? { ...x, ...patch, ...(audienceOnly ? {} : { updated_at: stamp() }) } : x)) };
+    // A new note is this person's, not whoever wrote the last one: no name shows until the server's row says whose.
+    const author = patch.resolution_note === undefined ? {} : { resolution_note_by_id: null };
+    return { ...st, backlog: st.backlog.map((x) => (x.id === a.id ? { ...x, ...patch, ...author, ...(audienceOnly ? {} : { updated_at: stamp() }) } : x)) };
   },
   send: (a, key) => api<BacklogItem>("PATCH", `/api/backlog/${enc(a.id)}`, a.patch, writeHeaders(key)),
   usageNames: ["idea.update"],
@@ -83,6 +88,12 @@ export const updateBacklogWrite = defineWrite<{ id: string; patch: { status?: Ba
   inverse: (a, before): Inverse | null => {
     const prev = before?.backlog.find((x) => x.id === a.id);
     if (!prev) return null;
+    // A close by hand is undone by the Worker, from what it kept: it restores the note's author too, which a patch cannot name.
+    const { seen, status, resolution_note } = a.patch;
+    if (seen && (status === "done" || status === "declined")) {
+      const back = { status: prev.status, resolution_note: prev.resolution_note, resolution_note_by_id: prev.resolution_note_by_id, updated_at: prev.updated_at };
+      return undoWith(updateBacklogWrite, { id: a.id, patch: { reopen: true, seen: { status, resolution_note: resolution_note ?? seen.resolution_note } }, back });
+    }
     const patch: { status?: BacklogStatus; resolution_note?: string } = {};
     if (a.patch.status !== undefined) patch.status = prev.status;
     if (a.patch.resolution_note !== undefined) patch.resolution_note = prev.resolution_note ?? "";
@@ -103,6 +114,13 @@ export const deleteBacklogWrite = defineWrite<{ id: string }>("backlog.delete", 
     const input: NewBacklog = { type: b.type, title: b.title, url: b.url ?? undefined, body: b.body ?? undefined, city: b.city ?? undefined, date: b.date ?? undefined, target_id: b.target_id ?? undefined };
     return undoWith(addBacklogWrite, { input, temp: { ...b, id: tmpId(), created_at: stamp(), updated_at: stamp(), status: "new" } });
   },
+});
+
+// ---- forwarded emails ----
+/** A trip owner is done with an email no assistant will read (roadmap G.10). No Undo: the server drops the body. */
+export const emailDoneWrite = defineWrite<{ id: string }>("email.done", {
+  apply: (st, a) => ({ ...st, emails: st.emails?.map((e) => (e.id === a.id ? { ...e, synced_at: e.synced_at ?? stamp() } : e)) }),
+  send: (a, key) => api("POST", `/api/emails/${enc(a.id)}/done`, undefined, writeHeaders(key)),
 });
 
 // ---- approvals ----

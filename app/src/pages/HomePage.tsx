@@ -6,6 +6,7 @@
  *   after       components/home/HomeAfter.tsx
  * Family get their own Home (FamilyNowPage).
  */
+import type { ReactNode } from "react";
 import { PendingApprovals } from "@/components/collab/PendingApprovals";
 import { HomeAfter } from "@/components/home/HomeAfter";
 import { HomeFinalWeek } from "@/components/home/HomeFinalWeek";
@@ -25,24 +26,29 @@ export default function HomePage() {
   if (!data && status === "error") return <LoadError onRetry={reload} />;
   if (isFamily) return <FamilyNowPage />;
   return (
-    <>
-      <PendingApprovals className="mb-6" />
-      <NotifyPrompt className="mb-6" />
-      <ModeHome mode={mode} />
-    </>
+    <ModeHome
+      mode={mode}
+      top={
+        <>
+          <PendingApprovals className="mb-6" />
+          <NotifyPrompt className="mb-6" />
+        </>
+      }
+    />
   );
 }
 
-function ModeHome({ mode }: { mode: PhaseMode }) {
+/** `top`: the cards above everything. Each Home puts them inside its backdrop band, so the band starts at the top of the page, behind them. */
+function ModeHome({ mode, top }: { mode: PhaseMode; top: ReactNode }) {
   switch (mode) {
     case "trip":
-      return <HomeTrip />;
+      return <HomeTrip top={top} />;
     case "final-week":
       // Short on purpose: its own list, the first day and a row of links. The planning Home doesn't follow (U8).
-      return <HomeFinalWeek />;
+      return <HomeFinalWeek top={top} />;
     case "after":
-      return <HomeAfter />;
+      return <HomeAfter top={top} />;
     default:
-      return <HomePlanning />;
+      return <HomePlanning top={top} />;
   }
 }

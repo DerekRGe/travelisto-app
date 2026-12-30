@@ -51,9 +51,9 @@ const noStore = { "cache-control": "no-store" } as const;
 /** Uploads a minute, per account: the same counter as tickets' and resources' (`<account>:uploads`). */
 const UPLOADS_PER_MINUTE = 12;
 
-type DocRow = { id: string; audience: "travelers" | "named"; audience_ids: string | null; topic: string | null; position: number; added_by_id: string; created_at: string; updated_at: string };
+type DocRow = { id: string; audience: "travelers" | "named"; audience_ids: string | null; topic: string | null; position: number; added_by_id: string; created_at: string; updated_at: string; change_note: string | null };
 type FileRow = { document_id: string; lang: string; title: string; file_key: string | null; content_type: string | null; size: number | null; version: number; updated_at: string };
-const DOC_COLS = "id, audience, audience_ids, topic, position, added_by_id, created_at, updated_at";
+const DOC_COLS = "id, audience, audience_ids, topic, position, added_by_id, created_at, updated_at, change_note";
 const FILE_COLS = "document_id, lang, title, file_key, content_type, size, version, updated_at";
 
 const audienceOf = (r: Pick<DocRow, "audience" | "audience_ids">): DocumentAudience => {
@@ -91,6 +91,7 @@ function docOut(d: DocRow, files: FileRow[]): TripDocument {
     addedBy: d.added_by_id,
     createdAt: d.created_at,
     updatedAt,
+    ...(d.change_note ? { changeNote: d.change_note } : {}),
   };
 }
 
@@ -291,7 +292,7 @@ export function registerDocumentRoutes(app: App) {
       const key = fileKey(id, add.lang, 1);
       const staged = await stageObject(db, tripFiles(c.env), key, id, toBuffer(file), DOCUMENT_TYPE);
       const [audience, audienceIds] = audienceCols(add.audience);
-      const docRow: DocRow = { id, audience: audience as DocRow["audience"], audience_ids: audienceIds, topic: add.topic, position, added_by_id: by, created_at: at, updated_at: at };
+      const docRow: DocRow = { id, audience: audience as DocRow["audience"], audience_ids: audienceIds, topic: add.topic, position, added_by_id: by, created_at: at, updated_at: at, change_note: null };
       const files: FileRow[] = langs.map((l) => ({
         document_id: id,
         lang: l,
@@ -330,6 +331,7 @@ export function registerDocumentRoutes(app: App) {
 
   // Add or replace one language's file: the version goes up and the replaced object's deletion is queued in the same batch.
   // `title` (optional, required for a language's first title) sets that language's title at the same time.
+  // A stored file clears the document's "what changed" line (R.11); a PATCH afterwards sets the new one.
   app.put("/trip/documents/:id/files/:lang", operation({ maxBytes: DOCUMENT_MAX_BYTES, tooLarge: refusalWords.too_large }), async (c) => {
     if (c.get("tripRole") !== "owner") return err(c, 403, OWNERS_ONLY);
     const blocked = await uploadAllowed(c);
@@ -373,7 +375,7 @@ export function registerDocumentRoutes(app: App) {
                 .bind(before.file_key, id, at, id, lang, key),
             ]
           : []),
-        db.prepare(`UPDATE documents SET updated_at=? WHERE id=? AND ${isNamed}`).bind(at, id, id, lang, key),
+        db.prepare(`UPDATE documents SET updated_at=?, change_note=NULL WHERE id=? AND ${isNamed}`).bind(at, id, id, lang, key),
         // Last: takes the new object's deletion back. It changes a row only when the new file is the one named.
         db.prepare(`DELETE FROM pending_r2_deletions WHERE r2_key=? AND ${isNamed}`).bind(key, id, lang, key),
       ];
@@ -381,7 +383,7 @@ export function registerDocumentRoutes(app: App) {
         ...found.files.filter((f) => f.lang !== lang),
         { document_id: id, lang, title: newTitle, file_key: key, content_type: DOCUMENT_TYPE, size: file.byteLength, version, updated_at: at },
       ];
-      const answer = docOut({ ...found.row, updated_at: at }, files);
+      const answer = docOut({ ...found.row, updated_at: at, change_note: null }, files);
       const done = await commitIfChanged(c, statements, { status: 200, body: answer, headers: noStore }, { discard: staged.discard });
       if (done.kind === "unchanged") return err(c, 409, "The document changed meanwhile; reload it and try again");
       if (done.kind === "stored") log.info("trip.document_file_stored", { lang, version });
@@ -389,7 +391,7 @@ export function registerDocumentRoutes(app: App) {
     });
   });
 
-  // Titles (merged by language), who it is for, its topic.
+  // Titles (merged by language), who it is for, its topic, and what a replaced file changed.
   app.patch("/trip/documents/:id", operation(), async (c) => {
     if (c.get("tripRole") !== "owner") return err(c, 403, OWNERS_ONLY);
     const [change, bad] = await parse(c, DocumentChangeSchema);
@@ -406,13 +408,16 @@ export function registerDocumentRoutes(app: App) {
     const [aKind, aIds] = change.audience ? audienceCols(change.audience) : [found.row.audience, found.row.audience_ids];
     const topic = change.topic === undefined ? found.row.topic : change.topic;
     const titleLangs = Object.keys(titles) as Lang[];
+    const noteOnly = change.changeNote !== undefined && !change.audience && change.topic === undefined && !titleLangs.length;
+    const updatedAt = noteOnly ? found.row.updated_at : at;
+    const changeNote = change.changeNote === undefined ? found.row.change_note : change.changeNote || null;
     // The response and receipt describe this snapshot after the edit. Guard the whole batch so a stale patch
     // cannot undo another change or store an answer that omits it, even if both edits have the same timestamp.
     const fileSnapshot = found.files.map((f) => [f.lang, f.title, f.file_key, f.size, f.version, f.updated_at]);
     const statements = [
       db
         .prepare(
-          `UPDATE documents SET audience=?, audience_ids=?, topic=?, updated_at=?
+          `UPDATE documents SET audience=?, audience_ids=?, topic=?, updated_at=?, change_note=?
            WHERE id=? AND removed_at IS NULL AND audience=? AND audience_ids IS ? AND topic IS ? AND position=? AND updated_at=?
              AND (SELECT COUNT(*) FROM document_files WHERE document_id=documents.id)=?
              AND NOT EXISTS (
@@ -420,7 +425,7 @@ export function registerDocumentRoutes(app: App) {
                EXCEPT SELECT value->>0,value->>1,value->>2,value->>3,value->>4,value->>5 FROM json_each(?)
              )`,
         )
-        .bind(aKind, aIds, topic, at, id, found.row.audience, found.row.audience_ids, found.row.topic, found.row.position, found.row.updated_at, fileSnapshot.length, JSON.stringify(fileSnapshot)),
+        .bind(aKind, aIds, topic, updatedAt, changeNote, id, found.row.audience, found.row.audience_ids, found.row.topic, found.row.position, found.row.updated_at, fileSnapshot.length, JSON.stringify(fileSnapshot)),
       // Only upsert titles if the guarded update matched. A new language row has no file (version 0).
       ...(titleLangs.length
         ? [
@@ -438,7 +443,7 @@ export function registerDocumentRoutes(app: App) {
     for (const l of titleLangs) {
       if (!files.some((f) => f.lang === l)) files.push({ document_id: id, lang: l, title: titles[l] as string, file_key: null, content_type: null, size: null, version: 0, updated_at: at });
     }
-    const answer = docOut({ ...found.row, audience: aKind as DocRow["audience"], audience_ids: aIds, topic, updated_at: at }, files);
+    const answer = docOut({ ...found.row, audience: aKind as DocRow["audience"], audience_ids: aIds, topic, updated_at: updatedAt, change_note: changeNote }, files);
     const done = await commitIfChanged(c, statements, { status: 200, body: answer, headers: noStore });
     if (done.kind === "unchanged") {
       if (!(await visibleDocument(c, id))) return err(c, 404, "Not found");

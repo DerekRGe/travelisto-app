@@ -39,7 +39,8 @@ function WaitingList({ byHand, ...all }: { active: BookingReport[]; closed: Book
   const h = t.byHand.waits;
   const inPlan = (b: BookingReport) => CHOSEN.has(index.get(b.target_id)?.status ?? "");
   const active = byHand ? all.active.filter((b) => !inPlan(b)) : all.active;
-  const closed = byHand ? all.closed.filter(inPlan) : all.closed;
+  // One reminder an item: a booking replaced by one that was cancelled in turn leaves two closed records of the same thing to do.
+  const closed = byHand ? all.closed.filter((b, i) => inPlan(b) && all.closed.findIndex((c) => c.target_id === b.target_id) === i) : all.closed;
   if (!active.length && !closed.length) return null;
   const name = (b: BookingReport) => index.get(b.target_id)?.name_en ?? b.provider ?? b.target_id;
   return (

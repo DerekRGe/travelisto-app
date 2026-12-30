@@ -18,15 +18,18 @@ import { fmtDate } from "@/lib/dates";
 import { useDeviceOnline } from "@/lib/device-online";
 import { addDocument, changeDocument, documentTitle, problemWordKey, putDocumentFile, removeDocument, type DocumentProblem } from "@/lib/documents";
 import { usePeople } from "@/lib/people";
+import { useSwitch } from "@/lib/switches";
 import { toast } from "@/lib/toast";
 import type { Lang } from "@/shared/languages";
 import { PrepTopic } from "@/shared/schema";
-import { DOCUMENT_ACCEPT, DOCUMENT_TITLE_MAX, type DocumentAudience, type DocumentChange, type TripDocument } from "@/shared/trip-documents";
+import { DOCUMENT_ACCEPT, DOCUMENT_NOTE_MAX, DOCUMENT_TITLE_MAX, type DocumentAudience, type DocumentChange, type TripDocument } from "@/shared/trip-documents";
 import { tripSettings } from "@/shared/trip-settings";
 import { formatSize, joinNames, langName, pickedFileProblem } from "./words";
 
 /** From this many characters a quiet count shows under a title. */
 const COUNT_FROM = 60;
+/** And under "What changed?". */
+const NOTE_COUNT_FROM = 110;
 
 type Who = "all" | "some";
 interface LangState {
@@ -35,7 +38,7 @@ interface LangState {
   fileError: string | null;
 }
 /** A refusal said at the top of the sheet. */
-type BoxProblem = "offline" | "tooMany" | "notSetUp" | "failed" | "changed" | "noPeople";
+type BoxProblem = "offline" | "tooMany" | "notSetUp" | "failed" | "changed" | "noPeople" | "noteNotSaved";
 
 /** The trip's languages, the reader's own first (form.md: "the reader's own interface language first"). */
 const formLangs = (): Lang[] => {
@@ -76,6 +79,10 @@ export function DocumentForm({
   const [who, setWho] = useState<Who>("all");
   const [named, setNamed] = useState<string[]>([]);
   const [topic, setTopic] = useState<PrepTopic | "">("");
+  const [note, setNote] = useState("");
+  // A replacement went up in this sheet and its line has not been saved yet, so the line is still asked for (R.11).
+  const [noteOwed, setNoteOwed] = useState(false);
+  const noteOn = useSwitch("document-change-note");
   const [attempt, setAttempt] = useState(0);
   const [showErrors, setShowErrors] = useState(false);
   const [box, setBox] = useState<BoxProblem | null>(null);
@@ -89,7 +96,7 @@ export function DocumentForm({
   const deviceOnline = useDeviceOnline();
   const offlineNow = !deviceOnline || people.connection === "offline";
   const refs = useRef<Record<string, HTMLElement | null>>({});
-  const { dirty, markClean } = useDirtyForm([byLang, who, named, topic].map((v) => JSON.stringify(v, (_k, x) => (x instanceof File ? x.name : x))));
+  const { dirty, markClean } = useDirtyForm([byLang, who, named, topic, note].map((v) => JSON.stringify(v, (_k, x) => (x instanceof File ? x.name : x))));
 
   // Each opening starts from the document (or empty), with nothing to fix yet.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only an opening starts it again
@@ -112,6 +119,9 @@ export function DocumentForm({
     setWho(doc?.audience.kind === "named" ? "some" : "all");
     setNamed(doc?.audience.kind === "named" ? doc.audience.ids : myId ? [myId] : []);
     setTopic(doc?.topic ?? "");
+    setNote("");
+    setNoteOwed(false);
+    stored.current = { langs: [], changed: false };
     setAttempt(0);
     setShowErrors(false);
     setBox(null);
@@ -126,6 +136,9 @@ export function DocumentForm({
   const st = (l: Lang): LangState => byLang[l] ?? { title: "", file: null, fileError: null };
   const patch = (l: Lang, p: Partial<LangState>) => setByLang((s) => ({ ...s, [l]: { ...st(l), ...s[l], ...p } }));
   const current = (l: Lang) => doc?.languages.find((x) => x.lang === l && x.file)?.file ?? null;
+
+  /** A file that is there is being replaced (never when adding a document): the one time "What changed?" is asked (R.11). */
+  const replacing = noteOn && !!doc && (noteOwed || langs.some((l) => st(l).file && current(l)));
 
   // ---------- what is wrong, by field ----------
   const titleErr = (l: Lang): string | null => {
@@ -183,7 +196,6 @@ export function DocumentForm({
     const ac = new AbortController();
     inFlight.current = ac;
     const { signal } = ac;
-    stored.current = { langs: [], changed: false };
     setSending(true);
     const titles = Object.fromEntries(langs.map((l) => [l, st(l).title.trim()]));
     const topicValue = topic || null;
@@ -210,6 +222,10 @@ export function DocumentForm({
     const now = audience();
     if (was.kind !== now.kind || (was.kind === "named" && now.kind === "named" && [...was.ids].sort().join() !== [...now.ids].sort().join())) change.audience = now;
     if ((doc.topic ?? null) !== topicValue) change.topic = topicValue;
+    const picked = langs.filter((l) => st(l).file);
+    const line = replacing ? note.replace(/\s+/g, " ").trim() : "";
+    // Saving again after only the line failed: every file is up, so the line goes with whatever else changed.
+    if (line && !picked.length) change.changeNote = line;
     if (Object.keys(change).length) {
       const r = await changeDocument(doc.id, change, { signal });
       if (r.ok) stored.current.changed = true;
@@ -217,12 +233,12 @@ export function DocumentForm({
       if (!r.ok) {
         inFlight.current = null;
         setSending(false);
-        return sayProblem(r.problem);
+        return change.changeNote ? setBox("noteNotSaved") : sayProblem(r.problem);
       }
     }
-    for (const l of langs) {
-      const file = st(l).file;
-      if (!file) continue;
+    for (const l of picked) {
+      const file = st(l).file as File;
+      const replaces = !!current(l);
       const r = await putDocumentFile(doc.id, l, file, undefined, { signal });
       if (r.ok) stored.current.langs.push(l);
       if (generation.current !== mine) return;
@@ -230,6 +246,19 @@ export function DocumentForm({
         inFlight.current = null;
         setSending(false);
         return sayProblem(r.problem, l);
+      }
+      // It is up: saving again must not send it twice.
+      if (replaces) setNoteOwed(true);
+      patch(l, { file: null });
+    }
+    // The line, once for the whole save and after the files, each of which cleared the old one. In the request's body: an address is logged.
+    if (line && picked.length) {
+      const r = await changeDocument(doc.id, { changeNote: line }, { signal });
+      if (generation.current !== mine) return;
+      if (!r.ok) {
+        inFlight.current = null;
+        setSending(false);
+        return setBox("noteNotSaved");
       }
     }
     inFlight.current = null;
@@ -403,6 +432,30 @@ export function DocumentForm({
               </Wrap>
             );
           })}
+
+          {replacing && (
+            <div className="grid gap-1">
+              <label className="label" htmlFor={`${ids}-note`}>
+                {f.noteLabel}
+              </label>
+              <p id={`${ids}-note-help`} className="text-meta text-ink-3">
+                {f.noteHelp}
+              </p>
+              <input
+                id={`${ids}-note`}
+                className="field w-full"
+                maxLength={DOCUMENT_NOTE_MAX}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                aria-describedby={`${ids}-note-help${note.length >= NOTE_COUNT_FROM ? ` ${ids}-note-count` : ""}`}
+              />
+              {note.length >= NOTE_COUNT_FROM && (
+                <p id={`${ids}-note-count`} className="text-meta text-ink-3">
+                  {f.noteCount(note.length)}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* The questions about the whole document, parted by a hairline from the last language's group (F.8). */}
           <div className="grid gap-6 border-t border-line pt-6">

@@ -37,7 +37,8 @@ test("the final week: the countdown and a short to-do list lead, then the first 
   const before = page.getByRole("region", { name: /^Before we go/ });
   await expect(countdown).toBeInViewport();
   await expect(before).toBeVisible();
-  await expect(before.getByRole("listitem").first()).toBeVisible();
+  // Under the route map, and still on the first screen (decided 2026-12-30).
+  await expect(before.getByRole("listitem").first()).toBeInViewport();
   // At most five rows of Prepare's one list (plus "See all (n)" to Prepare), each with its one action (D.8).
   const rows = before.locator("li[data-row]");
   expect(await rows.count()).toBeLessThanOrEqual(5);
@@ -47,9 +48,10 @@ test("the final week: the countdown and a short to-do list lead, then the first 
   const links = page.getByRole("navigation", { name: "The rest of the plan" });
   if (isMobile) await expect(links.getByRole("link", { name: "Bookings" })).toBeVisible();
   else await expect(links).toBeHidden();
-  // The planning Home doesn't follow: no route map, no "Everything else".
-  await expect(page.getByRole("list", { name: "Route" })).toHaveCount(0);
-  await expect(page.getByText("Everything else")).toHaveCount(0);
+  // The route map stays (decided 2026-12-30); the rest of the planning Home doesn't follow.
+  await expect(page.getByRole("list", { name: "Route" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Quick actions" })).toHaveCount(0);
+  await expect(page.getByText("Forward a booking")).toHaveCount(0);
   expect(await top(countdown)).toBeLessThan(await top(before));
   if (isMobile) expect(await top(before)).toBeLessThan(await top(links));
   // The whole Home fits in a few screens.

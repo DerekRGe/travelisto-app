@@ -38,6 +38,14 @@ describe("the text for a host with no assistant", () => {
     expect(named.sort()).toEqual(Object.keys(PAIRS).sort());
   });
 
+  it.each(Object.entries(CATALOGS))("%s has the words each pair points to", (_lang, catalog) => {
+    const paths: string[] = [];
+    walk(catalog.byHand, "", (path) => paths.push(path));
+    // A pair is a path in byHand (it may hold a list), or a sentence saying why none is needed.
+    const missing = Object.values(PAIRS).filter((to) => !to.startsWith("said only") && !paths.some((p) => p === to || p.startsWith(`${to}.`)));
+    expect(missing).toEqual([]);
+  });
+
   it.each(Object.entries(CATALOGS))("%s names no assistant and nothing that happens by itself", (_lang, catalog) => {
     const texts: string[] = [];
     walk(catalog.byHand, "", (_path, v) => texts.push(String(v)));

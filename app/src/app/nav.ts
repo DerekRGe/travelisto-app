@@ -406,7 +406,7 @@ function relabel(i: NavItem, label: () => string): NavItem {
 export function navLayoutFor(isFamily: boolean, mode: PhaseMode = "planning"): NavGroup[] {
   if (isFamily) return [{ key: "top", items: tabsFor(true, mode).map((x) => (x.to === "/" ? relabel(find("/"), () => t.family.nav.now) : { ...find(x.to) })) }];
   return [
-    // Documents with Home and Days (F.2 finding.md): no count or dot on it; Home says what changed. After the trip the sidebar has a
+    // Documents with Home and Days (F.2 finding.md): no count or dot on it; the Trip hub says what changed. After the trip the sidebar has a
     // row more (Past planning) and eight did not fit at 1280 by 720 (e2e/routes.spec.ts), so then Documents is on the Trip hub only.
     { key: "top", items: [find("/"), find("/itinerary"), ...(mode === "after" ? [] : [find(DOCUMENTS)])] },
     { key: "now", items: STAGE_SHORTCUTS[mode].map(find) },

@@ -26,8 +26,6 @@ vi.mock("@/components/keepsake/KeepsakePhotos", () => ({
   KeepsakeViewer: ({ view }: { view: { list: { id: string }[]; index: number } | null }) => (view ? <div role="dialog">{`${view.index + 1} of ${view.list.length}`}</div> : null),
 }));
 vi.mock("@/components/home/Family", () => ({ FamilyRequests: () => <section aria-label="Family to approve" /> }));
-// The row has its own tests (DocumentsRow.test.tsx): here, where Home after the trip puts it.
-vi.mock("@/components/home/DocumentsRow", () => ({ DocumentsRow: ({ mode }: { mode: string }) => <a href="/documents" data-testid="documents-row" data-mode={mode}>Documents</a> }));
 vi.mock("@/components/journal/PhotoButton", () => ({ PhotoButton: ({ date }: { date: string }) => <button type="button">add-{date}</button> }));
 
 import { HomeAfter } from "./HomeAfter";
@@ -201,15 +199,7 @@ describe("HomeAfter: the rest", () => {
   it("says what family did, links the archive, and asks for nothing to book or vote on", () => {
     show();
     expect(screen.getByText("2 new reactions · 1 new reply")).toBeInTheDocument();
-    for (const to of ["/backlog", "/approvals", "/prepare"]) expect(document.querySelector(`a[href="${to}"]`)).not.toBeNull();
+    for (const to of ["/documents", "/backlog", "/approvals", "/prepare"]) expect(document.querySelector(`a[href="${to}"]`)).not.toBeNull();
     expect(screen.queryByText(/to book|vote/i)).toBeNull();
-  });
-  it("puts the Documents row last, after everything the trip left behind, before the archive's line (roadmap F.7)", () => {
-    settle.value = { ...base, transfers: [] };
-    show();
-    const docs = screen.getByTestId("documents-row");
-    expect(docs).toHaveAttribute("data-mode", "after");
-    expect(docs.nextElementSibling).toBe(screen.getByRole("navigation", { name: "Still here if you need it" }));
-    expect(docs.nextElementSibling?.nextElementSibling).toBeNull();
   });
 });

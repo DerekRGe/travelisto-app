@@ -35,7 +35,7 @@ export async function wideElements(page: Page): Promise<string[]> {
       const style = getComputedStyle(el);
       if (style.display === "none" || style.visibility === "hidden" || style.position === "fixed" || style.position === "sticky") continue;
       // Decoration may bleed past the edge on purpose (hero art, drawings, map tiles): the shell clips it and nothing is lost.
-      if (el.closest(".sr-only, [class*='sr-only'], .skip-link, [inert], [aria-hidden='true'], svg, canvas, img, video, .home-hero-art")) continue;
+      if (el.closest(".sr-only, [class*='sr-only'], .skip-link, [inert], [aria-hidden='true'], svg, canvas, img, video")) continue;
       // A geographic mark (a pin, with its label and tip: maplibre's `.maplibregl-marker`) is placed in the map's coordinates: the far end of a flight sits off the
       // map to either side, clipped, while the map itself is held to the page's edge below. Only these marks are exempt: the map's controls
       // (`.maplibregl-ctrl`, the zoom and locate buttons) and an open popup (`.maplibregl-popup`) must still sit inside the page.

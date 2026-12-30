@@ -6,6 +6,7 @@ export const home: typeof en = {
   quickActions: "Accesos rápidos",
   dropIdeaBody: "Un TikTok, restaurante, hotel o tour, o un cambio al plan",
   forwardTitle: "Reenvía una reservación",
+  forwardTap: "Copia la dirección para mandar confirmaciones",
   forwardOffline: "Reenvía el correo de confirmación y se registra automáticamente. La dirección está en Reservaciones.",
   forwardBody: "Manda cualquier confirmación a esta dirección y se registra automáticamente.",
   copyAddress: (address) => `Copiar ${address}`,
@@ -87,14 +88,8 @@ export const home: typeof en = {
   alsoHere: "También aquí",
 
   documents: {
-    count: (n) => (n === 1 ? "1 documento" : `${n} documentos`),
-    saved: (n) => (n === 1 ? "guardado en este dispositivo" : "todos guardados en este dispositivo"),
-    notSaved: (n) => (n === 1 ? "1 sin guardar en este dispositivo" : `${n} sin guardar en este dispositivo`),
     newPart: (n) => (n === 1 ? "1 nuevo" : `${n} nuevos`),
     updatedPart: (n) => (n === 1 ? "1 actualizado" : `${n} actualizados`),
-    since: (a) => `${a} desde tu última visita`,
-    sinceBoth: (a, b) => `${a} y ${b} desde tu última visita`,
-    invite: "Agrega un PDF para que lo lea el grupo, como una lista de equipaje.",
   },
 
   newPlaces: {

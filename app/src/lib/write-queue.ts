@@ -723,8 +723,10 @@ export function useWriteQueue({
         // "loading" isn't offline: the write goes as soon as the account is confirmed, so it keeps its own words.
         const kept = connectionRef.current === "offline" || connectionRef.current === "signed-out";
         const message = kept ? (text.queued ?? t.people.queuedWrite) : text.sent;
-        if (opts.toastAlso) toast({ message, tone: "success", action: { label: t.common.undo, onClick: undo }, also: opts.toastAlso });
-        else toast.success(message, { label: t.common.undo, onClick: undo });
+        // Undo only when it can do something: there is a write to send back, or this one is still waiting here to be dropped.
+        const action = inverse || connectionRef.current !== "online" ? { label: t.common.undo, onClick: undo } : undefined;
+        if (opts.toastAlso) toast({ message, tone: "success", action, also: opts.toastAlso });
+        else toast.success(message, action);
       }
       if (connectionRef.current === "online") void flush();
       else settleWaiter(entry.id, { queued: true });

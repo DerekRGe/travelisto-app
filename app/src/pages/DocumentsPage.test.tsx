@@ -36,6 +36,9 @@ function people() {
 vi.mock("@/lib/people", async (orig) => ({ ...(await orig<typeof import("@/lib/people")>()), usePeople: () => people(), useOptionalPeople: () => people() } satisfies PeopleMock));
 vi.mock("@/lib/documents-saved", () => ({ useSavedDocuments: () => ({ known: device.known, has: (d: { id: string }) => device.saved.has(d.id) }) }));
 
+const sw = vi.hoisted(() => ({ on: true }));
+vi.mock("@/lib/switches", () => ({ useSwitch: (name: string) => name === "document-change-note" && sw.on }));
+
 import DocumentsPage from "./DocumentsPage";
 import type { PeopleData, PeopleMock } from "@/test/typed-mocks";
 
@@ -66,6 +69,7 @@ beforeEach(() => {
   who.id = "seed-blair";
   who.connection = "online";
   who.readOnly = false;
+  sw.on = true;
   device.known = false;
   device.saved = new Set();
   sent = [];
@@ -169,6 +173,31 @@ describe("the list", () => {
     expect(within(rows()[1]).getByRole("link", { name: "Replaced New version" })).toBeInTheDocument();
     expect(rows()[0]).toHaveTextContent("Added 4d ago");
     expect(rows()[1]).toHaveTextContent("Updated 4d ago");
+  });
+
+  it("says what changed on the row while the new version is still to be opened, as text, and not once it has been (R.11)", async () => {
+    const opened = doc("d-rep", [lang("en", "Replaced", file(2, "2027-01-25T10:00:00.000Z"))], { changeNote: "New <b>gate</b>" });
+    const plain = doc("d-plain", [lang("en", "Plain", file(2, "2027-01-25T10:00:00.000Z"))], { position: 1 });
+    markDocumentOpened("seed-blair", "d-rep", "en", OLD);
+    markDocumentOpened("seed-blair", "d-plain", "en", OLD);
+    answer = () => json({ documents: [opened, plain] });
+    show();
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(rows()[0]).toHaveTextContent("What changed: New <b>gate</b>");
+    expect(within(rows()[0]).getByRole("link")).toHaveAccessibleDescription(/What changed/);
+    expect(rows()[1]).not.toHaveTextContent("What changed");
+    act(() => markDocumentOpened("seed-blair", "d-rep", "en", "2027-01-25T10:00:00.000Z"));
+    expect(rows()[0]).not.toHaveTextContent("What changed");
+  });
+
+  it("says nothing of what changed while the switch is off", async () => {
+    sw.on = false;
+    markDocumentOpened("seed-blair", "d-rep", "en", OLD);
+    answer = () => json({ documents: [doc("d-rep", [lang("en", "Replaced", file(2, "2027-01-25T10:00:00.000Z"))], { changeNote: "New gate" })] });
+    show();
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(rows()[0]).toHaveTextContent("New version");
+    expect(rows()[0]).not.toHaveTextContent("New gate");
   });
 
   it("a list left open is asked again when the app comes back to the front after five minutes, and the replaced file is marked", async () => {

@@ -6,6 +6,7 @@ export const home = {
   quickActions: "Quick actions",
   dropIdeaBody: "A TikTok, restaurant, hotel or tour, or a change to the plan",
   forwardTitle: "Forward a booking",
+  forwardTap: "Copy the address to send confirmations to",
   forwardOffline: "Forward the confirmation email and it's tracked automatically. The address is on Bookings.",
   forwardBody: "Email any confirmation here and it's tracked automatically.",
   copyAddress: (address: string) => `Copy ${address}`,
@@ -99,15 +100,8 @@ export const home = {
    * changed since this person's last visit; line 2, the count and whether they are on this device (said only when it is known).
    */
   documents: {
-    count: (n: number) => (n === 1 ? "1 document" : `${n} documents`),
-    saved: (n: number): string => (n === 1 ? "saved on this device" : "all saved on this device"),
-    notSaved: (n: number) => (n === 1 ? "1 not on this device yet" : `${n} not on this device yet`),
     newPart: (n: number) => `${n} new`,
     updatedPart: (n: number) => `${n} updated`,
-    since: (a: string) => `${a} since your last visit`,
-    sinceBoth: (a: string, b: string) => `${a} and ${b} since your last visit`,
-    /** While planning, with none yet: how an owner first finds that documents exist. */
-    invite: "Add a PDF for the group to read, like a packing list.",
   },
 
   /** Options planning help found on the trip's own sites to search, new for this person (components/home/NewInExplore.tsx). */

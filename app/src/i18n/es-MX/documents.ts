@@ -36,6 +36,8 @@ export const documents: typeof en = {
     forYouAnd: (names: string) => `Para ti y ${names}`,
     notSaved: "Todavía no está en este dispositivo",
   },
+  /** The owner's line about a replaced file, on the row and in the reader. */
+  changed: (line: string) => `Qué cambió: ${line}`,
   size: {
     kb: (n: number | string) => `${n} KB`,
     mb: (n: number | string) => `${n} MB`,
@@ -69,6 +71,9 @@ export const documents: typeof en = {
     noFileYet: (lang: string) => `Todavía no hay archivo en ${lang}.`,
     replaceNote: "Todos reciben el archivo nuevo la próxima vez que tengan conexión. El anterior se borra.",
     keepCurrent: "Conservar el archivo actual",
+    noteLabel: "¿Qué cambió? (opcional)",
+    noteHelp: "Una línea corta, de hasta 140 caracteres. La leen las personas para quienes es el documento, también en la notificación.",
+    noteCount: (n: number | string) => `${n} de 140`,
     whoLabel: "Para quién es",
     whoAll: "Todos los viajeros",
     whoSome: "Solo algunos viajeros",
@@ -109,6 +114,7 @@ export const documents: typeof en = {
     offline: "Estás sin conexión. Para agregar un documento necesitas señal: lo que elegiste se queda aquí hasta que lo intentes de nuevo.",
     failed: "No se pudo subir. Inténtalo de nuevo en un momento.",
     changed: "Alguien cambió este documento mientras lo editabas, así que esto no se guardó. Ciérralo y vuelve a abrirlo.",
+    noteNotSaved: "El archivo nuevo se guardó, pero lo que cambió no. Vuelve a tocar Guardar.",
   },
   reader: {
     language: "Idioma del documento",

@@ -336,10 +336,13 @@ export async function putDocumentFile(id: string, lang: Lang, file: Blob, title?
   return r;
 }
 
-/** Change titles (merged by language), who it is for, or its Prepare topic. */
+/** Change titles (merged by language), who it is for, its Prepare topic, or the line about a replaced file (R.11). */
 export async function changeDocument(id: string, change: DocumentChange, opts: { signal?: AbortSignal } = {}): Promise<DocumentResult<TripDocument>> {
   const parsed = DocumentChangeSchema.safeParse(change);
-  if (!parsed.success) return { ok: false, problem: parsed.error.issues.some((i) => i.path[0] === "audience") ? "audience" : "titles" };
+  if (!parsed.success) {
+    const at = parsed.error.issues[0]?.path[0];
+    return { ok: false, problem: at === "audience" ? "audience" : at === "changeNote" ? "failed" : "titles" };
+  }
   const r = await send<TripDocument>("PATCH", `${BASE}/${enc(id)}`, { json: parsed.data, signal: opts.signal });
   if (r.ok) upsert(r.value);
   return r;

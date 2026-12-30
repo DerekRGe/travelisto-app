@@ -38,7 +38,7 @@ import { useSoftKeyboard } from "@/lib/keyboard";
 import { usePeople } from "@/lib/people";
 import { useNavMode } from "@/lib/nav-phase";
 import { noteLocation } from "@/lib/settings-origin";
-import { noteDue, readStage, stageOf, writeStage, type Stage } from "@/lib/stage-note";
+import { noteDue, readStage, stageOf, writeStage } from "@/lib/stage-note";
 import { toast } from "@/lib/toast";
 import { t, useLang } from "@/i18n";
 import { EXPLORE_ITEM, type NavItem, navLayoutFor, PAST_HUB, SETTINGS, sectionFor, settingsSectionOf, sidebarActive, stageTabs, tabFor, tabsFor, TRIP_HUB, TRIP_ITEM } from "./nav";
@@ -291,40 +291,37 @@ function ViewAsFamilyBanner() {
   );
 }
 
+/** Long enough to read two sentences; it waits while it is touched, hovered or focused. */
+const STAGE_NOTE_MS = 12_000;
+
 /**
- * Said once on Home when the phase has moved the two middle tabs (lib/stage-note.ts): what is up front now and where the
- * rest is. Travelers only; a follower's tabs do not move.
+ * Said once on Home when the phase has moved the two middle tabs (lib/stage-note.ts): what is up front now and where the rest is. A tip,
+ * not something to do, so it floats over the page as a toast and moves nothing (decided 2026-12-30). Travelers only; a follower's tabs
+ * do not move.
  */
-function StageNote() {
+export function StageNote() {
   const mode = useNavMode();
   const { isFamily, isTraveler } = usePeople();
   const wide = useWide();
   // The phase is only sure once the plan has loaded: a flight home after the last day keeps the trip going (lib/phase.ts).
-  const ready = !!useContent().data;
-  const [seen, setSeen] = useState<Stage | null>(readStage);
+  const ready = !!useContent().data && isTraveler && !isFamily;
   const now = stageOf(mode);
-  const due = ready && isTraveler && !isFamily && noteDue(seen, now);
-  const settle = useCallback(() => {
-    writeStage(now);
-    setSeen(now);
-  }, [now]);
-  // Nothing to say (a first visit, or back before the trip): just remember what this device has seen.
   useEffect(() => {
-    if (ready && isTraveler && !isFamily && !due && seen !== now) settle();
-  }, [ready, isTraveler, isFamily, due, seen, now, settle]);
-  if (!due) return null;
-  const [a, b] = stageTabs(mode).map((x) => x.label);
-  const w = t.shell.stageNote;
-  return (
-    <div data-testid="stage-note" className="mb-4 flex items-center gap-2 rounded-xl border border-line bg-card py-1 pr-1 pl-3.5 text-meta text-ink-2">
-      <span className="min-w-0 flex-1 py-1">
-        {now === "trip" ? w.trip(a, b) : w.after(a, b)} {wide ? w.restWide(TRIP_ITEM.label, EXPLORE_ITEM.label) : w.restPhone(t.shell.more.title)}
-      </span>
-      <button type="button" onClick={settle} className="min-h-11 shrink-0 px-2.5 font-semibold text-ink underline decoration-line-strong underline-offset-2">
-        {w.dismiss}
-      </button>
-    </div>
-  );
+    if (!ready) return;
+    const seen = readStage();
+    if (seen === now) return;
+    writeStage(now);
+    // A first visit, or back before the trip: nothing to say, only what this device has seen to remember.
+    if (!noteDue(seen, now)) return;
+    const [a, b] = stageTabs(mode).map((x) => x.label);
+    const w = t.shell.stageNote;
+    toast({
+      message: `${now === "trip" ? w.trip(a, b) : w.after(a, b)} ${wide ? w.restWide(TRIP_ITEM.label, EXPLORE_ITEM.label) : w.restPhone(t.shell.more.title)}`,
+      duration: STAGE_NOTE_MS,
+      action: { label: w.dismiss, onClick: () => {} },
+    });
+  }, [ready, mode, now, wide]);
+  return null;
 }
 
 // ------------------------------------------------------------------ mobile

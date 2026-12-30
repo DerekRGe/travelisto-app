@@ -88,7 +88,7 @@ export function Toaster() {
             onFocus={() => pauseToast(item.id)}
             onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && resumeToast(item.id)}
             className={clsx(
-              "pointer-events-auto flex max-w-sm items-center gap-2 rounded-full py-1 pr-1 pl-4 text-sm font-medium shadow-float",
+              "pointer-events-auto flex max-w-sm items-center gap-2 rounded-2xl py-1 pr-1 pl-4 text-sm font-medium shadow-float",
               item.tone === "error" ? "bg-accent text-on-accent" : "bg-ink text-paper",
             )}
           >

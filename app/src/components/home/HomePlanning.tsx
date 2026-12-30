@@ -1,10 +1,10 @@
 import { BookOpen, ChevronRight, Copy, Hotel, Lightbulb, Mail, MapPin, MessageCircleQuestionMark, ShoppingBag, Sparkles, Stamp, Car, UtensilsCrossed, Wallet, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { ALL_NAV_ITEMS, DROP_IDEA_HREF } from "@/app/nav";
 import { t } from "@/i18n";
 import { BeforeTripList } from "@/components/BeforeTripList";
 import { RoleEmptyState } from "@/components/RoleEmptyState";
-import { HeroArt } from "@/components/Motif";
 import { RouteHeroMap } from "@/components/home/RouteHeroMap";
 import { AskEveryoneButton } from "@/components/collab/AskEveryoneButton";
 import { questionAudience, seesQuestion } from "@/shared/idea-questions";
@@ -19,8 +19,8 @@ import { useTripJourney } from "@/lib/trip-journey";
 import { noAssistant } from "@/lib/assistant";
 import { usePeople } from "@/lib/people";
 import { FamilyRequests } from "@/components/home/Family";
-import { DocumentsRow } from "@/components/home/DocumentsRow";
 import { NewInExplore } from "@/components/home/NewInExplore";
+import { useSwitch } from "@/lib/switches";
 import { toast } from "@/lib/toast";
 import { ballotHref } from "@/components/collab/Ballot";
 import { ballotAwaitsMe, useBallots } from "@/lib/ballots";
@@ -33,13 +33,14 @@ import { countdown, useToday, useTripDays, votesNeeded, type VoteGroup } from "@
  * sidebar already reach are not repeated as tiles (S-F9, S-F10). pages/HomePage.tsx picks the Home for the phase and
  * puts <PendingApprovals /> above it.
  */
-export function HomePlanning() {
+export function HomePlanning({ top }: { top?: ReactNode }) {
   const loading = !useContent().data;
-  return <TravelerHome loading={loading} />;
+  return <TravelerHome top={top} loading={loading} />;
 }
 
-function TravelerHome({ loading }: { loading: boolean }) {
+function TravelerHome({ loading, top }: { loading: boolean; top?: ReactNode }) {
   const phase = countdown(useToday()).phase;
+  const quiet = useSwitch("quiet-home");
   // After the trip nothing is left to vote on, drop as an idea or forward as a booking.
   const requests = (
     <>
@@ -53,7 +54,7 @@ function TravelerHome({ loading }: { loading: boolean }) {
   if (phase === "after")
     return (
       <div className="space-y-8 sm:space-y-10">
-        <Hero loading={loading} showNext={false} />
+        <Hero top={top} loading={loading} showNext={false} />
         <AfterTrip />
         {needs}
         {requests}
@@ -62,12 +63,12 @@ function TravelerHome({ loading }: { loading: boolean }) {
     );
   return (
     <div className="space-y-8 sm:space-y-10">
-      <Hero loading={loading} showNext={phase === "before"} />
+      <Hero top={top} loading={loading} showNext={phase === "before"} />
       {requests}
       {/* What planning help found on the trip's sites to search, after what waits for my answer and before my own to-dos (decided 2026-12-10). */}
-      {!loading && <NewInExplore />}
+      {!loading && <NewInExplore plain={quiet} />}
       {needs}
-      <QuickActions />
+      {quiet ? <AlsoOnThisTrip /> : <QuickActions />}
     </div>
   );
 }
@@ -119,22 +120,35 @@ function QuickActions() {
           <ChevronRight size={18} className="shrink-0 text-accent transition-transform duration-(--motion-fast) group-hover:translate-x-0.5" aria-hidden />
         </Link>
         <ForwardBooking />
-        {/* After Forward a booking; alone on its row from 640 px, it spans both columns (F.2 finding.md). */}
-        <DocumentsRow mode="planning" className="sm:odd:last:col-span-2" />
       </div>
       <AlsoHere />
     </section>
   );
 }
 
+/**
+ * The trip's address for booking emails and what to say about it. `known`: the Worker answered; with no address then (email is not set
+ * up, or nobody reads it and there is nowhere to keep its files) nothing is said about email. Not known: offline, and Bookings has it.
+ */
+function useForwardAddress() {
+  const triage = usePeople().state?.triage;
+  const byHand = noAssistant(triage);
+  const address = byHand && !triage?.files_enabled ? undefined : (triage?.bookings_email ?? undefined);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(address ?? "");
+      toast.success(t.collab.forward.copied);
+    } catch {
+      toast.error(t.collab.forward.copyFailed);
+    }
+  };
+  return { address, known: !!triage, copy, tap: byHand ? t.byHand.forward.tap : t.home.forwardTap, body: !address ? t.home.forwardOffline : byHand ? t.byHand.forward.home : t.home.forwardBody };
+}
+
 /** "Forward a booking": the address as a tap-to-copy row. Links to Bookings instead when the address isn't known (offline). */
 export function ForwardBooking() {
-  const state = usePeople().state;
-  const address = state?.triage?.bookings_email;
-  // The worker answered and has no address for this trip (email is not set up): say nothing about email.
-  if (!address && state?.triage) return null;
-  // Where nobody reads it, an email is forwarded for its files: with nowhere to keep them there is nothing to offer.
-  if (noAssistant(state?.triage) && !state?.triage?.files_enabled) return null;
+  const { address, known, copy, body } = useForwardAddress();
+  if (!address && known) return null;
   const icon = (
     <span className="grid size-[44px] shrink-0 place-items-center rounded-full bg-sunken text-ink-2" aria-hidden>
       <Mail size={20} />
@@ -146,25 +160,17 @@ export function ForwardBooking() {
         {icon}
         <span className="min-w-0 flex-1">
           <span className="block font-semibold text-ink">{t.home.forwardTitle}</span>
-          <span className="mt-0.5 block text-sm leading-snug text-ink-2">{t.home.forwardOffline}</span>
+          <span className="mt-0.5 block text-sm leading-snug text-ink-2">{body}</span>
         </span>
         <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />
       </Link>
     );
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(address);
-      toast.success(t.collab.forward.copied);
-    } catch {
-      toast.error(t.collab.forward.copyFailed);
-    }
-  };
   return (
     <div className="card flex min-h-20 items-start gap-3.5 p-4">
       {icon}
       <div className="min-w-0 flex-1">
         <p className="font-semibold text-ink">{t.home.forwardTitle}</p>
-        <p className="mt-0.5 text-sm leading-snug text-ink-2">{noAssistant(state?.triage) ? t.byHand.forward.home : t.home.forwardBody}</p>
+        <p className="mt-0.5 text-sm leading-snug text-ink-2">{body}</p>
         <button
           type="button"
           onClick={copy}
@@ -176,6 +182,66 @@ export function ForwardBooking() {
         </button>
       </div>
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ the quiet strip (quiet-home)
+/**
+ * Ideas and Forward a booking with no box round them (roadmap R.10): two columns between hairlines, a list on a phone. The
+ * booking address is one tap to copy, and is written out on Bookings, so its long line is not on Home. Then the line to the Trip pages.
+ */
+export function AlsoOnThisTrip() {
+  return (
+    <section aria-label={t.home.quickActions}>
+      <ul className="plain-list divide-y divide-line sm:flex sm:divide-x sm:divide-y-0 sm:py-2">
+        <StripItem>
+          <Link to={DROP_IDEA_HREF} className={STRIP_ROW}>
+            <StripWords icon={Lightbulb} title={t.shell.nav.backlog.label} line={t.home.dropIdeaBody} />
+          </Link>
+        </StripItem>
+        <ForwardLine />
+      </ul>
+      <div className="mt-3">
+        <AlsoHere />
+      </div>
+    </section>
+  );
+}
+
+const STRIP_ROW = "press group flex min-h-14 w-full items-start gap-3 py-3 text-left sm:h-full";
+
+function StripItem({ children }: { children: ReactNode }) {
+  return <li className="min-w-0 sm:flex-1 sm:px-5 sm:first:pl-0 sm:last:pr-0">{children}</li>;
+}
+
+function StripWords({ icon: Icon, title, line }: { icon: LucideIcon; title: string; line: string }) {
+  return (
+    <>
+      <Icon size={18} className="mt-0.5 shrink-0 text-ink-3 group-hover:text-accent" aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="block text-copy font-medium text-ink underline-offset-4 group-hover:underline">{title}</span>
+        <span className="mt-0.5 block text-meta leading-snug text-pretty text-ink-3">{line}</span>
+      </span>
+    </>
+  );
+}
+
+function ForwardLine() {
+  const { address, known, copy, tap, body } = useForwardAddress();
+  if (!address && known) return null;
+  return (
+    <StripItem>
+      {address ? (
+        <button type="button" onClick={copy} className={STRIP_ROW}>
+          <StripWords icon={Mail} title={t.home.forwardTitle} line={tap} />
+          <Copy size={14} className="mt-1 shrink-0 text-ink-3 group-hover:text-ink" aria-hidden />
+        </button>
+      ) : (
+        <Link to="/bookings" className={STRIP_ROW}>
+          <StripWords icon={Mail} title={t.home.forwardTitle} line={body} />
+        </Link>
+      )}
+    </StripItem>
   );
 }
 
@@ -314,18 +380,15 @@ function TripHeading() {
 }
 
 /** Countdown and dates over a static map of the route; each city marker is one stay. */
-function Hero({ loading, showNext }: { loading: boolean; showNext: boolean }) {
+function Hero({ loading, showNext, top }: { loading: boolean; showNext: boolean; top?: ReactNode }) {
   const today = useToday();
   const route = routeCities(useCities());
   const journey = useTripJourney();
   return (
     <div className="relative isolate">
-      {/* contour-map band: edge to edge (sidebar to screen edge), behind the map, fading out before "Needs action" */}
+      {/* contour-map band: edge to edge (sidebar to screen edge), from the top of the page, behind the cards and the map, fading out before "Before we go" */}
       <div className="home-backdrop" aria-hidden />
-      {/* the theme's hero drawing coming in from the right edge: balances the text column, never behind text or controls */}
-      <div className="home-hero-art" aria-hidden>
-        <HeroArt className="w-full text-accent" />
-      </div>
+      {top}
     <RouteHeroMap route={route} journey={journey} today={today} className="-mx-4 -mt-4 h-[30rem] sm:-mx-6 lg:mx-0 lg:mt-0 lg:h-[26.25rem]">
       <div className="route-hero-text px-4 pt-5 sm:px-6 sm:pt-7 lg:px-2 @min-[720px]:pt-0">
         <TripHeading />
@@ -366,6 +429,8 @@ function NextUp() {
 // ------------------------------------------------------------------ before we go
 /** At most this many rows on Home; the rest are on Prepare ("See all (n)"). */
 const HOME_CAP = 5;
+/** The same with `quiet-home` (roadmap R.10): enough to show what is next, not a second Prepare. */
+const QUIET_CAP = 3;
 
 /**
  * While planning: the first rows of Prepare's one list of what is left for me to do, book and pay (roadmap D.8,
@@ -377,6 +442,7 @@ export function NeedsAction({ beforeTrip }: { beforeTrip: boolean }) {
   const prep = usePrep();
   const people = usePeople();
   const routeChosen = routeCities(useCities()).length > 0;
+  const quiet = useSwitch("quiet-home");
   if (!beforeTrip) return null;
   if (!routeChosen && rows.length === 0)
     // A new trip is not "all caught up": nothing has been planned, so nothing can be booked yet (S-F25).
@@ -399,7 +465,7 @@ export function NeedsAction({ beforeTrip }: { beforeTrip: boolean }) {
       {ready && rows.length === 0 ? (
         <RoleEmptyState compact words={t.empty.beforeGo} className="card" />
       ) : (
-        <BeforeTripList rows={rows} prep={prep} cap={HOME_CAP} more label={t.prepare.beforeGo} />
+        <BeforeTripList rows={rows} prep={prep} cap={quiet ? QUIET_CAP : HOME_CAP} plain={quiet} more label={t.prepare.beforeGo} />
       )}
     </section>
   );
