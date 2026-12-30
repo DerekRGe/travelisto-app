@@ -3,7 +3,7 @@
  * Roadmap G.9: on a copy whose host runs no assistant (`triage.by_hand`), each screen that elsewhere promises its work says who does it
  * by hand. Each is drawn both ways, so a screen that stops asking fails here.
  */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,6 +16,8 @@ const state = vi.hoisted(() => ({ people: {} as PeopleData, itemStatus: "suggest
 vi.mock("@/lib/people", () => ({ useOptionalPeople: () => state.people, usePeople: () => state.people } satisfies PeopleMock));
 vi.mock("@/lib/clock", () => ({ useNow: () => Date.parse("2026-12-20T10:00:00Z"), onClock: () => () => {}, onWake: () => () => {} }));
 vi.mock("@/lib/items", () => ({ useItemIndex: () => new Map([["hotel-1", { name_en: "Harbour Hotel", status: state.itemStatus }]]) } satisfies ItemsMock));
+const upload = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/place-photo-upload", async (original) => ({ ...(await original<typeof import("@/lib/place-photo-upload")>()), uploadPlacePhoto: upload }));
 vi.mock("@/components/Avatar", () => ({ Avatar: () => null }));
 vi.mock("./collab/Tickets", () => ({ FileRow: () => null }));
 
@@ -43,7 +45,7 @@ const host = (byHand: boolean, over: Partial<NonNullable<PeopleData["state"]>> =
     viewer: { id: "u-1", name: "Alex", admin: false },
     isMe: () => false,
     addBacklog: vi.fn(async () => ({})),
-    state: { backlog: [], bookings: [], closed_bookings: [], photo_requests: [], triage: { bookings_email: "trip@example.org", by_hand: byHand } as TriageStatus, ...over },
+    state: { backlog: [], bookings: [], closed_bookings: [], photo_requests: [], triage: { bookings_email: "trip@example.org", files_enabled: true, by_hand: byHand } as TriageStatus, ...over },
   } as PeopleData;
 };
 const show = (node: ReactNode) => render(<MemoryRouter>{node}</MemoryRouter>).container.textContent ?? "";
@@ -108,6 +110,34 @@ describe("with no assistant", () => {
     // Where an assistant runs, only it says when it has caught up.
     host(false, { bookings: [booking()] });
     expect(show(<BookingWaits />)).toContain("Robotita has not lined the plan up with this booking yet");
+  });
+
+  it("a booking that was replaced is not called cancelled while another one of the item stands", () => {
+    state.itemStatus = "booked";
+    // The new one was made today and is not waiting for anything: it still counts.
+    const fresh = booking({ id: "bk-2", created_at: "2026-12-20T09:00:00.000Z" });
+    host(true, { bookings: [fresh], closed_bookings: [booking({ status: "superseded" })] });
+    expect(show(<BookingWaits />)).toBe("");
+  });
+
+  it("nobody is asked to forward an email where its files have nowhere to go", () => {
+    host(true);
+    state.people.state!.triage!.files_enabled = false;
+    expect(show(<><ForwardStrip /><ForwardBooking /></>)).toBe("");
+    cleanup();
+    host(false);
+    state.people.state!.triage!.files_enabled = false;
+    expect(show(<><ForwardStrip /><ForwardBooking /></>)).toContain("trip@example.org");
+  });
+
+  it("a photo a person adds is sent, as where an assistant runs", async () => {
+    upload.mockResolvedValue("fedcba987654");
+    host(true);
+    show(<PlacePhoto itemId="lx-1" name="The walk" wanted />);
+    fireEvent.click(screen.getByRole("button", { name: t.common.photoRequest.upload }));
+    fireEvent.change(document.querySelector("input[type=file]")!, { target: { files: [new File(["x"], "walk.png", { type: "image/png" })] } });
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
+    expect((upload.mock.calls[0][0] as File).name).toBe("walk.png");
   });
 
   it("a cancelled booking waits only while the plan still shows the item as chosen", () => {

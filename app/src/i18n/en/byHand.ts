@@ -3,7 +3,7 @@
  * assistant's work, saying instead who does it by hand. A screen picks these when `noAssistant()` (src/lib/assistant.ts) is true.
  * A new sentence that promises the assistant's work needs its pair here; byHand.test.ts fails on one that takes the assistant's name.
  */
-import { groupOfThem } from "../count";
+import { groupOfThem, groupOfYou } from "../count";
 
 export const byHand = {
   waits: {
@@ -18,6 +18,21 @@ export const byHand = {
   reachesPlan: "Approving records your answer; the plan does not change yet. Once a proposal passes, a trip owner adds it to the draft, and everyone sees it when the draft is published.",
   /** Under "Drop an idea". */
   flow: "Drop an idea → everyone can react → a trip owner adds it to the plan.",
+  /** The group's rule on an open proposal, laid over `collab.approval`: it says when the proposal passes, not that it then goes in. */
+  rule: {
+    ifNobody: (by: string) => `If nobody asks for changes ${by}, this passes.`,
+    needsAll: (n: number) => `This passes once ${groupOfYou(n)} approve.`,
+    onHold: (names: string) => `On hold: ${names} asked for changes. It passes once that's settled.`,
+    ifMajority: (by: string) => `If more of you approve than ask for changes ${by}, this passes. If nobody has answered, it waits.`,
+    waitsForAnswers: "Waiting for answers. It passes as soon as more of you approve than ask for changes.",
+    notEnoughApprovals: (names: string) => `On hold: ${names} asked for changes, and as many asked as approved. It passes once more of you approve.`,
+    needsAllAt: (n: number, by: string) => `This passes only if ${groupOfYou(n)} approve ${by}.`,
+  },
+  /** The same on Home, laid over `collab.pending`. */
+  pending: {
+    goesIn: (by: string) => `Next one passes ${by}`,
+    goesInMajority: (by: string) => `Next one can pass ${by}`,
+  },
   approvals: {
     /** Four steps, like `collab.approvalsPage.steps`: the third is followed by the group's rules. */
     steps: [
@@ -33,6 +48,10 @@ export const byHand = {
     approvedToast: "Approved. It is not in the plan yet: add it in Edit plan, then publish.",
     approvedBy: (name: string) => `${name} approved it. A trip owner adds it to the draft next.`,
     approvedByOwner: "A trip owner approved it, and adds it to the draft next.",
+    /** One with nothing left to add: a look or an icon, saved as it was approved, or a change already in the plan. */
+    doneToast: "Approved.",
+    doneBy: (name: string) => `${name} approved it.`,
+    doneByOwner: "A trip owner approved it.",
   },
   suggest: {
     sent: "Suggestion sent. Everyone can see it on Ideas.",
@@ -48,12 +67,13 @@ export const byHand = {
     forwardedBy: (user: string, ago: string) => `Forwarded by ${user} ${ago}`,
     home: "Email any confirmation here to keep its files with the trip. Then add the booking in Bookings.",
     dialog: (address: string) => `Send it to ${address} to keep its files with the trip. Then fill in the booking below.`,
-    dialogNoAddress: "Fill in the booking below. You can add the confirmation as a file.",
     offline: "Needs a connection.",
   },
   firstStep: "Or fill in the trip profile first.",
   /** After a new trip is made. */
   newTripNext: "Open the trip and add the first places in Edit plan.",
+  /** Under "Change who's going" on a booking. */
+  partyHint: "We expect a booking for just these people. Anyone without a ticket stays on the list.",
   whereHint: "It shows with the event.",
   photo: "Nobody looks for photos on their own here. You can add your own.",
   /** The trip profile's sentences, laid over `profile` (src/lib/by-hand-profile.ts). */

@@ -24,11 +24,13 @@ import { WAIT_DAYS, waitedOver } from "@/shared/waits";
  */
 export function useForwardedEmails() {
   const people = usePeople();
-  const address = people.state?.triage?.bookings_email ?? undefined;
+  const given = people.state?.triage?.bookings_email ?? undefined;
   const emails = people.emails;
   const pending = emails.filter((e) => !e.synced_at);
   const done = emails.filter((e) => e.synced_at);
   const byHand = noAssistant(people.state?.triage);
+  // With no assistant to read an email, forwarding is worth it for its files alone: with nowhere to keep them, nobody is asked to.
+  const address = byHand && !people.state?.triage?.files_enabled ? undefined : given;
   const enabled = !people.isFamily && (!!address || emails.length > 0);
   return { enabled, address, emails, pending, done, byHand };
 }

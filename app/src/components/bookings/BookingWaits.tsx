@@ -27,7 +27,10 @@ export function BookingWaits() {
   const active = (people.state?.bookings ?? []).filter((b) => unsynced(b) && waitedOver(sinceOf(b), WAIT_DAYS.booking, now));
   const closed = (people.state?.closed_bookings ?? []).filter((b) => unsynced(b) && waitedOver(sinceOf(b), WAIT_DAYS.cancelled, now));
   if (!active.length && !closed.length) return null;
-  return <WaitingList active={active} closed={closed} byHand={noAssistant(people.state?.triage)} />;
+  const byHand = noAssistant(people.state?.triage);
+  // Replaced, not cancelled: another booking of the item stands, so the plan is right to show it.
+  const booked = new Set((people.state?.bookings ?? []).map((b) => b.target_id));
+  return <WaitingList active={active} closed={byHand ? closed.filter((b) => !booked.has(b.target_id)) : closed} byHand={byHand} />;
 }
 
 function WaitingList({ byHand, ...all }: { active: BookingReport[]; closed: BookingReport[]; byHand: boolean }) {

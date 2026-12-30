@@ -94,8 +94,8 @@ function closedText(st: ReturnType<typeof changesetState>, total: number) {
  * approve." Then "On hold: …", a tie, or how it closed. The time comes from `closeWhen` (a clock time only inside the
  * last 24 hours; dated days as "the end of Fri 20 Nov (trip time)").
  */
-export function RuleLine({ cs, st, now, total }: { cs: Changeset; st: ReturnType<typeof changesetState>; now: number; total: number }) {
-  const a = t.collab.approval;
+export function RuleLine({ cs, st, now, total, byHand = false }: { cs: Changeset; st: ReturnType<typeof changesetState>; now: number; total: number; byHand?: boolean }) {
+  const a = byHand ? { ...t.collab.approval, ...t.byHand.rule } : t.collab.approval;
   const r = st.rule;
   if (r.applied) return null; // "In the plan since …" says it
   const words = closeWhen(r.closesAt, now);
@@ -235,7 +235,7 @@ export function ApprovalCard({ cs }: { cs: Changeset }) {
         </div>
       </header>
 
-      <RuleLine cs={cs} st={st} now={now} total={total} />
+      <RuleLine cs={cs} st={st} now={now} total={total} byHand={noAssistant(people.state?.triage)} />
       {/* Passed and still not in the draft after days (roadmap O.10g): what it waits for, and what a trip owner can do by hand. */}
       {st.rule.passed && !st.rule.applied && waitedOver(st.rule.closedAt, WAIT_DAYS.passed, now) && (
         <p data-passed-waiting={cs.id} className="-mt-2 rounded-lg bg-highlight-soft px-3 py-2 text-sm text-ink-2">

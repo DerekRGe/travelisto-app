@@ -12,6 +12,19 @@ export const byHand: typeof en = {
   },
   reachesPlan: "Aprobar guarda tu respuesta; el plan todavía no cambia. Cuando una propuesta pasa, quien organiza el viaje la agrega al borrador, y todos la ven cuando se publica el borrador.",
   flow: "Comparte una idea → todos pueden reaccionar → quien organiza el viaje la agrega al plan.",
+  rule: {
+    ifNobody: (by) => `Si nadie pide cambios ${by}, esto pasa.`,
+    needsAll: (n) => `Esto pasa cuando ${groupOfAll(n)} la aprueben.`,
+    onHold: (names) => `En pausa: ${names} pidió cambios. Pasa cuando eso se resuelva.`,
+    ifMajority: (by) => `Esto pasa ${by} si más personas la aprueban que las que piden cambios. Si nadie ha respondido, espera.`,
+    waitsForAnswers: "Esperando respuestas. Pasa en cuanto más de ustedes la aprueben que los que piden cambios.",
+    notEnoughApprovals: (names) => `En pausa: ${names} pidió cambios, y pidieron cambios tantos como aprobaron. Pasa cuando más de ustedes la aprueben.`,
+    needsAllAt: (n, by) => `Esto pasa solo si ${groupOfAll(n)} lo aprueban ${by}.`,
+  },
+  pending: {
+    goesIn: (by) => `La próxima pasa ${by}`,
+    goesInMajority: (by) => `La próxima puede pasar ${by}`,
+  },
   approvals: {
     steps: [
       { title: "Comparte una idea", body: "Un TikTok, un restaurante, un hotel o un cambio, en la página de Ideas." },
@@ -26,6 +39,9 @@ export const byHand: typeof en = {
     approvedToast: "Aprobado. Todavía no está en el plan: agrégalo en Editar plan y publícalo.",
     approvedBy: (name) => `${name} lo aprobó. Ahora quien organiza el viaje lo agrega al borrador.`,
     approvedByOwner: "Quien organiza el viaje lo aprobó, y ahora lo agrega al borrador.",
+    doneToast: "Aprobado.",
+    doneBy: (name) => `${name} lo aprobó.`,
+    doneByOwner: "Quien organiza el viaje lo aprobó.",
   },
   suggest: {
     sent: "Sugerencia enviada. Todos la pueden ver en Ideas.",
@@ -40,11 +56,11 @@ export const byHand: typeof en = {
     forwardedBy: (user, ago) => `Reenviado por ${user} ${ago}`,
     home: "Manda cualquier confirmación a esta dirección para guardar sus archivos con el viaje. Luego agrega la reservación en Reservaciones.",
     dialog: (address) => `Envíalo a ${address} para guardar sus archivos con el viaje. Luego llena la reservación aquí abajo.`,
-    dialogNoAddress: "Llena la reservación aquí abajo. Puedes agregar la confirmación como archivo.",
     offline: "Necesita conexión.",
   },
   firstStep: "O llena primero el perfil del viaje.",
   newTripNext: "Abre el viaje y agrega los primeros lugares en Editar plan.",
+  partyHint: "Esperamos una reservación solo para estas personas. Quien no tenga boleto sigue en la lista.",
   whereHint: "Se ve con el evento.",
   photo: "Aquí nadie busca fotos por su cuenta. Puedes agregar la tuya.",
   profile: {

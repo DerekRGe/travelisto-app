@@ -291,6 +291,26 @@ describe("a suggested trip icon (roadmap 5.13)", () => {
     expect(order).toEqual(["icon", "approve"]);
   });
 
+  it("where no assistant runs, an icon is in use once approved: no edit is asked for (roadmap G.9)", async () => {
+    clock.now = Date.parse(PUB) + 3_600_000;
+    state.byHand = true;
+    state.me = "Alex";
+    state.admin = true;
+    net.api.mockResolvedValue({});
+    card(cs({ icon: ICON, changes: undefined }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Use this icon and approve/ }));
+    });
+    expect(state.approve.mock.calls[0].at(-1)).toEqual({ toast: "Approved." });
+    cleanup();
+    state.approvals = [{ changeset_id: "2026-12-05-01", user: "Alex", decision: "approve", created_at: "2026-12-05T03:00:00Z" }];
+    const status = (over: Partial<Changeset>) => card(cs(over)).container.querySelector("[data-rule]")?.textContent;
+    expect(status({ icon: ICON, changes: undefined })).toBe("Alex approved it.");
+    cleanup();
+    // A change that is in the plan already has nothing left either.
+    expect(status({ accepted_on: "2026-12-06" })).toBe("Alex approved it.");
+  });
+
   it("an icon that is no longer stored: said plainly, and no approval is recorded for it", async () => {
     clock.now = Date.parse(PUB) + 3_600_000;
     state.me = "Alex";

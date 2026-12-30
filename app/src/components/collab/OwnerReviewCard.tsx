@@ -100,7 +100,10 @@ export function OwnerReviewCard({ cs }: { cs: Changeset }) {
   const st = changesetState(cs, people, now);
   const r = st.rule;
   const o = t.collab.ownerReview;
-  const said = noAssistant(people.state?.triage) ? t.byHand.approvals : o;
+  const byHand = noAssistant(people.state?.triage) ? t.byHand.approvals : undefined;
+  // A look or an icon is saved as it is approved, and an applied change is in the plan already: no edit is left for the owner.
+  const nothingLeft = st.rule.applied || (!!(cs.look || cs.icon) && !cs.changes?.length);
+  const said = !byHand ? o : nothingLeft ? { approvedToast: byHand.doneToast, approvedBy: byHand.doneBy, approvedByOwner: byHand.doneByOwner } : byHand;
   const owner = !!people.me?.admin;
   const open = !r.closed;
   const [declining, setDeclining] = useState(false);

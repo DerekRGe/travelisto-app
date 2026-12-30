@@ -483,17 +483,17 @@ export function BookingReportDialog({
         {attempt > 0 && <ErrorSummary key={attempt} items={errorItems(errors)} />}
         {!editing && (
           <section aria-label={t.money.bookings.forwardTitle} className="grid gap-2.5">
-            <div className="rounded-2xl border border-line px-3.5 py-3">
+            {(forward.address || !forward.byHand) && <div className="rounded-2xl border border-line px-3.5 py-3">
               <p className="flex items-center gap-2 text-sm font-semibold text-ink">
                 <Mail size={16} className="shrink-0 text-accent" aria-hidden /> {t.money.bookings.forwardTitle}
               </p>
-              <p className="mt-1 text-meta leading-snug text-ink-2">{forward.byHand ? (forward.address ? t.byHand.forward.dialog(forward.address) : t.byHand.forward.dialogNoAddress) : forward.address ? t.money.bookings.forwardBody(forward.address) : t.money.bookings.forwardBodyNoAddress}</p>
+              <p className="mt-1 text-meta leading-snug text-ink-2">{forward.byHand && forward.address ? t.byHand.forward.dialog(forward.address) : forward.address ? t.money.bookings.forwardBody(forward.address) : t.money.bookings.forwardBodyNoAddress}</p>
               {forward.address && (
                 <button type="button" onClick={() => copyAddress(forward.address!)} className="btn btn-secondary btn-sm mt-2">
                   <Copy size={14} aria-hidden /> {t.money.bookings.copyAddress}
                 </button>
               )}
-            </div>
+            </div>}
             {filesEnabled && (
               <div className="rounded-2xl border border-line px-3.5 py-3">
                 <p className="flex items-center gap-2 text-sm font-semibold text-ink">

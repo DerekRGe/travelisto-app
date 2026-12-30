@@ -196,6 +196,35 @@ describe("ApprovalCard", () => {
 });
 
 describe("where no assistant runs (roadmap G.9)", () => {
+  it("an open proposal and Home's strip say when it passes, never that it goes into the draft", () => {
+    clock.now = Date.parse(PUB) + H;
+    const said = () => {
+      const texts = [[], [ans("Casey", "changes")]].map((answers) => {
+        state.approvals = answers;
+        const text = rule(card(cs()).container)?.textContent;
+        cleanup();
+        return text;
+      });
+      state.approvals = [];
+      state.changesets = [cs()];
+      const home = render(<MemoryRouter><PendingApprovals /></MemoryRouter>).container.querySelector("[data-deadline]")?.textContent;
+      cleanup();
+      return [...texts, home];
+    };
+    const mask = (texts: (string | null | undefined)[]) => texts.map((x) => x?.replace(/by .*?(?=, this|$)/, "by DAY"));
+    expect(mask(said())).toEqual([
+      "If more of you approve than ask for changes by DAY, this goes into the draft. If nobody has answered, it waits.",
+      "On hold: Casey asked for changes, and as many asked as approved. It goes into the draft once more of you approve.",
+      "Next one can go into the draft by DAY",
+    ]);
+    state.triage = { enabled: false, by_hand: true };
+    expect(mask(said())).toEqual([
+      "If more of you approve than ask for changes by DAY, this passes. If nobody has answered, it waits.",
+      "On hold: Casey asked for changes, and as many asked as approved. It passes once more of you approve.",
+      "Next one can pass by DAY",
+    ]);
+  });
+
   it("the last approval, and a proposal that passed days ago, name the trip owner", () => {
     state.triage = { enabled: false, by_hand: true };
     clock.now = Date.parse(PUB) + H;

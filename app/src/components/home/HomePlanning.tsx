@@ -133,6 +133,8 @@ export function ForwardBooking() {
   const address = state?.triage?.bookings_email;
   // The worker answered and has no address for this trip (email is not set up): say nothing about email.
   if (!address && state?.triage) return null;
+  // Where nobody reads it, an email is forwarded for its files: with nowhere to keep them there is nothing to offer.
+  if (noAssistant(state?.triage) && !state?.triage?.files_enabled) return null;
   const icon = (
     <span className="grid size-[44px] shrink-0 place-items-center rounded-full bg-sunken text-ink-2" aria-hidden>
       <Mail size={20} />

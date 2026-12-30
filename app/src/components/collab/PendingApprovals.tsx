@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { ChevronRight, Clock } from "lucide-react";
 import { Link } from "react-router";
 import { t } from "@/i18n";
+import { noAssistant } from "@/lib/assistant";
 import { useNow } from "@/lib/clock";
 import { useContent } from "@/lib/content";
 import { usePeople, type PeopleApi } from "@/lib/people";
@@ -31,7 +32,7 @@ export function PendingApprovals({ className }: { className?: string }) {
   if (!list.length) return null;
   const first = list[0];
   const p = t.collab.pending;
-  const when = pendingWhen(first.cs.options ? "decision" : "proposal", first.st.rule, now);
+  const when = pendingWhen(first.cs.options ? "decision" : "proposal", first.st.rule, now, noAssistant(people.state?.triage));
   return (
     <Link
       to={`/approvals#${first.cs.id}`}
@@ -64,8 +65,8 @@ export function PendingApprovals({ className }: { className?: string }) {
  * The first proposal's deadline, in the same words as its card (closeWhen): "Next one goes into the plan by Fri 20 Nov",
  * "Next one closes at 6 pm today", "On hold: changes asked for". Undefined when there's no deadline.
  */
-export function pendingWhen(kind: "proposal" | "decision", rule: ReturnType<typeof changesetState>["rule"], now: number): string | undefined {
-  const p = t.collab.pending;
+export function pendingWhen(kind: "proposal" | "decision", rule: ReturnType<typeof changesetState>["rule"], now: number, byHand = false): string | undefined {
+  const p = byHand ? { ...t.collab.pending, ...t.byHand.pending } : t.collab.pending;
   if (rule.ownerDecides) return p.ownerDecides;
   if (rule.state === "blocked") return p.onHold;
   if (rule.deferred) return t.collab.approval.waitsForAnswersBadge; // "majority" rule: nobody has answered yet

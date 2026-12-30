@@ -18,7 +18,7 @@ const people = {
   isFamily: false,
   travelers: ["Alex", "Blair", "Casey"],
   emails: [] as PeopleData["emails"],
-  state: { bookings: [], closed_bookings: [], refunds: [], triage: { bookings_email: "bookings@trip.example", files_enabled: true, by_hand: false as boolean } },
+  state: { bookings: [], closed_bookings: [], refunds: [], triage: { bookings_email: "bookings@trip.example", files_enabled: true as boolean, by_hand: false as boolean } },
   bookingsFor: () => [] as BookingsData,
   reportBooking,
   editBooking,
@@ -121,8 +121,16 @@ describe("I booked this: the short form", () => {
       people.online = false;
       open();
       expect(screen.getByText("Needs a connection.")).toBeInTheDocument();
+      cleanup();
+      // Nowhere to keep a file: neither way to add one is offered, only the fields.
+      people.state.triage.files_enabled = false;
+      open();
+      expect(screen.queryByText("Forward the confirmation email")).toBeNull();
+      expect(document.querySelector('input[type="file"]')).toBeNull();
+      expect(screen.getByLabelText("Confirmation number")).toBeVisible();
     } finally {
       people.state.triage.by_hand = false;
+      people.state.triage.files_enabled = true;
       people.online = true;
     }
   });

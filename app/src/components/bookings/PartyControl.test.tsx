@@ -10,8 +10,9 @@ import type { PeopleData, PeopleMock } from "@/test/typed-mocks";
 const write = vi.fn(async () => ({}));
 let saved: BookingParty[] = [];
 let traveler = true;
+let byHand = false;
 vi.mock("@/lib/people", () => ({
-  usePeople: () => ({ isTraveler: traveler, readOnly: false, me: { name: "Blair" }, state: { booking_parties: saved }, write } satisfies PeopleData),
+  usePeople: () => ({ isTraveler: traveler, readOnly: false, me: { name: "Blair" }, state: { booking_parties: saved, triage: { enabled: false, running: false, by_hand: byHand } }, write } satisfies PeopleData),
 } satisfies PeopleMock));
 const { PartyControl } = await import("./PartyControl");
 const { bookingPartyWrite } = await import("@/lib/booking-party-write");
@@ -22,6 +23,7 @@ afterEach(() => {
   vi.clearAllMocks();
   saved = [];
   traveler = true;
+  byHand = false;
 });
 
 describe("who is going", () => {
@@ -44,6 +46,18 @@ describe("who is going", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change who's going" }));
     fireEvent.click(screen.getByRole("button", { name: "Back to everyone on it" }));
     expect(write).toHaveBeenCalledWith(bookingPartyWrite, { item_id: "h-1", traveler_ids: null }, { toast: "Back to everyone on it" });
+  });
+
+  it("says a forwarded confirmation is checked only where an assistant runs (roadmap G.9)", () => {
+    const { container } = render(<PartyControl entry={hotel} />);
+    fireEvent.click(screen.getByRole("button", { name: "Change who's going" }));
+    expect(container.textContent).toContain("A forwarded confirmation is checked against them");
+    cleanup();
+    byHand = true;
+    const none = render(<PartyControl entry={hotel} />).container;
+    fireEvent.click(screen.getByRole("button", { name: "Change who's going" }));
+    expect(none.textContent).toContain("Anyone without a ticket stays on the list.");
+    expect(none.textContent).not.toContain("forwarded");
   });
 
   it("will not save nobody", () => {
