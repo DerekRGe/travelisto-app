@@ -2,6 +2,17 @@
 
 Newest first. Add an entry whenever the maintainer decides something (`/record-decision`), and update every doc it affects in the same commit. Do not rewrite old entries; add a new one that replaces them and say which.
 
+## 2026-12-30 — How the paid test review behaves at its edges
+
+Taken on the maintainer's standing rule to follow the clear recommendation and record it, for him to confirm or reverse (roadmap V.9 to V.13). The rules themselves are in the headers of `.github/workflows/test-review.yml` and `app/scripts/test-review-gate.ts`.
+
+- **A waiver covers one commit.** It says "I read this", and nobody has read a later one.
+- **A review that crashes counts as paid** unless it is certain no model was called, so a fault can never pay again and again.
+- **The review runs only on GitHub's runners,** also where `CI_RUNNER_MODE` is `local`: it is one request, not a test run, and the paid key stays off the machine that runs pull requests' code. Replaces, from 2026-12-18, "it runs on the local runner while that is how the repository runs": the repository is public now, and GitHub's runners are free there.
+- **An outside contributor's pull request that changes tests waits for the maintainer.** Answers what 2026-12-18 left for O.23. Whether the review is on in the public repository stays open: it is off until the maintainer sets `TEST_REVIEW_PROVIDER`.
+- **Through Copilot, a review steps up by effort on the same model,** as decided 2026-12-18: on 2026-12-29 the maintainer's plan still offered no larger Gemini.
+- **New Copilot models are read from GitHub's public documentation data,** since GitHub documents no way to list a plan's models with a token. So the issue says to check that the plan has a model before trying it.
+
 ## 2026-12-29 — Mutation testing keeps an issue of its own, and brings two more npm overrides
 
 Both taken on the maintainer's standing rule to follow the clear recommendation and record it, for him to confirm or reverse (roadmap V.7).

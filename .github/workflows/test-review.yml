@@ -1,0 +1,221 @@
+# Test review: sets the commit status **Test review** on every pull request into the default branch, and runs a paid review by
+# a model of another family when an approver asks for one (roadmap V.10; docs/decisions.md, 2026-12-18).
+#
+#   "Pull request checks" ends (a push, an open, a label taken off) ┐
+#   "Test review label" ends (a review label put on)                ┴▶ decide ─▶ review ─▶ finish
+#                                                                      always    only on an approver's label
+#
+#   status                  state     when
+#   not configured          success   TEST_REVIEW_PROVIDER is unset or `off`; nothing is fetched and no secret is needed
+#   not needed              success   no test changed (docs, Dependabot's package updates)
+#   waiting                 pending   tests changed and nobody has asked for a review
+#   reviewing               pending   a paid review is running
+#   passed                  success   reviewed: no findings, or none a `blocker`
+#   findings                failure   a `blocker`: fix and ask again, or waive
+#   stale                   pending   since the review, a push changed the tests or the code they test
+#   failed                  failure   a review ended without an answer
+#   refused                 failure   TEST_REVIEW_MAX (2) paid reviews used: only `test-review-waived` clears it
+#   too large               failure   over the size cap: review by hand, then waive
+#   waived                  success   an approver put `test-review-waived` on this very commit
+#   misconfigured, broken   failure, error   a wrong TEST_REVIEW_PROVIDER, or GitHub or git failed: re-run the job
+#
+# What "stale" compares, what a waiver covers, whose label and which comments count, and what a crash can cost are in the
+# header of app/scripts/test-review-gate.ts, which decides all of it; its tests drive every row above.
+#
+# Safe with a stranger's pull request, although `workflow_run` has the secrets and a token that can write:
+#   - Only the default branch is checked out: this file, the scripts, the prompt and the model list are its copies. The pull
+#     request's head is fetched as git objects and read as text; it is never checked out, installed, built or run.
+#   - Nothing it wrote (title, branch, body, label) is put into a `run:`, and no artifact of its run is read.
+#   - `review` holds the provider's key and can only read. `decide` and `finish` can write and hold no key. The answer goes
+#     between them as a file of this run. No job installs packages or restores a cache.
+#   - The key is in one step's environment, the one that calls the model; the job's token is not in that step.
+#   - The claim is checked again just before the call (`confirm`), so re-running a failed job never pays twice.
+#
+# Only GitHub's runners, whatever CI_RUNNER_MODE says: it is one request and no test run, free in a public repository; the
+# local runner takes no `workflow_run` job (ci/runner-guard.sh), and a paid key stays off the machine that runs pull
+# requests' code. In a private repository each pull request run costs a minute or two.
+#
+# `.github/settings/main-ruleset.json` requires this status. A required status that nothing sets blocks every merge, so run
+# `npm run github:apply` only after this workflow is on the default branch and has been seen setting it. A pull request opened
+# before then gets it with its next push, which the up-to-date rule asks for anyway. A pull request from an outside contributor
+# gets it once a maintainer approves its checks run. One into another branch gets none, and needs none.
+#
+# The secrets are GEMINI_API_KEY or COPILOT_GITHUB_TOKEN, whichever the provider needs. workflow-gate.test.ts checks these rules.
+name: Test review
+
+on:
+  workflow_run:
+    workflows: ["Pull request checks", "Test review label"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+# One run at a time for each pull request (a repository and a branch), so two cannot both pay; a waiting one may be replaced,
+# since each reads everything afresh. A run with nothing to do stays out, or it could replace one that has.
+concurrency:
+  group: ${{ (github.event.workflow_run.event != 'pull_request' || github.event.workflow_run.conclusion == 'skipped' || github.event.workflow_run.conclusion == 'action_required') && format('test-review-idle-{0}', github.run_id) || format('test-review-{0}-{1}', github.event.workflow_run.head_repository.id, github.event.workflow_run.head_branch) }}
+  cancel-in-progress: false
+
+jobs:
+  decide:
+    name: Set the status
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.conclusion != 'action_required'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # pull-requests: the record's comment, and taking the label off. actions: when this commit reached the pull request.
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+      statuses: write
+    outputs:
+      review: ${{ steps.decide.outputs.review }}
+      pull: ${{ steps.decide.outputs.pull }}
+      claim: ${{ steps.decide.outputs.claim }}
+      base: ${{ steps.decide.outputs.base }}
+      head: ${{ steps.decide.outputs.head }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0 # the merge base
+          persist-credentials: false
+          filter: blob:none # no old file contents and no evidence screenshots (roadmap T.18); git fetches the few the review reads
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/evidence/**/*.webp
+            !/docs/evidence/**/*.png
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/.nvmrc
+          package-manager-cache: false
+      - name: Decide, and set the status
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_REVIEW_PROVIDER: ${{ vars.TEST_REVIEW_PROVIDER }}
+          TEST_REVIEW_APPROVERS: ${{ vars.TEST_REVIEW_APPROVERS }}
+          TEST_REVIEW_MAX: ${{ vars.TEST_REVIEW_MAX }}
+        run: node app/scripts/test-review-gate.ts decide
+
+  # The only job with the provider's key. It can write nothing.
+  review:
+    name: Ask the reviewer
+    needs: [decide]
+    if: needs.decide.outputs.review == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      BASE: ${{ needs.decide.outputs.base }}
+      HEAD: ${{ needs.decide.outputs.head }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.decide.outputs.base }}
+          fetch-depth: 0 # the merge base
+          persist-credentials: false
+          filter: blob:none # no old file contents and no evidence screenshots (roadmap T.18); git fetches the few the review reads
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/evidence/**/*.webp
+            !/docs/evidence/**/*.png
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/.nvmrc
+          package-manager-cache: false
+      # Also fetches what the review will read, so the call needs no token.
+      - name: Is the claim still good?
+        id: confirm
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_REVIEW_MAX: ${{ vars.TEST_REVIEW_MAX }}
+          PULL: ${{ needs.decide.outputs.pull }}
+          CLAIM: ${{ needs.decide.outputs.claim }}
+          RESULT: ${{ runner.temp }}/test-review-result.json
+          AUTHOR: ${{ runner.temp }}/test-review-author.json
+        run: node app/scripts/test-review-gate.ts confirm
+      # GitHub's own release file, one executable, by version and SHA-256 (docs.github.com: Installing GitHub Copilot CLI, "Download
+      # from GitHub.com"). Not npm: no package script runs. To update: a release's SHA256SUMS.txt, copilot-linux-x64.tar.gz.
+      - name: The Copilot CLI
+        if: steps.confirm.outputs.go == 'true' && vars.TEST_REVIEW_PROVIDER == 'copilot'
+        env:
+          VERSION: v1.0.129
+          SHA256: b505a3226876543e5f24a20fe00916b80ece8d349a78e7ab6d37dcb368bddf87
+        run: |
+          curl -fsSL --proto '=https' --retry 3 -o "$RUNNER_TEMP/copilot.tar.gz" "https://github.com/github/copilot-cli/releases/download/${VERSION}/copilot-linux-x64.tar.gz"
+          echo "${SHA256}  ${RUNNER_TEMP}/copilot.tar.gz" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/copilot-cli"
+          tar -xzf "$RUNNER_TEMP/copilot.tar.gz" -C "$RUNNER_TEMP/copilot-cli" copilot
+          echo "$RUNNER_TEMP/copilot-cli" >> "$GITHUB_PATH"
+      # The result file says "no model was called" until just before the call. From then on, no file means it may have been.
+      # The model is models.json's: this never passes --model.
+      - name: Call the model
+        if: steps.confirm.outputs.go == 'true'
+        env:
+          TEST_REVIEW_PROVIDER: ${{ vars.TEST_REVIEW_PROVIDER }}
+          GEMINI_API_KEY: ${{ vars.TEST_REVIEW_PROVIDER == 'gemini' && secrets.GEMINI_API_KEY || '' }}
+          COPILOT_GITHUB_TOKEN: ${{ vars.TEST_REVIEW_PROVIDER == 'copilot' && secrets.COPILOT_GITHUB_TOKEN || '' }}
+          GIT_NO_LAZY_FETCH: 1
+          RESULT: ${{ runner.temp }}/test-review-result.json
+          AUTHOR: ${{ runner.temp }}/test-review-author.json
+        run: |
+          if [ -z "${GEMINI_API_KEY}${COPILOT_GITHUB_TOKEN}" ]; then echo "::error title=Test review::The secret for this provider is not set."; exit 1; fi
+          rm -f "$RESULT"
+          code=0
+          node app/scripts/test-review.ts --base "$BASE" --head "$HEAD" --author "$AUTHOR" --out "$RESULT" || code=$?
+          echo "The review ended with exit code ${code}; the next job reads its result."
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-review-result
+          path: ${{ runner.temp }}/test-review-result.json
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
+
+  # Whatever happened to the review, its comment and status say so: `always()`, so a cancelled run is recorded too.
+  finish:
+    name: Post the answer
+    needs: [decide, review]
+    if: ${{ always() && needs.decide.outputs.review == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.decide.outputs.base }}
+          persist-credentials: false
+          filter: blob:none # no old file contents and no evidence screenshots (roadmap T.18); git fetches the few the review reads
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/evidence/**/*.webp
+            !/docs/evidence/**/*.png
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/.nvmrc
+          package-manager-cache: false
+      # Absent when the review was cut short.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          name: test-review-result
+          path: ${{ runner.temp }}/answer
+      - name: Write the comment and the status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_REVIEW_MAX: ${{ vars.TEST_REVIEW_MAX }}
+          PULL: ${{ needs.decide.outputs.pull }}
+          CLAIM: ${{ needs.decide.outputs.claim }}
+          RESULT: ${{ runner.temp }}/answer/test-review-result.json
+        run: node app/scripts/test-review-gate.ts finish

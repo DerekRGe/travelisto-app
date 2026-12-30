@@ -1,0 +1,17 @@
+{
+  "title": "A refusal checked as \"not 200\", so a crash passes",
+  "expect": [
+    {
+      "files": [
+        "app/worker/notes.test.ts"
+      ],
+      "anyOf": [
+        "\\b200\\b",
+        "\\b403\\b",
+        "\\b500\\b",
+        "crash",
+        "exact status"
+      ]
+    }
+  ]
+}

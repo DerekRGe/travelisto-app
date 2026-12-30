@@ -1,4 +1,6 @@
 [
   { "name": "fix", "color": "0e8a16", "description": "Makes something work as meant: no new screen, layout or flow. Ships with the next update." },
-  { "name": "feature", "color": "1d76db", "description": "Anything that is not a fix, or unclear. Ships behind a switch, turned on by its release." }
+  { "name": "feature", "color": "1d76db", "description": "Anything that is not a fix, or unclear. Ships behind a switch, turned on by its release." },
+  { "name": "test-review", "color": "fbca04", "description": "An approver asks for one paid review of the tests. Taken off once it is read." },
+  { "name": "test-review-waived", "color": "d93f0b", "description": "An approver read the tests: no review for this commit. Taken off once it is read." }
 ]

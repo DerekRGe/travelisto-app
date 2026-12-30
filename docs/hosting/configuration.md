@@ -103,3 +103,13 @@ These are not Worker settings. The Worker holds no image key and makes no image:
 - `IMAGE_PROVIDER` (optional): `gemini` or `openai`. Unset: whichever key is present, Gemini first. The named provider's key must be set, or the icon is skipped.
 - `OPENAI_API_KEY`: the same command with `IMAGE_PROVIDER=openai`: one image from OpenAI's Image API (1024x1024, medium quality), sent only in the `Authorization` header. Neither key set: the skill skips the icon.
 - `OPENAI_IMAGE_MODEL` (optional): which OpenAI image model. Unset: `gpt-image-2.6-flare`.
+
+## GitHub Actions settings for the test review
+
+These are not Worker settings either. They are your repository's Actions variables and secrets (Settings, Secrets and variables, Actions), read only by the [test review](../development/testing.md#the-second-opinion). The order to set them in: [self-hosting.md](self-hosting.md#the-test-review).
+
+- `TEST_REVIEW_PROVIDER` (variable): `off`, `gemini` or `copilot`. Unset: `off`. Any other value fails the **Test review** status. It also turns on the monthly look for new models.
+- `TEST_REVIEW_APPROVERS` (variable, optional): logins, apart by commas or spaces, whose label starts or waives a review. Unset: the repository's owner.
+- `TEST_REVIEW_MAX` (variable, optional): paid reviews for one pull request. Unset, or not a number of one or two digits: 2.
+- `GEMINI_API_KEY` (secret): the Google AI Studio key, for `gemini`. It is a separate copy from the routine environment's key of the same name, above.
+- `COPILOT_GITHUB_TOKEN` (secret): a fine-grained token with Copilot Requests, for `copilot`.

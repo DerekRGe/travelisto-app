@@ -3,8 +3,10 @@
 # On GitHub's runners (CI_RUNNER_MODE unset or "hosted"):
 #
 #   changes ─▶ Verify ─┬ check         ┐
-#                      ├ worker-tests  ┼─▶ PR gate: the one check the `main` ruleset requires
+#                      ├ worker-tests  ┼─▶ PR gate: required by the `main` ruleset
 #                      └ smoke         ┘
+#
+# The ruleset's other required status, `Test review`, is set by test-review.yml when a run of this workflow ends.
 #
 # On the local runner (CI_RUNNER_MODE "local"), `PR gate` is the only job: it works out the scope and runs the checks
 # itself, in one checkout and one install (.github/actions/verify-local). The Mac takes one job at a time, so separate

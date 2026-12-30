@@ -5,6 +5,7 @@
  * pull-request.yml (a `changes` job, Verify for anything but docs, and the always-present `PR gate` check the main
  * ruleset requires, which does all the work itself on the local runner) and browser-tests.yml (the full e2e run: every night where
  * NIGHTLY_BROWSER_TESTS is "true", and by hand). mutation.yml (mutation testing on what changed) runs by the same switch.
+ * Beside the pipeline, test-review-models.yml looks monthly for new models.
  * Two composite actions hold what both runner modes share: .github/actions/pr-scope and .github/actions/verify-local.
  * The release gate is `needs`; the secrets rule is where `secrets.` appears. A small indentation reader, because the
  * repo has no YAML dependency of its own and this file only needs job names, `needs`, job-level `env` and steps.
@@ -18,6 +19,8 @@ import { DONE_STEP, RECORD, STRYKER_MINUTES } from "../mutation";
 import { FULL_STEP } from "../nightly";
 import { ranChecks } from "../pr-kind";
 import { CLIENT_ONLY } from "../pr-scope";
+import { CONTEXT as REVIEW_STATUS } from "../test-review-gate";
+import { ARTIFACT, RECORD_STEP, WORKFLOW as MODELS_WORKFLOW } from "../test-review-models";
 import { DEPLOY_POINTER } from "./built-worker";
 import { previewConfig } from "./preview-config";
 
@@ -219,7 +222,11 @@ describe("runner selection", () => {
     "deploy.yml": { tested: "verify", verify: "reusable", "check-artifact": "verify", deploy: "deploy" },
     "mutation.yml": { mutate: "verify", report: "verify" },
     "pull-request.yml": { changes: "verify", verify: "reusable", gate: "verify" },
+    "test-review-models.yml": { list: "hosted", report: "verify" },
     "verify.yml": { check: "verify", "worker-tests": "verify", smoke: "verify", local: "verify" },
+    // GitHub's runners in every mode (the headers of these two say why).
+    "test-review.yml": { decide: "hosted", review: "hosted", finish: "hosted" },
+    "test-review-label.yml": { asked: "hosted" },
   };
 
   it("covers every job, with hosted defaults and separate local verification and deploy labels", () => {
@@ -237,6 +244,10 @@ describe("runner selection", () => {
           continue;
         }
         expect(on, name).toHaveLength(1);
+        if (role === "hosted") {
+          expect(on[0], `${file}/${name}`).toBe("    runs-on: ubuntu-latest");
+          continue;
+        }
         // Read the actual lookup table and expression, including that the default applies only to the empty variable.
         // A workflow a pull request reaches puts the fork rule first (O.18); the others have no pull request to route.
         const parsed = /^ {4}runs-on: \$\{\{ fromJSON\('([^']+)'\)\[(\(.+\) && 'hosted' \|\| )?vars\.(\w+) \|\| '(\w+)'\] \}\}$/.exec(on[0]);
@@ -312,11 +323,13 @@ describe("runner selection", () => {
     expect(stepRuns(gateStep("uses: ./.github/actions/verify-local"), own)).toBe(true);
   });
 
-  it("no workflow uses pull_request_target, and only the workflows with the fork rule start on a pull request (O.18)", () => {
+  it("no workflow uses pull_request_target, only the test review uses workflow_run, and only the workflows with the fork rule, and the review's label, start on a pull request (O.18, V.10)", () => {
     for (const [file, text] of Object.entries(ALL_YML)) {
-      expect(text, file).not.toMatch(/pull_request_target|workflow_run/);
+      const code = text.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+      expect(code, file).not.toMatch(/pull_request_target/);
+      expect(/workflow_run/.test(code), file).toBe(file === "test-review.yml");
       const on = text.split(/^on:$/m)[1]?.split(/^\S/m)[0] ?? "";
-      expect(/^\s+pull_request:/m.test(on), file).toBe(file === "pull-request.yml");
+      expect(/^\s+pull_request:/m.test(on), file).toBe(file === "pull-request.yml" || file === "test-review-label.yml");
     }
     // verify.yml has no trigger of its own: a pull request reaches it through pull-request.yml.
     expect(verifyYml).toMatch(/^on:\n {2}workflow_call:$/m);
@@ -558,10 +571,10 @@ describe("the pull-request gate", () => {
     expect(gate.steps[order[3]]).toContain("smoke: ${{ steps.plan.outputs.smoke }}");
   });
 
-  it("the ruleset file requires exactly the gate's check name", () => {
+  it("the ruleset file requires exactly the gate's check name and the test review's status (V.10)", () => {
     const rs = JSON.parse(readFileSync(join(root, "..", ".github", "settings", "main-ruleset.json"), "utf8"));
     const required = rs.rules.find((r: { type: string }) => r.type === "required_status_checks").parameters.required_status_checks;
-    expect(required.map((c: { context: string }) => c.context)).toEqual(["PR gate"]);
+    expect(required.map((c: { context: string }) => c.context)).toEqual(["PR gate", REVIEW_STATUS]);
   });
 
   it("both runner modes work out the scope with the same action, from the pull request's base and head", () => {
@@ -1411,6 +1424,49 @@ describe("the preview upload config", () => {
   });
 });
 
+describe("new models for the test review (V.13)", () => {
+  const yml = wf(MODELS_WORKFLOW);
+  const { list, report } = jobs(yml);
+
+  it("runs monthly and by hand only, and nowhere unless TEST_REVIEW_PROVIDER turns the review on", () => {
+    expect(yml).toMatch(/^on:\n(?: {2}#.*\n)* {2}schedule:\n {4}- cron: "\d+ \d+ \d+ \* \*"\n {2}workflow_dispatch:/m);
+    expect(yml).not.toMatch(/^\s+(push|pull_request):/m);
+    const runs = (value?: string) => evaluate(list.if, { vars: value === undefined ? {} : { TEST_REVIEW_PROVIDER: value } }) === true;
+    for (const off of [undefined, "", "off"]) expect(runs(off), `${off}`).toBe(false);
+    for (const on of ["gemini", "copilot"]) expect(runs(on), on).toBe(true);
+    // No status function: a skipped or failed list job stops the report.
+    expect(report.needs).toEqual(["list"]);
+    expect(report.if).toBe("");
+  });
+
+  it("the job with the key can only read; the job that writes the issue has no key; neither installs anything", () => {
+    expect(scalars(yml, "jobs", "list", "permissions")).toEqual({ contents: "read" });
+    expect(scalars(yml, "jobs", "report", "permissions")).toEqual({ contents: "read", actions: "read", issues: "write" });
+    expect(report.lines.join("\n")).not.toContain("secrets.");
+    expect(list.jobEnv.join("\n")).not.toContain("secrets.");
+    expect(list.steps.filter((s) => s.includes("secrets."))).toHaveLength(1);
+    expect(yml.match(/secrets\.\w+/g)).toEqual(["secrets.GEMINI_API_KEY"]);
+    expect([...list.steps, ...report.steps].join("\n")).not.toMatch(/npm |npx |ci-install/);
+  });
+
+  it("no input or variable is written into a script", () => {
+    // `run:` is the last key of each step that has one, so what follows it is the script.
+    const runs = [...list.steps, ...report.steps].flatMap((s) => s.split(/^(?: {8}| {6}- )run:/m).slice(1));
+    expect(runs).toHaveLength(5);
+    for (const run of runs) expect(run).not.toContain("${{");
+  });
+
+  it("the record is marked only after its upload, under the names the script looks for, and never by a dry run", () => {
+    const upload = report.steps.findIndex((s) => s.includes(`name: ${ARTIFACT}`));
+    const mark = report.steps.findIndex((s) => s.includes(`- name: ${RECORD_STEP}\n`));
+    expect(upload).toBeGreaterThan(0);
+    expect(mark).toBe(upload + 1);
+    for (const i of [upload, mark]) expect(report.steps[i]).toContain("if: inputs.dry_run != true");
+    expect(report.steps[upload]).toContain("retention-days: 90");
+    expect(yml).not.toMatch(/git (push|commit)/);
+  });
+});
+
 /**
  * docs/development/testing.md: a push pays for each piece of work once. A new job that repeats a build, a typecheck or a test
  * run fails here, and so does a test file that would run in two jobs or in none.
@@ -1809,6 +1865,115 @@ describe("steps before the checkout", () => {
     const r = eligibility("error");
     expect(r.status).not.toBe(0);
     expect(r.out).toBe("");
+  });
+});
+
+/**
+ * The test review (V.10) reads strangers' pull requests in a run that has a paid key and a token that can write. The rules
+ * its header promises, read from the files.
+ */
+describe("the test review workflow (V.10)", () => {
+  const text = ALL_YML["test-review.yml"];
+  const code = text.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+  const review = jobs(text);
+  const label = ALL_YML["test-review-label.yml"];
+  const nameOf = (yml: string) => /^name: (.+)$/m.exec(yml)?.[1];
+  const woken = (run: Record<string, unknown>) => ({ github: { run_id: 5, event: { workflow_run: { event: "pull_request", conclusion: "success", head_branch: "topic", head_repository: { id: 3 }, ...run } } } });
+
+  it("wakes when the checks or the label workflow end, by the names those have", () => {
+    expect(/^ {4}workflows: \[(.+)\]$/m.exec(code)?.[1]).toBe(`"${nameOf(prYml)}", "${nameOf(label)}"`);
+    expect(code).toMatch(/^ {4}types: \[completed\]$/m);
+  });
+
+  it("the job with the key can write nothing, and the jobs that write hold no key", () => {
+    expect(Object.keys(review)).toEqual(["decide", "review", "finish"]);
+    expect(scalars(text, "jobs", "decide", "permissions")).toEqual({ contents: "read", actions: "read", "pull-requests": "write", statuses: "write" });
+    expect(scalars(text, "jobs", "review", "permissions")).toEqual({ contents: "read", "pull-requests": "read" });
+    expect(scalars(text, "jobs", "finish", "permissions")).toEqual({ contents: "read", "pull-requests": "write", statuses: "write" });
+    for (const name of ["decide", "finish"]) expect(review[name].lines.join("\n"), name).not.toContain("secrets.");
+    const holding = review.review.steps.filter((s) => s.includes("secrets."));
+    expect(holding).toHaveLength(1);
+    expect(holding[0]).toContain("name: Call the model");
+    // Nor does the step with the key hold the job's token.
+    expect(holding[0]).not.toMatch(/github\.token|GH_TOKEN|(?<!COPILOT_)GITHUB_TOKEN/);
+    expect(code.match(/secrets\.\w+/g)?.sort()).toEqual(["secrets.COPILOT_GITHUB_TOKEN", "secrets.GEMINI_API_KEY"]);
+  });
+
+  it("checks out only the default branch, and only `git fetch` in the script ever names the head", () => {
+    const refs = [...code.matchAll(/^ {10}ref: (.+)$/gm)].map((m) => m[1]);
+    expect(code.match(/uses: actions\/checkout@/g)).toHaveLength(refs.length);
+    expect(refs).toEqual(["${{ github.event.repository.default_branch }}", "${{ needs.decide.outputs.base }}", "${{ needs.decide.outputs.base }}"]);
+    expect(code).not.toMatch(/head_sha|git (checkout|switch|worktree|reset|merge|pull|apply)|gh pr checkout|refs\/pull/);
+  });
+
+  it("installs no package, restores no cache, and reads no artifact of another run", () => {
+    expect(code).not.toMatch(/\bnpm\b|\bnpx\b|ci-install|actions\/cache|^ +cache:|cache-dependency-path|run-id:|github-token:|uses: \.\//m);
+    expect(code.match(/uses: actions\/setup-node@/g)).toHaveLength(3);
+    expect(code.match(/package-manager-cache: false/g)).toHaveLength(3);
+    expect(code.match(/uses: (\S+)@/g)?.map((u) => u.slice(6, -1)).filter((u) => !/^actions\/(checkout|setup-node|upload-artifact|download-artifact)$/.test(u))).toEqual([]);
+  });
+
+  it("puts no expression into a `run:`, and nothing the pull request wrote into anything but the concurrency group", () => {
+    const runs = Object.values({ ...review, asked: jobs(label).asked }).flatMap((job) => job.steps).filter((s) => /run:/.test(s)).map((s) => s.slice(s.search(/run:/)));
+    expect(runs).toHaveLength(6);
+    expect(runs.filter((r) => r.includes("${{"))).toEqual([]);
+    const [group, ...rest] = code.split("\n").filter((l) => /workflow_run\.(head_branch|display_title|head_commit|name)|head_repository|pull_request\.(title|body|head)/.test(l));
+    expect(group).toMatch(/^ {2}group: /);
+    expect(rest).toEqual([]);
+  });
+
+  it("calls the scripts of the checkout and never names a model", () => {
+    expect([...code.matchAll(/\bnode (\S+ ?\w*)/g)].map((m) => m[1].trim())).toEqual(["app/scripts/test-review-gate.ts decide", "app/scripts/test-review-gate.ts confirm", "app/scripts/test-review.ts", "app/scripts/test-review-gate.ts finish"]);
+    expect(code).not.toContain("--model");
+  });
+
+  it("calls only after the claim is confirmed, and drops the 'nothing was called' file before the call", () => {
+    const at = (marker: string) => review.review.steps.findIndex((s) => s.includes(marker));
+    expect(at("test-review-gate.ts confirm")).toBeLessThan(at("The Copilot CLI"));
+    expect(at("The Copilot CLI")).toBeLessThan(at("Call the model"));
+    const call = review.review.steps[at("Call the model")];
+    expect(call).toContain("if: steps.confirm.outputs.go == 'true'\n");
+    expect(call.indexOf('rm -f "$RESULT"')).toBeGreaterThan(0);
+    expect(call.indexOf('rm -f "$RESULT"')).toBeLessThan(call.indexOf("test-review.ts --base"));
+    expect(review.review.needs).toEqual(["decide"]);
+    expect(review.review.if).toBe("needs.decide.outputs.review == 'true'");
+    expect(review.finish.if).toBe("${{ always() && needs.decide.outputs.review == 'true' }}");
+  });
+
+  it("installs the Copilot CLI by version and checksum, only for that provider", () => {
+    const step = review.review.steps.find((s) => s.includes("name: The Copilot CLI")) ?? "";
+    expect(step).toContain("if: steps.confirm.outputs.go == 'true' && vars.TEST_REVIEW_PROVIDER == 'copilot'");
+    expect(step).toMatch(/^ {10}VERSION: v\d+\.\d+\.\d+$/m);
+    expect(step).toMatch(/^ {10}SHA256: [0-9a-f]{64}$/m);
+    expect(step.indexOf("sha256sum --check --strict")).toBeGreaterThan(0);
+    expect(step.indexOf("sha256sum --check --strict")).toBeLessThan(step.indexOf("tar -xzf"));
+  });
+
+  it("runs one at a time for a pull request, and a run with nothing to do cannot take a waiting one's place", () => {
+    const { group, "cancel-in-progress": cancel } = scalars(text, "concurrency");
+    expect(cancel).toBe("false");
+    const groupOf = (run: Record<string, unknown>) => evaluate(group.slice(4, -3), woken(run));
+    expect(groupOf({})).toBe("test-review-3-topic");
+    expect(groupOf({ conclusion: "failure" })).toBe("test-review-3-topic");
+    expect(groupOf({ head_repository: { id: 4 } })).toBe("test-review-4-topic");
+    for (const idle of [{ conclusion: "skipped" }, { conclusion: "action_required" }, { event: "push" }]) {
+      expect(groupOf(idle)).toBe("test-review-idle-5");
+      expect(evaluate(review.decide.if, woken(idle))).toBe(false);
+    }
+    for (const conclusion of ["success", "failure", "cancelled"]) expect(evaluate(review.decide.if, woken({ conclusion })), conclusion).toBe(true);
+  });
+
+  it("the label's workflow holds nothing: no permission, no secret, no checkout, and it runs for the two labels alone", () => {
+    const { asked } = jobs(label);
+    expect(asked.lines).toContain("    permissions: {}");
+    expect(asked.steps).toHaveLength(1);
+    expect(label.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n")).not.toMatch(/uses:|secrets\.|token/);
+    const runs = (name: string) => evaluate(asked.if, { github: { event: { label: { name } } } });
+    expect(["test-review", "test-review-waived", "fix"].map(runs)).toEqual([true, true, false]);
+  });
+
+  it("every job has a time limit", () => {
+    for (const [name, job] of Object.entries({ ...review, asked: jobs(label).asked })) expect(job.lines.some((l) => /^ {4}timeout-minutes: \d+$/.test(l)), name).toBe(true);
   });
 });
 

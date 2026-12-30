@@ -83,7 +83,7 @@ Read [DESIGN.md](DESIGN.md) and [PRODUCT.md](PRODUCT.md) first. Every trip bring
 
 ## Pull requests
 
-The template asks whether it is a fix or a feature (the label), what you changed and why, and whether an AI tool wrote any of it. Say so either way: AI-written changes are welcome and are read the same as any other. `.github/`, `.claude/`, `AGENTS.md` and `docs/` have code owners (`.github/CODEOWNERS`): a change to them requests the maintainer's review, and the maintainer merges changes to `.github/`.
+The template asks whether it is a fix or a feature (the label), what you changed and why, and whether an AI tool wrote any of it. Say so either way: AI-written changes are welcome and are read the same as any other. Tick every model family you used under "AI used": the test review picks a reviewer from another family, so a missing tick can let a model mark its own work. Commit trailers (`Co-Authored-By:`) are read too and can only add a family. `.github/`, `.claude/`, `AGENTS.md` and `docs/` have code owners (`.github/CODEOWNERS`): a change to them requests the maintainer's review, and the maintainer merges changes to `.github/`.
 
 ### A test that got weaker
 
@@ -95,6 +95,10 @@ Tests weakened:
 ```
 
 Without it the gate fails and shows this example. The body is read fresh, so add the section and re-run the job. The check is the base branch's `app/scripts/test-weakened.ts`, never the pull request's own copy. If a test got weaker by mistake, restore it instead.
+
+### A second opinion on your tests
+
+A pull request that changes tests gets a **Test review** status that stays pending. Where this repository has the review turned on, a model reads the tests once the maintainer asks for it, when the pull request is ready. You pay nothing and you cannot start it: a label counts only when an approver puts it on. You have nothing to do but wait, and fix a `blocker` if the review finds one. A push after the review that changes what it read makes it stale, and the maintainer decides whether to ask again. Where the review is off, the status passes as "not configured". What each status means: [docs/development/testing.md](docs/development/testing.md#the-second-opinion).
 
 ## Reporting a problem
 
