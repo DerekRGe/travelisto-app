@@ -14,6 +14,7 @@ import { named, namedRows } from "./people";
 import type { App } from "./env";
 import { parse } from "./http";
 import { log } from "./log";
+import { pastDayLocked } from "./stop-edits";
 import { tripData } from "./trip-context";
 
 /**
@@ -134,6 +135,8 @@ export function registerStopRoutes(app: App) {
   app.put("/stops/order", async (c) => {
     const [d, bad] = await parse(c, orderBody);
     if (bad) return bad;
+    const locked = await pastDayLocked(c, d.date);
+    if (locked) return locked;
     const db = tripData();
     if (d.order === null) {
       await db.prepare("DELETE FROM stop_orders WHERE date=?").bind(d.date).run();

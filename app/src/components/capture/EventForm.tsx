@@ -18,9 +18,9 @@ import { useToday } from "@/lib/clock";
 import { fmtDay } from "@/lib/dates";
 import { useGroupRules } from "@/lib/group-rules";
 import { noAssistant } from "@/lib/assistant";
-import { useOptionalPeople, usePeople } from "@/lib/people";
+import { usePastDays } from "@/lib/past-days";
+import { useOptionalPeople } from "@/lib/people";
 import { useTripDays } from "@/lib/trip";
-import { mayEditAfterTrip } from "@/shared/group-rules";
 import { editableNow, newStopEditId } from "@/shared/stop-edits";
 
 const HHMM = /^\d{2}:\d{2}$/;
@@ -30,11 +30,10 @@ export function useEventDays(): { date: string; label: string }[] {
   const days = useTripDays();
   const today = useToday();
   const rules = useGroupRules();
-  const people = usePeople();
-  const late = mayEditAfterTrip(rules, people.viewer?.admin);
+  const past = usePastDays();
   return useMemo(
-    () => days.filter((d) => editableNow(d.date, today, rules.stop_edits, late)).map((d) => ({ date: d.date, label: d.title ? `${fmtDay(d.date)} · ${d.title}` : fmtDay(d.date) })),
-    [days, today, rules.stop_edits, late],
+    () => days.filter((d) => editableNow(d.date, today, rules.stop_edits, past)).map((d) => ({ date: d.date, label: d.title ? `${fmtDay(d.date)} · ${d.title}` : fmtDay(d.date) })),
+    [days, today, rules.stop_edits, past],
   );
 }
 
@@ -45,8 +44,9 @@ export function EventForm({ onDone }: { onDone: () => void }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const days = useEventDays();
+  const today = useToday();
   const onScreen = pathname.match(/^\/itinerary\/(\d{4}-\d{2}-\d{2})/)?.[1];
-  const [date, setDate] = useState(() => days.find((d) => d.date === onScreen)?.date ?? days[0]?.date ?? "");
+  const [date, setDate] = useState(() => (days.find((d) => d.date === onScreen) ?? days.find((d) => d.date >= today) ?? days.at(-1))?.date ?? "");
   const [title, setTitle] = useState("");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");

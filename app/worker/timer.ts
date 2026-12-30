@@ -18,7 +18,7 @@
  *    `timer-` (`plan_changes.triage_run`), and an idea it closes carries `triage` as the one who wrote its sentence.
  *  - Logged as `timer.*` events: counts only.
  */
-import { tripToday } from "../src/shared/deadline";
+import { shiftNow, tripToday } from "../src/shared/deadline";
 import type { StopEdit } from "../src/shared/stop-edits";
 import { now, setMeta } from "./db";
 import type { Env } from "./env";
@@ -28,7 +28,7 @@ import { appliedStopEditStatements, READ_COLS, stopEditOut } from "./stop-edits"
 import { BOOKINGS_HELD, type BookingPlan, type BookingRow, bookingKey, bookingsHeld, bookingsSql, planBookings, plausible } from "./timer-bookings";
 import { editStatements, type OpenDraft, openDraft, passes, publishRun, withEdits } from "./timer-plan";
 import { closeProposals, type Outcome, OUTCOMES_SQL, proposalCloses } from "./timer-proposals";
-import { planStops, readHorizon, retiredOutcomesStatement, STOP_EDITS_HELD, routineDaysSql, type StopPlan, stopEditsSql } from "./timer-stops";
+import { planStops, readHorizon, retiredOutcomesStatement, STOP_EDITS_HELD, routineDaysSql, settledEdits, type StopPlan, stopEditsSql } from "./timer-stops";
 import { timerWord } from "./timer-words";
 import { acquireLock, bookingSyncedStatement, releaseLock } from "./triage";
 import { tripData } from "./trip-context";
@@ -45,7 +45,7 @@ interface Work {
   implausible: string[];
   /** Every `bookingKey` the timer left, as stored. */
   leftBookings: string[];
-  /** The stop edits of days that are over and not in a day file, that the timer has not already left for the routine. */
+  /** The stop edits of days that are over and settled (`settledEdits`) and not in a day file, that the timer has not already left for the routine. */
   stops: StopEdit[];
   /** Where the read of them stopped (`readHorizon`): a group with a day on or after it waits for a later tick. */
   stopsHorizon: string | null;
@@ -81,7 +81,7 @@ async function readWork(db: D1Database, today: string): Promise<Work> {
     bookings: waiting.filter(plausible),
     implausible: waiting.filter((b) => !plausible(b)).map(bookingKey),
     leftBookings: list(meta.get(LEFT_BOOKINGS)),
-    stops,
+    stops: settledEdits(stops, shiftNow()),
     stopsHorizon: readHorizon(stops),
     leftStops: list(meta.get(LEFT_STOPS)),
     routineDays: new Set((orders.results as { date: string }[]).map((r) => r.date)),

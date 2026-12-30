@@ -187,7 +187,7 @@ describe("StopChangeMenu", () => {
     const v = viewsFor([])[1];
     render(<StopChangeMenu view={v} date={TODAY} />);
     change("Lunch");
-    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Skip", "Change time", "Move to tomorrow", "Note for us", "Make optional", "Drop", "Edit in plan…"]);
+    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Skip", "Change time", "Move to Wed 10 Feb", "Move to tomorrow", "Note for us", "Make optional", "Drop", "Edit in plan…"]);
     pick("Drop");
     change("Lunch");
     pick("Move to tomorrow");
@@ -395,6 +395,30 @@ describe("the stop picker", () => {
     render(<AddStopDialog open onClose={() => {}} date={TOMORROW} at={{ from: { lat: 31.23, lng: 121.47 } }} />);
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
     expect(write.mock.calls[0][1].edit).toMatchObject({ item_id: "sh-museum" });
+  });
+});
+
+describe("a day that has passed", () => {
+  const YESTERDAY = "2027-02-10";
+  const rules = (after_trip: "admin" | "locked") => ({ state: { group_rules: { proposal_rule: "majority" as const, stop_edits: "any" as const, after_trip } } });
+
+  it("any traveler can change its stops; once the owner locks past days it says so, and only the owner still can", () => {
+    people.value = { ...people.value, ...rules("admin") };
+    const v = viewsFor([])[1];
+    const menu = () => {
+      cleanup();
+      render(<StopChangeMenu view={v} date={YESTERDAY} />);
+      change("Lunch");
+      return screen.getAllByRole("menuitem").map((m) => m.textContent);
+    };
+    expect(menu()).toEqual(expect.arrayContaining(["Skip", "Change time", "Drop"]));
+    expect(render(<DayEditNote date={YESTERDAY} />).container).toBeEmptyDOMElement();
+    people.value = { ...people.value, ...rules("locked") };
+    // Went and Skip stay, as on any day that has come.
+    expect(menu()).toEqual(["Skip"]);
+    expect(render(<DayEditNote date={YESTERDAY} />).container).toHaveTextContent("The trip owner has locked past days.");
+    people.value = { ...people.value, viewer: { admin: true } };
+    expect(menu()).toEqual(expect.arrayContaining(["Skip", "Change time", "Drop"]));
   });
 });
 

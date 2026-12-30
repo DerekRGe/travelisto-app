@@ -67,6 +67,15 @@ export function components(edits: readonly StopEdit[]): { dates: string[]; edits
   return [...groups.values()].map((g) => ({ dates: [...g.dates].sort(), edits: g.edits })).sort((x, y) => (x.dates[0] < y.dates[0] ? -1 : 1));
 }
 
+/** How long a finished day is left alone after its last change before it is written into the plan: Undo works until then. */
+export const SETTLE_MS = 24 * 3_600_000;
+
+/** The edits of the groups nobody has changed for `SETTLE_MS`: someone may still be correcting the others, and an edit in the plan cannot be undone. */
+export function settledEdits(edits: readonly StopEdit[], now: number): StopEdit[] {
+  const fresh = new Set(components(edits).flatMap((g) => (g.edits.some((e) => Date.parse(e.set_at) > now - SETTLE_MS) ? g.edits.map((e) => e.id) : [])));
+  return edits.filter((e) => !fresh.has(e.id));
+}
+
 /** A day's stops as the day file has them. */
 const stopsIn = (source: PlanSource, date: string): EditableStop[] | undefined => {
   const day = dayData(source, date);

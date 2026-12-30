@@ -1,7 +1,7 @@
 /** Today's and tomorrow's stops changed at once (C1, migration 0033): the window, who may, Undo, family's view, triage. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FamilyStop } from "../src/shared/schema";
-import { createHarness, type Harness } from "./test-harness";
+import { createHarness, FIXTURE_TRIP, type Harness } from "./test-harness";
 
 let h: Harness;
 const BLAIR = { as: "blair@example.com" };
@@ -481,6 +481,38 @@ describe('the group rule "After the trip"', () => {
     vi.setSystemTime(new Date("2027-02-11T21:00:00Z")); // 12 Feb on the trip's clock
     expect((await post({ id: id(), date: "2027-02-10", action: "drop", stop_key: "2027-02-10~n0" }, ALEX)).status).toBe(422);
   });
+});
+
+describe("past days open (switch past-days-open, decided 2026-12-31)", () => {
+  const PASSED = "2027-02-10";
+  const lock = async (after_trip: "locked" | "admin") => expect((await h.call("PUT", "/api/group-rules", { after_trip }, ALEX)).status).toBe(200);
+  const order = (who: { as: string }) => h.call("PUT", "/api/stops/order", { date: PASSED, order: [`${PASSED}~n1`, `${PASSED}~n0`] }, who);
+  beforeEach(async () => {
+    await h.db.prepare("INSERT OR IGNORE INTO trip_switches (trip_id,name,turned_on_at,turned_on_by) VALUES (?,'past-days-open','2026-12-31T00:00:00Z','x')").bind(FIXTURE_TRIP.id).run();
+    await setScope("any");
+  });
+  afterEach(async () => {
+    await h.db.prepare("DELETE FROM trip_switches").run();
+  });
+
+  for (const [when, at] of [["during the trip", "2027-02-11T21:00:00Z"], ["after it", "2027-02-22T21:00:00Z"]] as const)
+    it(`${when}: any traveler adds a stop to a passed day and undoes it; a lock stops them, never the owner`, async () => {
+      vi.setSystemTime(new Date(at));
+      const a = id();
+      expect((await post({ id: a, date: PASSED, action: "add", title: "Corner cafe", time: "12:30" }, BLAIR)).status).toBe(201);
+      expect((await h.call("POST", `/api/stops/edits/${a}/revert`, undefined, CASEY)).status).toBe(200);
+      expect((await order(BLAIR)).status).toBe(200);
+      await lock("locked");
+      const refused = await post({ id: id(), date: PASSED, action: "add", title: "Corner cafe", time: "12:30" }, BLAIR);
+      expect(refused.status).toBe(422);
+      expect(refused.json.code).toBe("past_days_locked");
+      expect((await order(BLAIR)).status).toBe(422);
+      expect((await post({ id: id(), date: PASSED, action: "add", title: "Corner cafe", time: "12:30" }, ALEX)).status).toBe(201);
+      expect((await order(ALEX)).status).toBe(200);
+      await lock("admin");
+      expect((await post({ id: id(), date: PASSED, action: "drop", stop_key: `${PASSED}~n0` }, BLAIR)).status).toBe(201);
+      expect((await post({ id: id(), date: "2027-02-08", action: "add", title: "Before the trip" }, ALEX)).status).toBe(422);
+    });
 });
 
 describe("marking a stop optional (migration 0047)", () => {

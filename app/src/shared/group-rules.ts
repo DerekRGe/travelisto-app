@@ -7,8 +7,10 @@
  *    before POST_TRIP_RULE_FROM keep the old rule whatever this says.
  *  - `stop_edits`: who can change a day's stops straight away (src/shared/stop-edits.ts): "near" (today and
  *    tomorrow; the whole rest of the trip while it is under way) or "any" (any trip day from today on).
- *  - `after_trip`: once the last trip day has passed, whether the days are closed to everyone ("locked") or the
- *    trip administrator alone can still change them ("admin"), to record what was missed while travelling.
+ *  - `after_trip`: whether past days are locked, during the trip and after it (switch `past-days-open`, decided 2026-12-31):
+ *    "locked" leaves them to the trip owners, "admin" (the stored word from before, kept so that an older Worker still reads
+ *    it) leaves them open to every traveler. With the switch off it is the older rule, for once the last trip day has passed:
+ *    closed to everyone ("locked"), or the trip administrator alone can still change them ("admin").
  *
  * The worker serves them in /api/me (everyone) and /api/state (travelers), so the app has them offline too.
  *
@@ -61,3 +63,10 @@ export const groupRulesOf = (...sources: ({ group_rules?: GroupRules } | null | 
 
 /** Whether this person may still change the trip's days once it is over: the "admin" rule, and they are the administrator. */
 export const mayEditAfterTrip = (rules: Pick<GroupRules, "after_trip">, admin: boolean | undefined) => rules.after_trip === "admin" && !!admin;
+
+/** Which past days someone may change: none, every trip day once the trip is over ("after"), or any trip day that has passed ("all"). */
+export type PastDays = "none" | "after" | "all";
+
+/** Which past days this person may change. `open`: the switch `past-days-open`; an owner is never locked out. */
+export const pastDaysFor = (rules: Pick<GroupRules, "after_trip">, admin: boolean | undefined, open: boolean): PastDays =>
+  open ? (admin || rules.after_trip !== "locked" ? "all" : "none") : mayEditAfterTrip(rules, admin) ? "after" : "none";

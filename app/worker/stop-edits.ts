@@ -15,8 +15,9 @@
 import { z } from "zod";
 import { tripSettings } from "../src/shared/trip-settings";
 import { isAdmin } from "./auth";
-import { mayEditAfterTrip } from "../src/shared/group-rules";
+import { pastDaysFor } from "../src/shared/group-rules";
 import { ADDED_STOP_KINDS, addDays, editableNow, editWindowEnd, needsReview, STOP_EDIT_ACTIONS, STOP_EDIT_ID, STOP_TIME, type StopEdit } from "../src/shared/stop-edits";
+import { settledEdits } from "./timer-stops";
 import { STOP_KEY } from "../src/shared/stops";
 import { requireKnownTarget } from "./catalog";
 import { all, markDirty, now, type Row } from "./db";
@@ -29,6 +30,7 @@ import { tripToday } from "./fx";
 import { actionTime, err, parse } from "./http";
 import { commit, commitIfChanged, operation } from "./idempotency";
 import { log } from "./log";
+import { switchOnForTrip } from "./switches";
 import { readGroupRules } from "./group-rules";
 import { tripData } from "./trip-context";
 
@@ -162,6 +164,15 @@ const out = (r: Row): StopEdit =>
 export const stopEditOut = out;
 const byId = async (db: D1Database, id: string) => db.prepare(`SELECT ${READ_COLS} FROM stop_edits WHERE id=?`).bind(id).first<Row>();
 
+const PAST_LOCKED = "The trip owner has locked past days.";
+
+/** A saved order for a day that has passed, while past days are locked and this person is not an owner: the refusal, else nothing. */
+export async function pastDayLocked(c: Ctx, date: string): Promise<Response | undefined> {
+  if (isAdmin(c) || date >= tripToday(shiftNow(actionTime(c).at))) return undefined;
+  if ((await readGroupRules(tripData())).after_trip !== "locked" || !(await switchOnForTrip(c, "past-days-open"))) return undefined;
+  return c.json({ error: PAST_LOCKED, code: "past_days_locked" }, 422);
+}
+
 /**
  * Judged at the moment the person acted (`x-action-at`, plausible only), so an edit made offline today still counts
  * after midnight, by the group's stored rule for which days can be changed straight away.
@@ -170,9 +181,12 @@ const outsideWindow = async (c: Ctx, dates: (string | null | undefined)[]) => {
   const today = tripToday(shiftNow(actionTime(c).at));
   const rules = await readGroupRules(tripData());
   const scope = rules.stop_edits;
-  // After the trip the days are a record: only the administrator, and only if the group rule allows it.
-  const late = mayEditAfterTrip(rules, isAdmin(c));
-  if (dates.every((d) => !d || editableNow(d, today, scope, late))) return undefined;
+  if (dates.every((d) => !d || editableNow(d, today, scope))) return undefined;
+  // A day that has passed: whoever the group rule lets correct it. The switch is read only for these.
+  const open = await switchOnForTrip(c, "past-days-open");
+  const past = pastDaysFor(rules, isAdmin(c), open);
+  if (dates.every((d) => !d || editableNow(d, today, scope, past))) return undefined;
+  if (open && past === "none" && dates.some((d) => d && d < today)) return c.json({ error: PAST_LOCKED, code: "past_days_locked" }, 422);
   if (today > tripSettings().dates.end) return c.json({ error: "The trip is over, so its days are closed.", code: "not_today_or_tomorrow" }, 422);
   const wide = editWindowEnd(today, scope) !== addDays(today, 1);
   const error = wide
@@ -212,7 +226,7 @@ export async function stopEditState(db: D1Database): Promise<{ stop_edits: StopE
   }
 }
 
-/** For /api/triage/pending: edits on days that are over and not yet written into the day files. Fails soft. */
+/** For /api/triage/pending: edits on days that are over and left alone for a day (`settledEdits`), not yet written into the day files. Fails soft. */
 export async function pendingStopEdits(db: D1Database, t = shiftNow()): Promise<StopEdit[]> {
   try {
     const today = tripToday(t);
@@ -222,7 +236,7 @@ export async function pendingStopEdits(db: D1Database, t = shiftNow()): Promise<
       today,
       today,
     );
-    return rows.map(out);
+    return settledEdits(rows.map(out), t);
   } catch (e) {
     log.warn("db.read_degraded", { part: "stop_edits" }, { err: e });
     return [];

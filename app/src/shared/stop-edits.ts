@@ -21,7 +21,7 @@
  * stop has gone (a deploy changed the day) does nothing and is listed in `orphans`.
  */
 import { applyStopOrder, orderApplies, type StopOrder } from "./stop-order";
-import type { StopEditScope } from "./group-rules";
+import type { PastDays, StopEditScope } from "./group-rules";
 import { isOptionalTitle, memberKey, stopKeys, type StopOutcomeState, withoutOptionalMark } from "./stops";
 import { tripSettings } from "./trip-settings";
 
@@ -128,18 +128,20 @@ export const editWindowEnd = (today: string, scope: StopEditScope) =>
   scope === "any" ? (tripSettings().dates.end > addDays(today, 1) ? tripSettings().dates.end : addDays(today, 1)) : today >= tripSettings().dates.start && today <= tripSettings().dates.end ? tripSettings().dates.end : addDays(today, 1);
 
 /**
- * Whether `date` can be changed straight away: today up to the end of the edit window. Past days are closed, with one
- * exception: once the trip is over, `late` (the group rule "After the trip" lets this person, the administrator,
- * still change it: mayEditAfterTrip in group-rules.ts) opens every trip day again.
+ * Whether `date` can be changed straight away: today up to the end of the edit window, and the past trip days this person
+ * may change (`past`, pastDaysFor in group-rules.ts): none, all of them once the trip is over, or any that has passed.
  */
-export const editableNow = (date: string, today: string, scope: StopEditScope, late = false) =>
-  (date >= today && date <= editWindowEnd(today, scope)) || (late && today > tripSettings().dates.end && date >= tripSettings().dates.start && date <= tripSettings().dates.end);
+export const editableNow = (date: string, today: string, scope: StopEditScope, past: PastDays = "none") => {
+  if (date >= today && date <= editWindowEnd(today, scope)) return true;
+  const { start, end } = tripSettings().dates;
+  return date >= start && date <= end && (past === "all" ? date < today : past === "after" && today > end);
+};
 
 /** Whether an edit that puts a stop on `target` is looked at by triage: a day after tomorrow, judged when it was made. */
 export const needsReview = (target: string, madeToday: string) => target > addDays(madeToday, 1);
 
 /** The days a stop on `date` can move to: the day before and the day after, when they are in the window. */
-export const moveTargets = (date: string, today: string, scope: StopEditScope, late = false): string[] => [addDays(date, -1), addDays(date, 1)].filter((d) => editableNow(d, today, scope, late));
+export const moveTargets = (date: string, today: string, scope: StopEditScope, past: PastDays = "none"): string[] => [addDays(date, -1), addDays(date, 1)].filter((d) => editableNow(d, today, scope, past));
 
 /** Whether a stop is optional (a detour): `optional: true`, or the usual wording in its title. */
 export const isOptionalStop = (s: { optional?: boolean; title: string }) => !!s.optional || isOptionalTitle(s.title);

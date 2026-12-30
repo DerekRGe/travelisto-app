@@ -183,6 +183,7 @@ export const itinerary: typeof en = {
     hint: "Los cambios se aplican al momento, para todos, también para la familia. Cada uno lleva tu nombre, y Deshacer lo regresa.",
     farAheadNote: "Este día aún está lejos. Un cambio que parezca no caber puede pasar al grupo para confirmarlo.",
     laterDays: "Cuando empiece el viaje, los cambios a cualquier día desde hoy se aplican al momento. Mientras tanto, los de hoy y mañana sí, y los de días posteriores van al grupo.",
+    pastLocked: "Quien organiza el viaje cerró los días pasados.",
     add: "Agregar una parada",
     addHere: "Agregar una parada aquí",
     pickHint: "Toca un lugar para agregarlo. Después puedes cambiarle la hora.",
