@@ -158,13 +158,19 @@ describe("which assistant is woken (ASSISTANT, roadmap G.2)", () => {
     expect((await h.call("POST", "/api/backlog", { type: "idea", title: "Tram museum" })).status).toBe(201);
     expect(nudges).toBe(0);
     expect(await state()).toBe(false);
+    // Past its quiet period, so the timer (which reads the real clock) would wake Claude for it.
+    await h.tripDb.prepare("UPDATE meta SET value=? WHERE key='triage_dirty_at'").bind(new Date(Date.now() - 2 * QUIET_MS).toISOString()).run();
     // An alarm set before the assistant was changed, and the 5-minute timer, find nothing to send and do not ask to look again.
-    expect(await wakeCheck(h.env, Date.now() + QUIET_MS + 1000)).toEqual({ result: "off", next: null });
+    expect(await wakeCheck(h.env)).toEqual({ result: "off", next: null });
     await h.scheduled();
     expect(fires()).toBe(0);
     expect(await h.db.prepare("SELECT value FROM platform_meta WHERE key='routine_fired_at'").first()).toBeNull();
     // The work still waits in the queue for the assistant's own schedule.
-    expect((await h.inTrip(() => waitingWork(Date.now() + QUIET_MS + 1000))).due).toBe(true);
+    expect((await h.inTrip(() => waitingWork())).due).toBe(true);
+    // The same tick for a copy that runs Claude does send one.
+    h.env.ASSISTANT = undefined;
+    await h.scheduled();
+    expect(fires()).toBe(1);
   });
 
   it.each([{ ROUTINE_FIRE_URL: undefined }, { ROUTINE_FIRE_TOKEN: undefined }])("Claude without its address or its token: nothing is sent (%j)", async (missing) => {
