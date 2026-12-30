@@ -3,15 +3,16 @@
  * a deploy builds: the same pipeline (scripts/i18n/), but the plan, the glossary, the hand-fixed wording and the translation cache are
  * read from the trip through the Trip API, and the translated files are stored beside the version they translate.
  *
- *   npm run translate-published -- [--trip <address or id>] [--lang es-MX] [--minutes 8] [--limit N] [--model sonnet] [--retry-failed]
+ *   npm run translate-published -- [--trip <address or id>] [--lang es-MX] [--minutes 8] [--limit N] [--assistant claude|chatgpt] [--model <name>] [--retry-failed]
  *
  *   --trip <address|id>   the trip's address (https://...), or its id together with --url / TRIP_API_URL (the address is what selects the trip).
  *                         Left out (or empty): the trip of the run saved by `agent claim` (scripts/run-claim.ts), with that run's token
  *   --as <email>          local development only (a http://localhost address): sign in as this owner instead of using a token
  *
  * Signs in like the other command-line tools: TRIAGE_TOKEN from the environment (never an argument), and the Cloudflare Access service
- * token (CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET) when Access sits in front. The model is the Claude Code CLI (`claude -p`) on the
- * owner's subscription, run here, never in the Worker.
+ * token (CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET) when Access sits in front. The model is the assistant's own
+ * command line on the owner's subscription, run here, never in the Worker: Claude Code, or Codex with `--assistant chatgpt` or
+ * ASSISTANT=chatgpt in the environment. --model is a name that command line knows (unset: sonnet for Claude, Codex's own default).
  *
  * Same guarantees as the deploy's script: protected facts go to the model as placeholders and come back from the source, every answer,
  * cached row and hand-fixed line is checked when it is used, anything not translated in time or failing the checks stays English, and the
@@ -27,7 +28,7 @@ import { fileURLToPath } from "node:url";
 import { withClaim } from "./run-claim";
 import { applyOverrides, toTranslate, usableCached } from "./i18n/pipeline";
 import { type ApiConfig, ApiError, headersFor } from "./import/api";
-import { claudeCaller, FAILED_LANG, LANG, type ModelCall, PROMPT_VERSION, runBatches, systemPrompt } from "./i18n/run";
+import { assistantCaller, FAILED_LANG, LANG, type ModelCall, pickAssistant, PROMPT_VERSION, runBatches, systemPrompt } from "./i18n/run";
 import { applyTranslations, collect } from "./i18n/segments";
 import { glossaryFor, tripGlossaryPath } from "./i18n/glossary";
 
@@ -40,13 +41,14 @@ export interface Args {
   lang: string;
   minutes: number;
   limit: number;
-  model: string;
+  assistant?: string;
+  model?: string;
   concurrency: number;
   retryFailed: boolean;
   as?: string;
 }
 
-const VALUE_FLAGS = new Set(["trip", "url", "lang", "minutes", "limit", "model", "concurrency", "as"]);
+const VALUE_FLAGS = new Set(["trip", "url", "lang", "minutes", "limit", "assistant", "model", "concurrency", "as"]);
 
 export function parseArgs(argv: string[]): Args {
   const flags = new Map<string, string | true>();
@@ -72,7 +74,7 @@ export function parseArgs(argv: string[]): Args {
   const trip = s("trip") ?? ""; // empty: the claimed run's trip (run() says so when there is none)
   const lang = s("lang") ?? LANG;
   if (lang !== LANG) throw new Error(`Only ${LANG} has a translator (its prompt and glossary) so far`);
-  const args: Args = { trip, url: s("url"), lang, minutes: num("minutes", 8), limit: num("limit", 100000), model: s("model") ?? "sonnet", concurrency: num("concurrency", 4), retryFailed: flags.get("retry-failed") === true, as: s("as") };
+  const args: Args = { trip, url: s("url"), lang, minutes: num("minutes", 8), limit: num("limit", 100000), assistant: s("assistant"), model: s("model"), concurrency: num("concurrency", 4), retryFailed: flags.get("retry-failed") === true, as: s("as") };
   if (args.as && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(/^https?:\/\//.test(trip) ? trip : (args.url ?? ""))) throw new Error("--as is for local development only (a http://localhost address)");
   return args;
 }
@@ -83,8 +85,8 @@ export interface Deps {
   out: (line: string) => void;
   /** Milliseconds since the epoch. */
   now: () => number;
-  /** The model: the Claude Code CLI unless a test passes its own. Built from the trip's country and glossary, once they are known. */
-  model?: (system: string, model: string) => ModelCall;
+  /** The model: the assistant's command line unless a test passes its own. Built from the trip's country and glossary, once they are known. */
+  model?: (system: string, model?: string) => ModelCall;
 }
 
 /** The routes of worker/plan/translated.ts: the triage token's, or the owner's own when signed in with `--as`. */
@@ -118,6 +120,7 @@ function client(cfg: ApiConfig) {
 
 export async function run(argv: string[], deps: Deps): Promise<number> {
   const args = parseArgs(argv);
+  const assistant = pickAssistant(args.assistant, deps.env);
   const named = /^https?:\/\//.test(args.trip) ? args.trip : args.url;
   // A run claimed in an earlier shell fills in the trip and the token, but only for the trip named here (withClaim ignores another trip's).
   const env = withClaim(named ? { ...deps.env, TRIP_API_URL: named } : deps.env);
@@ -177,11 +180,11 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
   for (const r of refused.slice(0, 20)) say(`  cached row refused ${r}`);
   const plan = toTranslate(segments, done, failures, args.retryFailed);
   const todo = plan.todo.slice(0, args.limit);
-  say(`${segments.length} segments, ${done.size} cached, ${refused.length} cached rows refused, ${todo.length} to translate (up to ${args.minutes} min, model ${args.model})`);
+  say(`${segments.length} segments, ${done.size} cached, ${refused.length} cached rows refused, ${todo.length} to translate (up to ${args.minutes} min, ${assistant}${args.model ? `, model ${args.model}` : ""})`);
   if (plan.givenUp.length) say(`${plan.givenUp.length} left in English: their answers failed the checks before (fix by hand in the note i18n/overrides.${args.lang}.json, or run with --retry-failed)`);
 
   // ---- translate what is missing ----
-  const call = todo.length ? (deps.model ?? claudeCaller)(systemPrompt(tripSettings().country, glossary), args.model) : async () => ({});
+  const call = todo.length ? (deps.model ?? ((system, model) => assistantCaller(assistant, system, model)))(systemPrompt(tripSettings().country, glossary), args.model) : async () => ({});
   const { fresh, rejected, failed } = await runBatches(todo, done, { call, deadline, concurrency: args.concurrency, log: say });
   for (const r of rejected.slice(0, 20)) say(`  rejected ${r}`);
 

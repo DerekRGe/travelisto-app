@@ -5,8 +5,9 @@
  *   npx tsx scripts/translate-content.ts --cache file --limit 20     # local try-out (i18n/.cache.es-MX.json)
  *
  * Reads content.json, pages.json and private.json from --dir (default public/content) and writes
- * <dir>/es-MX/*.json. Only segments not in the cache are sent, through the Claude Code CLI
- * (`claude -p`, signed in with CLAUDE_CODE_OAUTH_TOKEN in CI: the trip owner's subscription, no API key).
+ * <dir>/es-MX/*.json. Only segments not in the cache are sent, through the assistant's command
+ * line on the trip owner's subscription, with no API key: Claude Code (`claude -p`, signed in with CLAUDE_CODE_OAUTH_TOKEN in CI), or Codex
+ * with `--assistant chatgpt` or ASSISTANT=chatgpt.
  * Protected facts (times, dates, prices, flight numbers…) go to the model as placeholders and come
  * back from the source. Every answer, cached row and override is checked when it's used, and HTML is
  * rebuilt from the English tree (i18n/trusted.ts); a bad one stays English.
@@ -27,7 +28,7 @@ import os from "node:os";
 import path from "node:path";
 import { applyTranslations, collect } from "./i18n/segments";
 import { applyOverrides, toTranslate, usableCached } from "./i18n/pipeline";
-import { claudeCaller, FAILED_LANG, LANG, PROMPT_VERSION, runBatches, systemPrompt } from "./i18n/run";
+import { assistantCaller, FAILED_LANG, LANG, pickAssistant, PROMPT_VERSION, runBatches, systemPrompt } from "./i18n/run";
 import { glossaryFor, tripGlossaryPath } from "./i18n/glossary";
 import { FIXTURE_ROOT } from "./content-root";
 
@@ -38,13 +39,15 @@ const FILES = ["content", "pages", "private"] as const;
 
 const arg = (name: string, fallback?: string) => {
   const i = process.argv.indexOf(`--${name}`);
+  if (i > 0 && (process.argv[i + 1] === undefined || process.argv[i + 1].startsWith("--"))) throw new Error(`--${name} needs a value`);
   return i > 0 ? process.argv[i + 1] : fallback;
 };
 const DIR = path.resolve(APP, arg("dir", "public/content")!);
 const CACHE = arg("cache", "file") as "d1" | "file" | "none";
 const MINUTES = Number(arg("minutes", "8"));
 const LIMIT = Number(arg("limit", "100000"));
-const MODEL = arg("model", "sonnet")!;
+const ASSISTANT = pickAssistant(arg("assistant"), process.env);
+const MODEL = arg("model");
 const CONCURRENCY = Number(arg("concurrency", "4"));
 /** Also merge a local cache file into D1 (seeding it after a long local run). */
 const IMPORT_FILE = process.argv.includes("--import-file");
@@ -130,11 +133,10 @@ function saveCache(all: Map<string, string>, fresh: Map<string, string>) {
   }
 }
 
-// ---------------------------------------------------------------- Claude
+// ---------------------------------------------------------------- the model
 // The engine's starter glossary, then the plan folder's own terms when it has them (as for a published trip: scripts/i18n/glossary.ts).
 const tripNoteFile = path.join(REPO, tripGlossaryPath(LANG));
 const glossary = glossaryFor(LANG, fs.existsSync(tripNoteFile) ? fs.readFileSync(tripNoteFile, "utf8") : undefined);
-const callClaude = claudeCaller(systemPrompt(tripSettings().country, glossary), MODEL);
 
 // ---------------------------------------------------------------- main
 async function main() {
@@ -156,11 +158,12 @@ async function main() {
   for (const r of refused.slice(0, 20)) log("  cached row refused", r);
   const plan = toTranslate(segments, done, failures, RETRY_FAILED);
   const todo = plan.todo.slice(0, LIMIT);
-  log(`${segments.length} segments, ${done.size} cached, ${refused.length} cached rows refused, ${todo.length} to translate (up to ${MINUTES} min, model ${MODEL})`);
+  log(`${segments.length} segments, ${done.size} cached, ${refused.length} cached rows refused, ${todo.length} to translate (up to ${MINUTES} min, ${ASSISTANT}${MODEL ? `, model ${MODEL}` : ""})`);
   if (plan.givenUp.length) log(`${plan.givenUp.length} left in English: their answers failed the checks before (fix by hand in i18n/overrides.${LANG}.json, or run with --retry-failed)`);
 
   const { fresh: ran, rejected, failed } = await runBatches(todo, done, {
-    call: callClaude,
+    // Only when there is something to send: an assistant that cannot translate still gets what the cache has.
+    call: todo.length ? assistantCaller(ASSISTANT, systemPrompt(tripSettings().country, glossary), MODEL) : async () => ({}),
     deadline,
     concurrency: CONCURRENCY,
     log,

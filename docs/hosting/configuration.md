@@ -99,6 +99,7 @@ Never set these on a deployed Worker.
 These are not Worker settings. The Worker holds no image key and makes no image: they go in the routine's own environment (and, when you run the trip skills on your computer, in your shell), beside the video services' keys (`SCRAPECREATORS_API_KEY`, `SUPADATA_API_KEY`). An agent never handles the values.
 
 - `PORTAL_URL`, `AGENT_TOKEN`: the routine's way in. The agent token reads the work queue on the portal host and claims a run for one trip.
+- `ASSISTANT` (optional): the same name as the Worker's setting above. `chatgpt` makes `npm run translate-published` translate through the Codex command line (`codex exec`, signed in, with its shell, web and other tools off); unset or `claude`, through Claude Code. `gemini` is refused: that way is not built. `--assistant` on the command says it for one run.
 - `GEMINI_API_KEY`: `npm run agent -- icon <prompt file>` (`app/scripts/icon.ts`) makes one image from Gemini for a trip icon candidate, about 3 US cents each, at most two a run (`.claude/skills/trip-look`). It is sent only in the `x-goog-api-key` header to `generativelanguage.googleapis.com`, and never printed, logged or written. Unset, the skill skips the icon and the trip keeps the seal tile. A 402 means the account's credits are used up.
 - `GEMINI_IMAGE_MODEL` (optional): which Gemini image model. Unset: `gemini-3.1-flash-lite-image`.
 - `IMAGE_PROVIDER` (optional): `gemini` or `openai`. Unset: whichever key is present, Gemini first. The named provider's key must be set, or the icon is skipped.

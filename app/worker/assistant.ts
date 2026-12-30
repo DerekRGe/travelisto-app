@@ -12,13 +12,16 @@
  *
  *   wakeRequest(env, "New work is waiting in the queue.")   // { url, init } for fetch, or null: nothing to send
  */
-import type { Env } from "./env";
-
 export const ASSISTANTS = ["claude", "chatgpt", "gemini"] as const;
 export type Assistant = (typeof ASSISTANTS)[number];
 export const DEFAULT_ASSISTANT: Assistant = "claude";
 
-export type WakeEnv = Pick<Env, "ASSISTANT" | "ROUTINE_FIRE_URL" | "ROUTINE_FIRE_TOKEN">;
+/** The settings read here (worker/env.ts). Its own shape, not `Env`, so the command-line tools can import this file too. */
+export interface WakeEnv {
+  ASSISTANT?: string;
+  ROUTINE_FIRE_URL?: string;
+  ROUTINE_FIRE_TOKEN?: string;
+}
 export interface WakeRequest {
   url: string;
   init: { method: "POST"; headers: Record<string, string>; body: string };
