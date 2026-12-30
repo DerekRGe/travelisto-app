@@ -30,8 +30,12 @@ describe("the assistant in the trip's state", () => {
     ["a schedule only", { AGENT_TOKEN: "a" }, { enabled: false, scheduled: true, assistant: "claude" }],
     ["neither", {}, { enabled: false, scheduled: false, assistant: "claude" }],
     ["ChatGPT with Claude's address left behind", { ...WAKE_UP, AGENT_TOKEN: "a", ASSISTANT: "chatgpt" }, { enabled: false, scheduled: true, assistant: "chatgpt" }],
+    ["none, with every secret still there", { ...WAKE_UP, AGENT_TOKEN: "a", ASSISTANT: "none" }, { enabled: false, scheduled: false }],
     ["Gemini with no token", { ASSISTANT: "gemini" }, { enabled: false, scheduled: false, assistant: "gemini" }],
   ])("%s", async (_name, settings, expected) => {
-    expect(await status(settings)).toMatchObject(expected);
+    const got = await status(settings);
+    expect(got).toMatchObject(expected);
+    // Missing altogether with `none`.
+    expect(got.assistant).toBe((expected as Partial<TriageStatus>).assistant);
   });
 });

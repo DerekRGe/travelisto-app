@@ -72,13 +72,14 @@ async function tripBookingAddress(env: Env): Promise<string | null> {
 const kickoffWaiting = (setup: string | null, doneAt: string | null, stage: string | null) => !!setup && !doneAt && stage !== "research";
 
 export async function triageStatus(env: Env): Promise<TriageStatus> {
+  const assistant = assistantOf(env.ASSISTANT);
   const lock = parseLock(await getMeta(tripData(), "triage_lock"));
   const [setup, kickoffDone, kickoffStage] = await Promise.all(["setup", "kickoff_done_at", "kickoff_stage"].map((k) => getMeta(tripData(), k)));
   return {
     kickoff_waiting: kickoffWaiting(setup, kickoffDone, kickoffStage),
     enabled: canWake(env),
-    assistant: assistantOf(env.ASSISTANT),
-    scheduled: !canWake(env) && !!env.AGENT_TOKEN,
+    assistant: assistant ?? undefined,
+    scheduled: !!assistant && !canWake(env) && !!env.AGENT_TOKEN,
     running: lockLive(lock),
     last_started_at: (lockLive(lock) ? lock!.at : await getMeta(tripData(), "triage_started_at")) ?? null,
     last_finished_at: await getMeta(tripData(), "triage_finished_at"),

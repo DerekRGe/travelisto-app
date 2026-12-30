@@ -54,7 +54,7 @@ import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { applyEdits, findNodeAtLocation, type JSONPath, type Node as JsonNode, modify, type ParseError, parseTree, printParseErrorCode } from "jsonc-parser";
-import { type Assistant, ASSISTANTS } from "../src/shared/assistants";
+import { type Assistant, ASSISTANTS, NO_ASSISTANT } from "../src/shared/assistants";
 
 // ---- answers --------------------------------------------------------------------------------------------------------------------
 
@@ -500,7 +500,8 @@ function givenAssistant(deps: Deps, opts: Options, file: Partial<Record<GivenKey
  * run's answer.
  */
 function priorAssistant(state: State, configured: string | undefined): string | undefined {
-  const inFile = ASSISTANTS.find((a) => a === configured?.trim().toLowerCase());
+  const set = configured?.trim().toLowerCase();
+  const inFile = set === NO_ASSISTANT ? "no" : ASSISTANTS.find((a) => a === set);
   return inFile ?? state.answers.assistant ?? (state.answers.routine === undefined ? undefined : state.answers.routine ? "claude" : "no");
 }
 
@@ -567,8 +568,8 @@ export async function stepAnswers(
 export const names = (a: Answers) => ({ workerName: a.prefix, dbName: `${a.prefix}-db`, bucketName: `${a.prefix}-files` });
 
 export function configVars(a: Answers): Record<string, string> {
-  // Claude is what an unset ASSISTANT means, so only another one is written.
-  const assistant: Record<string, string> = a.assistant === "chatgpt" || a.assistant === "gemini" ? { ASSISTANT: a.assistant } : {};
+  // Claude is what an unset ASSISTANT means, so it is not written. "No assistant" is written, or it would read as Claude.
+  const assistant: Record<string, string> = a.assistant === "claude" ? {} : { ASSISTANT: a.assistant === "no" ? NO_ASSISTANT : a.assistant };
   return { COOKIE_DOMAIN: a.cookieDomain, PORTAL_HOST: a.portalHost, SIGN_IN_FROM: a.signInFrom, PHOTO_RULE: a.photoRule, D1_QUERY_LIMIT: "1000", ...assistant };
 }
 
@@ -826,13 +827,18 @@ const ASSISTANT_STEP: Record<Assistant, (a: Answers) => string> = {
 /** The secrets that let an assistant in: its token, and what wakes Claude. Setup never deletes one by itself. */
 const ASSISTANT_SECRETS = ["AGENT_TOKEN", "ROUTINE_FIRE_URL", "ROUTINE_FIRE_TOKEN"];
 
+/** `value` as one word of a POSIX shell command. */
+const shellWord = (value: string): string => (/^[A-Za-z0-9_./-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`);
+
 /** What to say when no assistant was chosen but the Worker still holds an earlier one's secrets. */
 function leftoverSteps(a: Answers, secrets: ReadonlySet<string>, configFile: string): string[] {
+  // The account is named as setup's own commands name it (childEnv).
+  const account = a.accountId ? `CLOUDFLARE_ACCOUNT_ID=${shellWord(a.accountId)} ` : "";
   const left = a.assistant === "no" ? ASSISTANT_SECRETS.filter((n) => secrets.has(n)) : [];
   if (!left.length) return [];
   return [
-    "You chose no assistant, but one set up earlier can still work on your trips: the Worker keeps its secrets. To stop that, run from app/:",
-    ...left.map((n) => `  npx wrangler secret delete ${n} --config ${configFile}`),
+    "You chose no assistant, so nothing wakes one. The Worker keeps the secrets of one set up earlier, and with AGENT_TOKEN it can still work on your trips. To stop that, run from app/:",
+    ...left.map((n) => `  ${account}npx wrangler secret delete ${n} --config ${shellWord(configFile)}`),
   ];
 }
 

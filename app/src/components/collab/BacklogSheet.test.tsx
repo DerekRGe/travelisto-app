@@ -15,11 +15,11 @@ vi.mock("@/lib/people", async (importOriginal) => ({
     readOnly: false,
     isMe: () => false,
     state: { people: { "u-blair": { name: "Blair" } }, triage: assistant.triage as TriageStatus | undefined },
-    commentsFor: () => [],
+    commentsFor: () => assistant.comments,
     deleteBacklog: vi.fn(),
   } satisfies PeopleData),
 } satisfies PeopleMock));
-const assistant = vi.hoisted(() => ({ triage: undefined as unknown }));
+const assistant = vi.hoisted(() => ({ triage: undefined as unknown, comments: [] as { user: string; created_at: string }[] }));
 const clock = vi.hoisted(() => ({ now: 0 }));
 vi.mock("@/lib/clock", () => ({ useNow: () => clock.now, onClock: () => () => {}, onWake: () => () => {} }));
 vi.mock("@/lib/content", () => ({ useContent: () => ({ data: { changesets: [] } } satisfies ContentResult) } satisfies ContentMock));
@@ -107,6 +107,7 @@ describe("a new idea nobody has read (roadmap O.10g)", () => {
 describe("a time is promised only where a change wakes the assistant (roadmap G.5)", () => {
   afterEach(() => {
     assistant.triage = undefined;
+    assistant.comments = [];
   });
   const shown = (triage: Partial<TriageStatus>, over: Partial<BacklogItem>) => {
     assistant.triage = triage;
@@ -124,7 +125,7 @@ describe("a time is promised only where a change wakes the assistant (roadmap G.
 
   it("on a schedule: the next time it runs, and no time", () => {
     const text = shown({ enabled: false, scheduled: true }, question);
-    expect(text).toContain("Anyone can answer in the comments below. The plan updates the next time Robotita checks the trip.");
+    expect(text).toContain("Anyone can answer in the comments below. Once someone answers, the plan updates the next time Robotita checks the trip.");
     expect(text).not.toMatch(/minutes/);
     cleanup();
     expect(shown({ enabled: false, scheduled: true }, video)).not.toMatch(/within a day/);
@@ -134,6 +135,13 @@ describe("a time is promised only where a change wakes the assistant (roadmap G.
     const text = shown({ enabled: false, scheduled: true }, { ...video, status: "needs-local" });
     expect(text).toContain(t.collab.card.tiktokBlockedLater);
     expect(text).not.toMatch(/within a day/);
+  });
+
+  it("on a schedule, an answered question says when, with no condition", () => {
+    assistant.comments = [{ user: "Blair", created_at: "2026-11-26T00:00:00.000Z" }];
+    const text = shown({ enabled: false, scheduled: true }, question);
+    expect(text).toContain("Answered by Blair. The plan updates the next time Robotita checks the trip.");
+    expect(text).not.toContain("Once someone answers");
   });
 
   it("neither: says nothing about when", () => {

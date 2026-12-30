@@ -84,6 +84,7 @@ export const collab: typeof en = {
     anyoneCanAnswerLater: "Cualquiera puede responder en los comentarios de abajo.",
     sharerAnswerLater: "Esta pregunta es para quien agregó la idea. Responde en los comentarios de abajo o pregunta a todos.",
     nextRun: (assistant) => `El plan se actualiza la próxima vez que ${assistant} revise el viaje.`,
+    nextRunAfterAnswer: (assistant) => `Cuando alguien responda, el plan se actualizará la próxima vez que ${assistant} revise el viaje.`,
     sharerAsked: (name) => `Se le preguntó primero a ${name}.`,
     askEveryone: "Preguntar a todos",
     waitingComputer: "Esperando a que lo vean: ",

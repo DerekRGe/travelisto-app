@@ -398,12 +398,12 @@ describe("which assistant", () => {
   const vars = (dir: string) => unstable_readConfig({ config: join(dir, "wrangler.deploy.jsonc") }).vars;
   const saved = (dir: string) => (JSON.parse(readFileSync(join(dir, ".setup", "state.json"), "utf8")) as { answers: { assistant: string } }).answers.assistant;
 
-  it("none by default: no token and no ASSISTANT", async () => {
+  it("none by default: no token, and ASSISTANT says none so it does not read as Claude", async () => {
     const fake = fakeCloudflare();
     const dir = appDir();
     await setup(FLAGS, deps(fake, dir).d);
     expect(fake.world.secrets.has("AGENT_TOKEN")).toBe(false);
-    expect(vars(dir)).not.toHaveProperty("ASSISTANT");
+    expect(vars(dir).ASSISTANT).toBe("none");
   });
 
   it.each([
@@ -495,8 +495,8 @@ describe("which assistant", () => {
     const { d, out } = deps(fake, dir);
     await setup(["--yes", "--assistant", "no"], d);
     expect(out.filter((l) => l.includes("secret delete"))).toEqual([
-      "  npx wrangler secret delete AGENT_TOKEN --config wrangler.deploy.jsonc",
-      "  npx wrangler secret delete ROUTINE_FIRE_URL --config wrangler.deploy.jsonc",
+      "  CLOUDFLARE_ACCOUNT_ID=acc-1 npx wrangler secret delete AGENT_TOKEN --config wrangler.deploy.jsonc",
+      "  CLOUDFLARE_ACCOUNT_ID=acc-1 npx wrangler secret delete ROUTINE_FIRE_URL --config wrangler.deploy.jsonc",
     ]);
     expect(out.join("\n")).toMatch(/can still work on your trips/);
     expect(fake.world.secrets.has("AGENT_TOKEN")).toBe(true);
@@ -504,6 +504,34 @@ describe("which assistant", () => {
     const other = deps(fake, dir);
     await setup(["--yes", "--assistant", "chatgpt"], other.d);
     expect(other.out.join("\n")).not.toMatch(/secret delete/);
+  });
+
+  it("turns ChatGPT with old secrets into none, and quotes a configuration path with a space", async () => {
+    const fake = fakeCloudflare();
+    const dir = appDir();
+    const file = ["--wrangler-config", "my copy.jsonc"];
+    const chosen = () => unstable_readConfig({ config: join(dir, "my copy.jsonc") }).vars.ASSISTANT;
+    await setup([...FLAGS, ...file, "--assistant", "chatgpt"], deps(fake, dir).d);
+    fake.world.secrets.set("ROUTINE_FIRE_TOKEN", "old");
+    const { d, out } = deps(fake, dir);
+    await setup(["--yes", ...file, "--assistant", "no"], d);
+    expect(chosen()).toBe("none");
+    expect(out).toContain("  CLOUDFLARE_ACCOUNT_ID=acc-1 npx wrangler secret delete ROUTINE_FIRE_TOKEN --config 'my copy.jsonc'");
+    await setup(["--yes", ...file, "--assistant", "gemini"], deps(fake, dir).d);
+    expect(chosen()).toBe("gemini");
+  });
+
+  it("replaces an explicit claude with none, and a second run keeps it", async () => {
+    const fake = fakeCloudflare();
+    const dir = appDir();
+    await setup([...FLAGS, "--routine"], deps(fake, dir).d);
+    const file = join(dir, "wrangler.deploy.jsonc");
+    writeFileSync(file, readFileSync(file, "utf8").replace('"vars": {', '"vars": {\n    "ASSISTANT": "claude",'));
+    await setup(["--yes", "--assistant", "no"], deps(fake, dir).d);
+    expect(vars(dir).ASSISTANT).toBe("none");
+    await setup(["--yes"], deps(fake, dir).d);
+    expect(vars(dir).ASSISTANT).toBe("none");
+    expect(saved(dir)).toBe("no");
   });
 
   it("with no assistant on a new deployment, says nothing about secrets", async () => {

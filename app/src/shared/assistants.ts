@@ -12,8 +12,12 @@ export const ASSISTANT_PRODUCTS: Record<Assistant, { product: string; maker: str
   gemini: { product: "Gemini", maker: "Google" },
 };
 
-/** The setting as the Worker reads it: unset or misspelt is Claude. */
-export const assistantOf = (raw: unknown): Assistant => {
+/** The setting that says this deployment runs no assistant. */
+export const NO_ASSISTANT = "none";
+
+/** The setting as the Worker reads it: null for "none"; unset or misspelt is Claude. */
+export const assistantOf = (raw: unknown): Assistant | null => {
   const name = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (name === NO_ASSISTANT) return null;
   return ASSISTANTS.find((a) => a === name) ?? DEFAULT_ASSISTANT;
 };

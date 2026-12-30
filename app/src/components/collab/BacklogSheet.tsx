@@ -126,7 +126,7 @@ export function BacklogSheet({ item, open, onClose, nav }: { item: BacklogItem; 
                     ? woken ? c.sharerAnswer : c.sharerAnswerLater
                     : c.sharerAsked(item.created_by)
                   : woken ? c.anyoneCanAnswer : c.anyoneCanAnswerLater}
-              {runs === "scheduled" && ` ${c.nextRun(ASSISTANT_DISPLAY_NAME)}`}
+              {runs === "scheduled" && ` ${(answers.length ? c.nextRun : c.nextRunAfterAnswer)(ASSISTANT_DISPLAY_NAME)}`}
             </p>
             <AskEveryoneButton item={item} className="mt-2" />
           </section>

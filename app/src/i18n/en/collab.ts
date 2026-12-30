@@ -101,11 +101,12 @@ export const collab = {
     answeredBy: (names: string) => `Answered by ${names}. The plan updates in about 15 minutes.`,
     anyoneCanAnswer: "Anyone can answer in the comments below. The plan updates about 15 minutes later.",
     sharerAnswer: "This question is for whoever added the idea. Answer in the comments below, or ask everyone. The plan updates about 15 minutes after an answer.",
-    /** The same three where no change wakes the assistant, so no time is promised; `nextRun` follows them when it runs on a schedule. */
+    /** The same three where no change wakes the assistant, so no time is promised; one of the `nextRun` lines follows them when it runs on a schedule. */
     answeredByLater: (names: string) => `Answered by ${names}.`,
     anyoneCanAnswerLater: "Anyone can answer in the comments below.",
     sharerAnswerLater: "This question is for whoever added the idea. Answer in the comments below, or ask everyone.",
     nextRun: (assistant: string) => `The plan updates the next time ${assistant} checks the trip.`,
+    nextRunAfterAnswer: (assistant: string) => `Once someone answers, the plan updates the next time ${assistant} checks the trip.`,
     sharerAsked: (name: string) => `Asked of ${name} first.`,
     askEveryone: "Ask everyone",
     waitingComputer: "Waiting to be watched: ",

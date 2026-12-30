@@ -131,9 +131,13 @@ export function assistantCaller(assistant: Assistant, system: string, model?: st
   return assistant === "chatgpt" ? codexCaller(system, model) : claudeCaller(system, model);
 }
 
-/** `--assistant`, which must be a name we know, else the `ASSISTANT` variable as the Worker reads it (unset or misspelt: Claude). */
+/** `--assistant`, which must be a name we know, else the `ASSISTANT` variable as the Worker reads it (unset or misspelt: Claude; `none` is refused). */
 export function pickAssistant(flag: string | undefined, env: Record<string, string | undefined>): Assistant {
-  if (flag === undefined) return assistantOf(env.ASSISTANT);
+  if (flag === undefined) {
+    const set = assistantOf(env.ASSISTANT);
+    if (!set) throw new Error("ASSISTANT is none, so this deployment runs no assistant. Choose one for this run with --assistant claude or --assistant chatgpt.");
+    return set;
+  }
   const named = ASSISTANTS.find((a) => a === flag);
   if (!named) throw new Error(`--assistant must be one of ${ASSISTANTS.join(", ")}`);
   return named;

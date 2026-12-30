@@ -6,6 +6,8 @@
  *   chatgpt  a schedule in Codex Cloud. No web request can start it, so the Worker sends none: its schedule does the work alone
  *   gemini   an Antigravity cloud automation. No documented web request starts it, so none is sent either
  *
+ *   none     no assistant: nothing is sent, and the app says the owner adds new ideas. Only the exact word means this
+ *
  * Why each is so: docs/development/architecture.md → "Which agent can run the assistant". A misspelt name is Claude rather than no
  * wake-up, so a typo never quietly stops the wake-ups of a copy that had them. A Claude address and token left behind after a change
  * of assistant are not used.
@@ -49,6 +51,9 @@ const WAKE: Record<Assistant, (env: WakeEnv, text: string) => WakeRequest | null
   gemini: () => null,
 };
 
-export const wakeRequest = (env: WakeEnv, text: string): WakeRequest | null => WAKE[assistantOf(env.ASSISTANT)](env, text);
+export const wakeRequest = (env: WakeEnv, text: string): WakeRequest | null => {
+  const assistant = assistantOf(env.ASSISTANT);
+  return assistant ? WAKE[assistant](env, text) : null;
+};
 /** Whether a change can wake the assistant here. False: it runs on its own schedule only, or not at all. */
 export const canWake = (env: WakeEnv): boolean => wakeRequest(env, "") !== null;
