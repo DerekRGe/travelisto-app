@@ -8,7 +8,8 @@ import { isPreview } from "./preview";
 import { tripToday } from "../src/shared/deadline";
 import { tripCurrencies, tripSettings } from "../src/shared/trip-settings";
 import { log } from "./log";
-import { tripData } from "./trip-context";
+import { currentTrip, tripData } from "./trip-context";
+import { isReadOnlyTrip } from "./trip-life-guard";
 
 // ---------- exchange rates (migration 0085: fx_days) ----------
 // One row per calendar day from the ECB reference rates (via Frankfurter: free, no key), for the trip's own currencies
@@ -64,6 +65,15 @@ const forThisBase = (r: Row | null): r is Row => !!r && (baseOf(r.rates) ?? trip
 /** SQL for "this row's rates are against the trip's own currency" (one bind: the code). */
 const THIS_BASE = `(json_extract(rates,'$.${BASE_KEY}') IS NULL OR json_extract(rates,'$.${BASE_KEY}') = ?)`;
 
+/** By this many hours after a day began (UTC), the ECB has published it (about 16:00 CET) and the source has had time to take it in. */
+const FX_PUBLISHED_AFTER_MS = 30 * 60 * 60 * 1000;
+/**
+ * A stored day with an earlier day's rates (`rate_date`), fetched before its own could be counted on: a trip ahead of Europe ends
+ * its day before the ECB publishes. It is asked again until one answer comes from after that moment; a weekend or closing day then
+ * keeps its earlier rates for good.
+ */
+const provisional = (r: Row) => String(r.rate_date) < String(r.date) && !(Date.parse(String(r.fetched_at)) >= Date.parse(`${String(r.date)}T00:00:00Z`) + FX_PUBLISHED_AFTER_MS);
+
 /** The trip's currencies other than its own: what a day's rates must hold. */
 const wanted = (extra: readonly string[] = []) => {
   const local = tripSettings().money.localCurrency;
@@ -92,27 +102,35 @@ export async function fetchEcb(date: string, codes: readonly string[]): Promise<
  * Store a day's rates, merged over what the day already holds (a currency added later joins the earlier ones), and the codes asked for
  * added to the ones it was asked for before. The merge is the database's, in the one statement that writes, from the row as it is stored
  * then: a rate another request stored after `before` was read is kept, never written over from an older copy while its code stays marked
- * as asked (which would leave it missing for good). A stored day for another base currency is replaced whole, as `forThisBase` reads it.
+ * as asked (which would leave it missing for good). Rates from an earlier ECB day than the stored ones never replace them: they only
+ * add the codes the day lacks. A stored day for another base currency is replaced whole, as `forThisBase` reads it.
  * `before`: the day as the caller read it, which only a preview (that writes nothing) answers from.
  */
 async function storeDay(env: Env, day: string, fresh: FxRates, before: FxRates | null, t: number, asked: readonly string[] = []): Promise<FxRates> {
-  const merged: FxRates = { ...fresh, rates: { ...(before?.rates ?? {}), ...fresh.rates } };
+  const merged: FxRates =
+    before && before.rate_date > fresh.rate_date
+      ? { ...fresh, rate_date: before.rate_date, rates: { ...fresh.rates, ...before.rates } }
+      : { ...fresh, rates: { ...(before?.rates ?? {}), ...fresh.rates } };
   // A preview shares the live database and must not write to it, not even this cache.
   if (isPreview(env)) return merged;
   const base = tripSettings().money.localCurrency;
   const askedNow = [...new Set(asked)].sort();
+  // The stored row counts only when it is for this base currency (two binds: the code, twice).
+  const sameBase = `json_valid(fx_days.rates) AND COALESCE(json_extract(fx_days.rates, '$.${BASE_KEY}'), ?) = ?`;
   try {
     const row = await tripData()
       .prepare(
         `INSERT INTO fx_days (date,rate_date,rates,source,fetched_at) VALUES (?,?,?,?,?)
-         ON CONFLICT(date) DO UPDATE SET rate_date=excluded.rate_date, source=excluded.source, fetched_at=excluded.fetched_at,
-           rates=CASE WHEN json_valid(fx_days.rates) AND COALESCE(json_extract(fx_days.rates, '$.${BASE_KEY}'), ?) = ?
-             THEN json_set(json_patch(fx_days.rates, excluded.rates), '$.${ASKED_KEY}', json((SELECT json_group_array(value) FROM (
+         ON CONFLICT(date) DO UPDATE SET source=excluded.source, fetched_at=excluded.fetched_at,
+           rate_date=CASE WHEN ${sameBase} THEN MAX(fx_days.rate_date, excluded.rate_date) ELSE excluded.rate_date END,
+           rates=CASE WHEN ${sameBase}
+             THEN json_set(CASE WHEN fx_days.rate_date > excluded.rate_date THEN json_patch(excluded.rates, fx_days.rates) ELSE json_patch(fx_days.rates, excluded.rates) END,
+               '$.${ASKED_KEY}', json((SELECT json_group_array(value) FROM (
                SELECT value FROM json_each(fx_days.rates, '$.${ASKED_KEY}') WHERE type = 'text' UNION SELECT value FROM json_each(?) ORDER BY value))))
              ELSE excluded.rates END
          RETURNING rate_date, rates, source`,
       )
-      .bind(day, fresh.rate_date, JSON.stringify({ ...fresh.rates, [BASE_KEY]: base, [ASKED_KEY]: askedNow }), fresh.source, new Date(t).toISOString(), base, base, JSON.stringify(askedNow))
+      .bind(day, fresh.rate_date, JSON.stringify({ ...fresh.rates, [BASE_KEY]: base, [ASKED_KEY]: askedNow }), fresh.source, new Date(t).toISOString(), base, base, base, base, JSON.stringify(askedNow))
       .first<Row>();
     if (row) return { date: day, rate_date: String(row.rate_date), rates: parseRates(row.rates), source: row.source === "ecb" ? "ecb" : "fallback" };
   } catch (e) {
@@ -124,8 +142,8 @@ async function storeDay(env: Env, day: string, fresh: FxRates, before: FxRates |
 /**
  * The rates for one calendar day. A future date uses today's. A weekend, holiday or today before the ECB
  * publishes gets the nearest earlier ECB day (the ECB answers with it; `rate_date` says which). Stored
- * rows are reused while they hold every one of the trip's currencies; today's row is refreshed hourly until the ECB
- * publishes that day, and a row missing a currency the trip added is asked again (at most hourly: a currency the ECB does not
+ * rows are reused while they hold every one of the trip's currencies; a `provisional` row (today's before the ECB publishes, or a
+ * past day fetched too early) is refreshed hourly, except a past day of an archived trip, and a row missing a currency the trip added is asked again (at most hourly: a currency the ECB does not
  * publish stays missing). Never throws: if the ECB is unreachable it falls back to the nearest earlier stored day, else the
  * newest stored day, marked source "fallback"; with nothing stored, no rates at all (the app then shows the trip's own currency).
  */
@@ -135,18 +153,20 @@ export async function fxFor(env: Env, date: string, t = Date.now()): Promise<FxR
   const codes = wanted();
   let stored: FxRates | null = null;
   let fetchedAt = 0;
+  let early = false;
   try {
     const row = await tripData().prepare("SELECT * FROM fx_days WHERE date=?").bind(day).first<Row>();
     if (forThisBase(row)) {
       stored = fxOut(row);
       fetchedAt = Date.parse(String(row.fetched_at));
+      early = provisional(row) && !(day < today && isReadOnlyTrip(currentTrip()));
     }
   } catch (e) {
     log.warn("db.read_degraded", { part: "fx_rates" }, { err: e });
   }
   const recent = t - fetchedAt < FX_REFRESH_MS;
   const complete = stored !== null && codes.every((c) => c in stored.rates);
-  const settled = stored && (complete || recent) && (day < today || stored.rate_date === day || recent);
+  const settled = stored && (recent || (complete && !early));
   if (stored && settled) return { ...stored, date };
   const fresh = await fetchEcb(day, codes);
   if (fresh) return { ...(await storeDay(env, day, fresh, stored, t, codes)), date };
@@ -242,7 +262,8 @@ async function fetchEcbRange(from: string, to: string, codes: readonly string[])
 }
 
 /**
- * Fill the days before today that have no rates, or none for a currency the trip has since added (one chunk per tick, oldest first).
+ * Fill the days before today that have no rates, or none for a currency the trip has since added, and ask again for a `provisional`
+ * one, at most hourly (one chunk of at most FX_BACKFILL_DAYS calendar days per tick, oldest first: the source thins out long ranges).
  * It starts at the earliest of the oldest stored day, the oldest money record and the trip's window, never before the source's first
  * day. A day that is a weekend or holiday gets the nearest earlier ECB day, as `fxFor` does. Nothing is stored for a day the request
  * did not answer, so a failed request leaves the gap for the next tick. Returns the days written.
@@ -256,8 +277,8 @@ export async function fxBackfill(env: Env, t = Date.now()): Promise<number> {
   // `rates` is the oldest money record's day (or null).
   const read = await all<Row>(
     tripData(),
-    `SELECT date,rates FROM fx_days WHERE ${THIS_BASE}
-     UNION ALL SELECT 'money', MIN(d) FROM (SELECT MIN(date) AS d FROM expenses UNION ALL SELECT MIN(substr(COALESCE(paid_on, created_at),1,10)) FROM booking_reports)
+    `SELECT date,rates,rate_date,fetched_at FROM fx_days WHERE ${THIS_BASE}
+     UNION ALL SELECT 'money', MIN(d), NULL, NULL FROM (SELECT MIN(date) AS d FROM expenses UNION ALL SELECT MIN(substr(COALESCE(paid_on, created_at),1,10)) FROM booking_reports)
      ORDER BY 1`,
     base,
   );
@@ -268,11 +289,12 @@ export async function fxBackfill(env: Env, t = Date.now()): Promise<number> {
   const start = starts[0] < FX_FIRST_DAY ? FX_FIRST_DAY : starts[0];
   const have = new Map(rows.map((r) => [String(r.date), r]));
   const gaps: string[] = [];
-  for (let d = start; d < today && gaps.length < FX_BACKFILL_DAYS; d = addDays(d, 1)) {
+  for (let d = start; d < today && (!gaps.length || d < addDays(gaps[0], FX_BACKFILL_DAYS)); d = addDays(d, 1)) {
     const row = have.get(d);
     const asked = row ? askedOf(row.rates) : [];
     const stored = row ? parseRates(row.rates) : {};
-    if (!row || codes.some((c) => !(c in stored) && !asked.includes(c))) gaps.push(d);
+    const again = !!row && provisional(row) && !(t - Date.parse(String(row.fetched_at)) < FX_REFRESH_MS);
+    if (!row || again || codes.some((c) => !(c in stored) && !asked.includes(c))) gaps.push(d);
   }
   if (!gaps.length) return 0;
   // A week of earlier days comes along so a gap on a weekend or holiday has a published day to take its rates from.
