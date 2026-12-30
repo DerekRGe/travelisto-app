@@ -24,7 +24,7 @@ import type { BookingPaid, BookingRefund, NewBookingRefund, RefundStatus,
   Attachment,
   Approval,
   BacklogItem,
-  BacklogStatus,
+  BacklogPatch,
   BookingReport,
   ChecklistTick,
   Comment,
@@ -115,7 +115,7 @@ export interface PeopleApi {
   // or waiting on the phone (rows then are the optimistic copy); rejects only on a refusal, already rolled back
   // and toasted. `opts.toast` shows a success toast with Undo.
   addBacklog: (b: NewBacklog, opts?: WriteOptions) => Promise<BacklogItem>;
-  updateBacklog: (id: string, patch: { status?: BacklogStatus; resolution_note?: string; question_for?: "group"; question_at?: string }, opts?: WriteOptions) => Promise<BacklogItem>;
+  updateBacklog: (id: string, patch: BacklogPatch, opts?: WriteOptions) => Promise<BacklogItem>;
   deleteBacklog: (id: string, opts?: WriteOptions) => Promise<void>;
   /** value 0 clears my vote. */
   vote: (targetId: string, value: VoteValue | 0, opts?: WriteOptions) => Promise<void>;

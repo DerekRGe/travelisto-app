@@ -35,3 +35,22 @@ describe("a new closing note on the phone (roadmap G.10)", () => {
     expect(updateBacklogWrite.def.apply(before, { id: "bl-1", patch: { status: "done" } }, {} as never).backlog[0]).toMatchObject({ resolution_note_by_id: "triage" });
   });
 });
+
+describe("undoing a close by hand (roadmap G.10)", () => {
+  const before = { ...item, resolution_note_by_id: "triage" };
+  const state = { backlog: [before] } as never;
+  const close = { id: "bl-1", patch: { status: "declined" as const, resolution_note: "Too far", seen: { status: "question" as const, resolution_note: "Which night?" } } };
+
+  it("asks the Worker to reopen the close as it left the idea, and names no author to it", () => {
+    const undo = updateBacklogWrite.def.inverse?.(close, state, {} as never);
+    expect(undo?.args).toMatchObject({ id: "bl-1", patch: { reopen: true, seen: { status: "declined", resolution_note: "Too far" } } });
+    expect(Object.keys((undo?.args as typeof close).patch).sort()).toEqual(["reopen", "seen"]);
+  });
+
+  it("shows the earlier status, note and author while it waits", () => {
+    const closed = updateBacklogWrite.def.apply(state, close, {} as never);
+    const undo = updateBacklogWrite.def.inverse?.(close, state, {} as never);
+    const next = updateBacklogWrite.def.apply(closed, undo!.args as never, {} as never);
+    expect(next.backlog[0]).toEqual(before);
+  });
+});

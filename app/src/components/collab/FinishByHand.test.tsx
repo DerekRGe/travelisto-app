@@ -93,11 +93,11 @@ describe("closing an idea by hand", () => {
     as();
     show(<FinishIdea item={idea()} />);
     fireEvent.click(button("It's in the plan")!);
-    expect(updateBacklog).toHaveBeenLastCalledWith("bl-1", { status: "done" }, { toast: t.byHand.finish.inPlanDone });
+    expect(updateBacklog).toHaveBeenLastCalledWith("bl-1", { status: "done", seen: { status: "new", resolution_note: "" } }, { toast: t.byHand.finish.inPlanDone });
     cleanup();
     show(<FinishIdea item={idea({ status: "question", resolution_note: "Which day?" })} />);
     fireEvent.click(button("It's in the plan")!);
-    expect(updateBacklog).toHaveBeenLastCalledWith("bl-1", { status: "done", resolution_note: "" }, { toast: t.byHand.finish.inPlanDone });
+    expect(updateBacklog).toHaveBeenLastCalledWith("bl-1", { status: "done", resolution_note: "", seen: { status: "question", resolution_note: "Which day?" } }, { toast: t.byHand.finish.inPlanDone });
   });
 
   it("turns it down only with a reason", () => {
@@ -112,7 +112,7 @@ describe("closing an idea by hand", () => {
     expect(updateBacklog).not.toHaveBeenCalled();
     fireEvent.change(field, { target: { value: " Closed that week " } });
     fireEvent.click(button("Not this time")!);
-    expect(updateBacklog).toHaveBeenCalledWith("bl-1", { status: "declined", resolution_note: "Closed that week" }, { toast: t.byHand.finish.declinedDone });
+    expect(updateBacklog).toHaveBeenCalledWith("bl-1", { status: "declined", resolution_note: "Closed that week", seen: { status: "new", resolution_note: "" } }, { toast: t.byHand.finish.declinedDone });
   });
 
   it("comes back as its two buttons after an Undo", () => {
