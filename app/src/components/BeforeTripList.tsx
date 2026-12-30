@@ -93,7 +93,7 @@ export function RowAction({ row, onBook, onTick }: { row: LeftRow; onBook: (row:
   );
 }
 
-function Row({ row, onBook, onTick, onOpenTask }: { row: LeftRow; onBook: (row: LeftRow) => void; onTick: (task: PrepTask) => void; onOpenTask?: (task: PrepTask) => void }) {
+function Row({ row, onBook, onTick, onOpenTask, plain }: { row: LeftRow; onBook: (row: LeftRow) => void; onTick: (task: PrepTask) => void; onOpenTask?: (task: PrepTask) => void; plain?: boolean }) {
   const tile = tileOf(row);
   const body = (
     <>
@@ -103,7 +103,7 @@ function Row({ row, onBook, onTick, onOpenTask }: { row: LeftRow; onBook: (row: 
   );
   const bodyClass = "group flex min-w-0 flex-1 basis-48 items-center gap-3 text-left";
   return (
-    <li data-row={row.kind} className="@container flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+    <li data-row={row.kind} className={clsx("@container flex flex-wrap items-center gap-x-3 gap-y-2 py-3", !plain && "px-4")}>
       {row.kind === "task" && onOpenTask && row.task ? (
         <button type="button" aria-haspopup="dialog" onClick={() => row.task && onOpenTask(row.task)} className={bodyClass}>
           <IconTile icon={tile.icon} tone={tile.tone} />
@@ -126,7 +126,7 @@ function Row({ row, onBook, onTick, onOpenTask }: { row: LeftRow; onBook: (row: 
   );
 }
 
-export function BeforeTripList({ rows, prep, cap, more, className, label }: { rows: LeftRow[]; prep: Prep; /** Show at most this many (Home). */ cap?: number; /** Under a capped list: "See all (n)" to Prepare. */ more?: boolean; className?: string; label?: string }) {
+export function BeforeTripList({ rows, prep, cap, more, className, label, plain }: { /** On the page itself, with no card round it (Home). */ plain?: boolean; rows: LeftRow[]; prep: Prep; /** Show at most this many (Home). */ cap?: number; /** Under a capped list: "See all (n)" to Prepare. */ more?: boolean; className?: string; label?: string }) {
   const [booking, setBooking] = useState<LeftRow | null>(null);
   const [taskId, setTaskId] = useState<string | null>(null);
   const tick = useTick(prep);
@@ -134,13 +134,13 @@ export function BeforeTripList({ rows, prep, cap, more, className, label }: { ro
   const task = taskId ? prep.tasks.find((x) => x.id === taskId) : undefined;
   return (
     <>
-      <ul aria-label={label} className={clsx("card divide-y divide-line overflow-hidden", className)}>
+      <ul aria-label={label} className={clsx("divide-y divide-line", plain ? "plain-list" : "card overflow-hidden", className)}>
         {shown.map((r) => (
-          <Row key={r.key} row={r} onBook={setBooking} onTick={(x) => tick(x, true)} onOpenTask={(x) => setTaskId(x.id)} />
+          <Row key={r.key} row={r} plain={plain} onBook={setBooking} onTick={(x) => tick(x, true)} onOpenTask={(x) => setTaskId(x.id)} />
         ))}
         {more && rows.length > shown.length && (
           <li>
-            <Link to="/prepare" className="flex min-h-12 items-center justify-between gap-2 px-4 text-sm font-semibold text-accent hover:bg-sunken">
+            <Link to="/prepare" className={clsx("flex min-h-12 items-center justify-between gap-2 text-sm font-semibold text-accent", plain ? "underline-offset-4 hover:underline" : "px-4 hover:bg-sunken")}>
               {t.prepare.seeAllLeft(rows.length)} <ChevronRight size={16} aria-hidden />
             </Link>
           </li>

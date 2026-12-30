@@ -26,7 +26,8 @@ function documentsChangeLine(news: { added: number; updated: number }): string |
   return a || b ? h.since(a || b) : undefined;
 }
 
-export function DocumentsRow({ mode, className }: { mode: PhaseMode; className?: string }) {
+/** What Home says about the documents in this phase, or null where it says nothing. */
+export function useDocumentsWords(mode: PhaseMode): { change?: string; count: string } | null {
   const people = useOptionalPeople();
   const { documents } = useDocuments();
   const seen = useDocumentsSeen();
@@ -44,7 +45,13 @@ export function DocumentsRow({ mode, className }: { mode: PhaseMode; className?:
   const missing = docs.filter((d) => !saved.has(d)).length;
   const device = mode === "after" || !saved.known ? "" : missing === 0 ? h.saved(docs.length) : h.notSaved(missing);
   const count = docs.length ? [h.count(docs.length), device].filter(Boolean).join(" · ") : documents ? h.invite : "";
+  return { change, count };
+}
 
+export function DocumentsRow({ mode, className }: { mode: PhaseMode; className?: string }) {
+  const words = useDocumentsWords(mode);
+  if (!words) return null;
+  const { change, count } = words;
   return (
     <Link to={DOCUMENTS} className={`card press group flex min-h-20 items-center gap-3.5 p-4 transition-colors duration-(--motion-fast) hover:border-line-strong ${className ?? ""}`}>
       <span className="grid size-[44px] shrink-0 place-items-center rounded-full bg-sunken text-ink-2" aria-hidden>

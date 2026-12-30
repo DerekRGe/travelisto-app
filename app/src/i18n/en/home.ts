@@ -6,6 +6,7 @@ export const home = {
   quickActions: "Quick actions",
   dropIdeaBody: "A TikTok, restaurant, hotel or tour, or a change to the plan",
   forwardTitle: "Forward a booking",
+  forwardTap: "Copy the address to send confirmations to",
   forwardOffline: "Forward the confirmation email and it's tracked automatically. The address is on Bookings.",
   forwardBody: "Email any confirmation here and it's tracked automatically.",
   copyAddress: (address: string) => `Copy ${address}`,

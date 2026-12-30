@@ -6,6 +6,7 @@ export const home: typeof en = {
   quickActions: "Accesos rápidos",
   dropIdeaBody: "Un TikTok, restaurante, hotel o tour, o un cambio al plan",
   forwardTitle: "Reenvía una reservación",
+  forwardTap: "Copia la dirección para mandar confirmaciones",
   forwardOffline: "Reenvía el correo de confirmación y se registra automáticamente. La dirección está en Reservaciones.",
   forwardBody: "Manda cualquier confirmación a esta dirección y se registra automáticamente.",
   copyAddress: (address) => `Copiar ${address}`,

@@ -533,6 +533,11 @@
     box-shadow: var(--shadow);
   }
 
+  /* A list on the page itself, without a card's box: hairlines above, between and below (Home, roadmap R.10). */
+  .plain-list {
+    border-block: 1px solid var(--line);
+  }
+
   /* 40px leading icon tile on list cards: <span class="tile" style="--tone: var(--tone-gold)">. In px, like the icon it frames: with
      large text the words grow and the tile keeps its size, leaving them the width (roadmap D.18). */
   .tile {

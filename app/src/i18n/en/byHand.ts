@@ -66,6 +66,8 @@ export const byHand = {
     noneBody: (address: string) => `Forward a confirmation email to ${address} to keep its files with the trip. Then add the booking yourself.`,
     forwardedBy: (user: string, ago: string) => `Forwarded by ${user} ${ago}`,
     home: "Email any confirmation here to keep its files with the trip. Then add the booking in Bookings.",
+    /** The same where one tap copies the address. */
+    tap: "Copy the address, send the confirmation there, then add the booking in Bookings",
     dialog: (address: string) => `Send it to ${address} to keep its files with the trip. Then fill in the booking below.`,
     offline: "Needs a connection.",
   },

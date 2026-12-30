@@ -23,6 +23,7 @@ export type SwitchList = Readonly<Record<string, SwitchDef>>;
  * the release after its own is out.
  */
 export const SWITCHES = {
+  "quiet-home": { release: "1.1", what: "Home before the trip in fewer boxes: only what waits for an answer is a card; the to-dos are a plain list of three, and Ideas, Forward a booking and Documents are one quiet strip." },
   "stop-rename": { release: "1.0", what: "Travelers can rename a stop they added to a day: a Rename entry in the stop's Change menu, with Undo." },
 } as const satisfies SwitchList;
 

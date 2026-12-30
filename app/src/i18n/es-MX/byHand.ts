@@ -55,6 +55,7 @@ export const byHand: typeof en = {
     noneBody: (address) => `Reenvía un correo de confirmación a ${address} para guardar sus archivos con el viaje. Luego agrega la reservación tú.`,
     forwardedBy: (user, ago) => `Reenviado por ${user} ${ago}`,
     home: "Manda cualquier confirmación a esta dirección para guardar sus archivos con el viaje. Luego agrega la reservación en Reservaciones.",
+    tap: "Copia la dirección, manda ahí la confirmación y luego agrega la reservación en Reservaciones",
     dialog: (address) => `Envíalo a ${address} para guardar sus archivos con el viaje. Luego llena la reservación aquí abajo.`,
     offline: "Necesita conexión.",
   },

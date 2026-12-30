@@ -10,6 +10,7 @@
  * screen, not the list opened, so a row counts down to what a filter or a closed group still hides); with no row there is no
  * card. Travelers and owners only, and never after the trip: nothing is left to react to then (each phase's Home decides where it sits).
  */
+import clsx from "clsx";
 import { ChevronRight, Hotel, type LucideIcon, ShoppingBag, Sparkles, UtensilsCrossed } from "lucide-react";
 import { Link } from "react-router";
 import { EXPLORE_HUB } from "@/app/nav";
@@ -39,7 +40,7 @@ function detail(options: readonly NewOption[], now: number): string {
   return [said, when].filter(Boolean).join(" · ");
 }
 
-export function NewInExplore({ compact = false, className }: { compact?: boolean; className?: string }) {
+export function NewInExplore({ compact = false, plain = false, className }: { compact?: boolean; /** With no card round the list (planning, `quiet-home`): it is news, not something that waits for an answer. */ plain?: boolean; className?: string }) {
   const mine = useNewInExplore();
   const rows = ORDER.filter((k) => mine[k].length > 0);
   if (!rows.length) return null;
@@ -66,13 +67,13 @@ export function NewInExplore({ compact = false, className }: { compact?: boolean
   return (
     <section aria-labelledby="home-new-in-explore" className={className} data-testid="new-in-explore">
       <SectionTitle id="home-new-in-explore">{h.title}</SectionTitle>
-      <div className="card overflow-hidden">
+      <div className={plain ? "plain-list" : "card overflow-hidden"}>
         <ul className="divide-y divide-line">
           {rows.map((k) => {
             const Icon = LISTS[k].icon;
             return (
               <li key={k}>
-                <Link to={LISTS[k].to} className="group flex min-h-14 items-center gap-3 px-4 py-3 transition-colors duration-(--motion-fast) hover:bg-sunken">
+                <Link to={LISTS[k].to} className={clsx("group flex min-h-14 items-center gap-3 py-3 transition-colors duration-(--motion-fast)", !plain && "px-4 hover:bg-sunken")}>
                   <Icon size={18} className="shrink-0 text-accent" aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block text-copy font-medium text-ink tabular-nums">{h.kinds[k](mine[k].length)}</span>
@@ -84,7 +85,7 @@ export function NewInExplore({ compact = false, className }: { compact?: boolean
             );
           })}
         </ul>
-        <p className="border-t border-line px-4 py-3 text-sm text-pretty text-ink-2">{h.nudge}</p>
+        <p className={clsx("border-t border-line py-3 text-sm text-pretty text-ink-2", !plain && "px-4")}>{h.nudge}</p>
       </div>
     </section>
   );
