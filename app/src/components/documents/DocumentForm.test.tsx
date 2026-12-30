@@ -427,6 +427,26 @@ describe("what changed (R.11)", () => {
     expect(sent[0].body).toEqual({ changeNote: "New gate" });
   });
 
+  // Its own words, not "Press Save again", both when the line follows its file and when it is sent alone afterwards.
+  it.each<["offline" | "changed", () => Response]>([
+    ["offline", () => { throw new TypeError("Failed to fetch"); }],
+    ["changed", () => json({ error: "x" }, 409)],
+  ])("when the line is refused because of %s, says that", async (problem, refuse) => {
+    answer = (x) => (x.method === "PATCH" ? refuse() : json(both));
+    const onDone = open(both);
+    await choose("English", pdf("v2.pdf"));
+    fireEvent.change(field()!, { target: { value: "New gate" } });
+    submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent(t.documents.problem[problem]);
+    expect(calls()).toEqual(["PUT /files/en", "PATCH "]);
+    sent = [];
+    submit();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(await screen.findByRole("alert")).toHaveTextContent(t.documents.problem[problem]);
+    expect(calls()).toEqual(["PATCH "]);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
   it("when the second file fails, Save again sends it alone, then the line", async () => {
     let fail = true;
     answer = (x) => (x.path.endsWith("es-MX") && fail ? json({ error: "x" }, 500) : json(both));

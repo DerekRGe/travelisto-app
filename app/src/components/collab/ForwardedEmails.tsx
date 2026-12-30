@@ -166,7 +166,7 @@ export function ForwardedEmailList() {
           <span id={`email-${e.id}`} className="font-medium">{e.subject}</span>
           {e.attachments.length > 0 && <Paperclip size={12} className="ml-1 inline text-ink-3" aria-label={f.hasAttachments} />}
         </div>
-        <div className="text-xs text-ink-3">{e.synced_at ? (e.result ?? t.byHand.finish.dealt) : (byHand ? h : f).forwardedBy(e.user, timeAgo(e.received_at))}</div>
+        <div className="text-xs text-ink-3">{e.synced_at ? (e.result ?? (byHand ? t.byHand.finish.dealt : f.logged)) : (byHand ? h : f).forwardedBy(e.user, timeAgo(e.received_at))}</div>
         {/* Nobody will read it: what to do is said at once, not after a wait. */}
         {!e.synced_at && byHand && <p className="mt-1 text-xs text-ink-2">{t.byHand.waits.email(t.common.act.booked)}</p>}
         {!e.synced_at && canFinish && (

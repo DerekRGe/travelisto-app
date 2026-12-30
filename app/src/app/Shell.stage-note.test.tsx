@@ -46,14 +46,27 @@ describe("the tip that the tabs have moved", () => {
     expect(main.innerHTML).toBe("");
   });
 
-  it("is said once, and goes by itself or with Got it", () => {
+  /** Long enough for a toast that was let go to leave the screen, and far short of the tip's own time. */
+  const leave = () => act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
+
+  it("goes with Got it, and is said once", async () => {
     writeStage("trip");
     show();
     fireEvent.click(screen.getByRole("button", { name: "Got it" }));
-    act(() => void vi.advanceTimersByTime(1000));
+    await leave();
+    expect(screen.queryByText(TIP)).toBeNull();
     expect(readStage()).toBe("after");
     cleanup();
     show();
+    expect(screen.queryByText(TIP)).toBeNull();
+  });
+
+  it("goes by itself after 12 seconds, not before", async () => {
+    writeStage("trip");
+    show();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(11_900)));
+    expect(screen.getByText(TIP)).toBeTruthy();
+    await leave();
     expect(screen.queryByText(TIP)).toBeNull();
   });
 

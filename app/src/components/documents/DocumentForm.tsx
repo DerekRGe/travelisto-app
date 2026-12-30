@@ -175,6 +175,12 @@ export function DocumentForm({
     setBox(key === "noPeople" ? "noPeople" : key === "offline" || key === "tooMany" || key === "notSetUp" || key === "changed" ? key : "failed");
   };
 
+  /**
+   * The "what changed" line was refused after its file was stored. Only a plain failure is said in those words: offline, too many, or
+   * changed meanwhile keep their own, since pressing Save again is not the answer to them.
+   */
+  const sayLineProblem = (p: DocumentProblem) => (problemWordKey(p) === "failed" ? setBox("noteNotSaved") : sayProblem(p));
+
   const audience = (): DocumentAudience => (who === "some" ? { kind: "named", ids: named } : { kind: "travelers" });
 
   const submit = async (e: React.FormEvent) => {
@@ -233,7 +239,7 @@ export function DocumentForm({
       if (!r.ok) {
         inFlight.current = null;
         setSending(false);
-        return change.changeNote ? setBox("noteNotSaved") : sayProblem(r.problem);
+        return change.changeNote ? sayLineProblem(r.problem) : sayProblem(r.problem);
       }
     }
     for (const l of picked) {
@@ -258,7 +264,7 @@ export function DocumentForm({
       if (!r.ok) {
         inFlight.current = null;
         setSending(false);
-        return setBox("noteNotSaved");
+        return sayLineProblem(r.problem);
       }
     }
     inFlight.current = null;
