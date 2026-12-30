@@ -65,28 +65,38 @@ test("a title, a planned stop and where they really went yesterday reach a secon
     await setSwitches(alex.context, port, true);
     await putBack(alex.context);
 
-    // The title, opened by a tap beside it and saved with Enter.
+    // Edit day, then the title. Nothing to change shows while the day is only read.
     const { page } = alex;
     await page.goto(`/itinerary/${YESTERDAY}`);
-    await page.getByRole("button", { name: "Edit the title" }).click();
+    await expect(page.getByRole("button", { name: "Add a stop" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Edit day" }).click();
+    await page.getByRole("button", { name: /^Edit Title and summary/ }).click();
     await page.getByLabel("Title of the day").fill("Into the hills");
     await page.getByLabel("Title of the day").press("Enter");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Into the hills");
 
     // A stop of the plan itself: its name and time, in one form.
-    await page.getByRole("button", { name: /^Edit Check in at/ }).click();
+    await page.getByRole("button", { name: /^Edit.*Check in at/ }).click();
     const form = page.getByRole("dialog", { name: "Edit this stop" });
     await form.getByLabel("Name").fill("Drop the bags");
     await form.getByLabel("Starts").fill("11:30");
     await form.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("button", { name: /11:30.*Drop the bags/ })).toBeVisible();
 
-    // "Didn't go" asks; the answer takes the stop's time and is marked Went, and the first stop stays, crossed out.
-    await page.getByRole("button", { name: "We didn't go to Pena Park trail" }).click();
-    await page.getByLabel("Did you go somewhere else instead?").fill("The old convent");
+    // "Didn't go" asks yes or no; the place they name takes the stop's time and is marked Went, and the first stop stays, crossed out.
+    const more = page.getByRole("button", { name: "More for Pena Park trail" });
+    const didntGo = page.getByRole("menuitem", { name: "Didn't go", exact: true });
+    // A menu closes when the page scrolls under it: open it again should the click itself have scrolled.
+    await expect(async () => {
+      if (!(await didntGo.isVisible())) await more.click();
+      await didntGo.click({ timeout: 1000 });
+    }).toPass();
+    await page.getByRole("dialog", { name: "Did you go somewhere else?" }).getByRole("button", { name: "Yes" }).click();
+    await page.getByLabel("Name of the place").fill("The old convent");
     const stored = page.waitForResponse((r) => r.url().endsWith("/api/stops/changes") && r.request().method() === "POST");
     await page.getByRole("button", { name: "Add it to the day" }).click();
     expect((await stored).status()).toBe(200);
+    await page.getByRole("button", { name: "Done" }).last().click();
     const convent = page.getByRole("button", { name: /14:00.*Went.*The old convent/ });
     await expect(convent).toBeVisible();
     await expect(page.getByRole("button", { name: /Pena Park trail.*Didn't go/ })).toBeVisible();
@@ -97,17 +107,19 @@ test("a title, a planned stop and where they really went yesterday reach a secon
     await expect(blair.page.getByRole("button", { name: /11:30.*Drop the bags/ })).toBeVisible();
     await expect(blair.page.getByRole("button", { name: /14:00.*Went.*The old convent/ })).toBeVisible();
 
-    // One Undo puts both stops back, and leaves the rest of the day as it was changed.
+    // Undo stays on the crossed-out stop, long after the message has gone: it puts both back and leaves the rest of the day as it was changed.
+    await page.reload();
+    await expect(page.getByRole("button", { name: /Pena Park trail.*went to The old convent instead/ })).toBeVisible();
     const undone = page.waitForResponse((r) => r.url().endsWith("/api/stops/changes") && r.request().method() === "POST");
-    await page.getByRole("button", { name: "Undo", exact: true }).last().click();
+    await page.getByRole("button", { name: "Undo for Pena Park trail" }).click();
     expect((await undone).status()).toBe(200);
     await expect(convent).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "We didn't go to Pena Park trail" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "We went to Pena Park trail" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Into the hills");
     // Stored, not only on this screen: the second traveler's page, read again.
     await blair.page.reload();
     await expect(blair.page.getByRole("heading", { level: 1 })).toHaveText("Into the hills");
-    await expect(blair.page.getByRole("button", { name: "We didn't go to Pena Park trail" })).toBeVisible();
+    await expect(blair.page.getByRole("button", { name: "We went to Pena Park trail" })).toBeVisible();
     await expect(blair.page.getByRole("button", { name: /The old convent/ })).toHaveCount(0);
 
     // The other ways in: a stop's own sheet, the list of places, and Edit plan's list of days with the short form behind it.
@@ -115,7 +127,7 @@ test("a title, a planned stop and where they really went yesterday reach a secon
     await page.getByRole("dialog").getByRole("button", { name: /^Edit / }).first().click();
     await expect(form.getByLabel("Starts")).toHaveValue("11:30");
     await form.getByRole("button", { name: "Cancel" }).click();
-    await page.goto(`/itinerary/${YESTERDAY}`);
+    await page.goto(`/itinerary/${YESTERDAY}?edit=1`);
     await page.getByRole("button", { name: "Add a stop" }).click();
     await page.getByRole("button", { name: "Pick from our list" }).click();
     await expect(page.getByRole("dialog").getByRole("option").first()).toBeVisible();

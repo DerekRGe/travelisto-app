@@ -16,22 +16,25 @@ export const changeDay: Flow = {
       id: "open-day",
       lane: "person",
       label: "Opens the day",
-      words: "The Day page is where a day is changed. Edit is beside its title and under each stop; Add a stop is at the end of the list. A day that has passed is changed the same way, unless an owner has locked past days.",
+      words: "The Day page is where a day is changed. Edit day, beside the stops, turns each stop into one short row; the title, the summary and Add a stop are there too. A day that has passed is changed the same way, unless an owner has locked past days.",
       as: "traveler",
       day: AFTER_IT,
       screenshot: true,
-      caption: "Yesterday, with Edit by its title and its stops",
-      action: async ({ page }) => open(page, `/itinerary/${DAY}`),
+      caption: "Yesterday, being edited",
+      action: async ({ page }) => {
+        await open(page, `/itinerary/${DAY}`);
+        await page.getByRole("button", { name: "Edit day" }).click();
+      },
     },
     {
       id: "change-title",
       lane: "person",
       label: "Changes the title",
-      words: "Edit opens the title and the summary where they stand. Save, and that is all: nothing is published and no comment is asked for.",
+      words: "The first row opens the title and the summary. Save, and that is all: nothing is published and no comment is asked for.",
       screenshot: true,
       caption: "The title and summary, open for a change",
       action: async ({ page }) => {
-        await page.getByRole("button", { name: "Edit the title" }).click();
+        await page.getByRole("button", { name: /^Edit Title and summary/ }).click();
         await page.getByLabel("Title of the day").fill(TITLE);
       },
     },
@@ -39,13 +42,13 @@ export const changeDay: Flow = {
       id: "change-stop",
       lane: "person",
       label: "Changes a stop",
-      words: "Edit under a stop opens its name, times and note. More holds how you get there, another day, who it is for and whether it is optional. It works the same for a stop of the plan and one a traveler added.",
+      words: "A tap on a stop opens its name, times and note. More holds how you get there, another day, who it is for and whether it is optional. It works the same for a stop of the plan and one a traveler added.",
       screenshot: true,
       caption: "One stop's form",
       action: async ({ page }) => {
         await page.getByRole("button", { name: "Save", exact: true }).click();
         await page.getByRole("heading", { level: 1, name: TITLE }).waitFor();
-        await page.getByRole("button", { name: /^Edit Check in at/ }).click();
+        await page.getByRole("button", { name: /^Edit.*Check in at/ }).click();
         const form = page.getByRole("dialog", { name: "Edit this stop" });
         await form.getByLabel("Starts").fill("11:30");
       },
@@ -54,25 +57,29 @@ export const changeDay: Flow = {
       id: "did-not-go",
       lane: "app",
       label: "Asks where they went instead",
-      words: "Didn't go crosses a stop out and asks whether they went somewhere else instead. They type a name, pick a place near by, or say they just skipped it.",
+      words: "Didn't go, in a stop's small menu, asks whether they went somewhere else. No crosses the stop out. Yes asks where: they type a name or pick a place near by.",
       screenshot: true,
-      caption: "Did you go somewhere else instead?",
+      caption: "Did you go somewhere else?",
       action: async ({ page }) => {
         await page.getByRole("dialog", { name: "Edit this stop" }).getByRole("button", { name: "Save" }).click();
-        await page.getByRole("button", { name: "We didn't go to Pena Park trail" }).click();
-        await page.getByLabel("Did you go somewhere else instead?").fill(WENT);
-        await centre(page.getByLabel("Did you go somewhere else instead?"));
+        const more = page.getByRole("button", { name: "More for Pena Park trail" });
+        await centre(more);
+        await more.click();
+        await page.getByRole("menuitem", { name: "Didn't go", exact: true }).click();
+        await page.getByRole("dialog", { name: "Did you go somewhere else?" }).waitFor();
       },
     },
     {
       id: "everyone-sees",
       lane: "result",
       label: "Everyone sees the day as it was",
-      words: "The place they went to takes the stop's time and is marked Went; the first stop stays, crossed out. The others see the day this way at once.",
+      words: "The place they went to takes the stop's time and is marked Went; the first stop stays, crossed out, with Undo beside it. The others see the day this way at once.",
       screenshot: true,
       caption: "The same day, as another traveler sees it",
       action: async ({ page, as }) => {
         const stored = page.waitForResponse((r) => r.url().endsWith("/api/stops/changes") && r.ok());
+        await page.getByRole("button", { name: "Yes", exact: true }).click();
+        await page.getByLabel("Name of the place").fill(WENT);
         await page.getByRole("button", { name: "Add it to the day" }).click();
         await stored;
         await as("traveler-2");
@@ -84,10 +91,11 @@ export const changeDay: Flow = {
       id: "history",
       lane: "app",
       label: "Keeps who changed what",
-      words: "History under the day lists each change with who made it and when. Any one of them can be put back without touching the others. A day after the last change to a finished day, the app writes it into the plan by itself.",
+      words: "History, in Edit day, lists each change with who made it and when. Any one of them can be put back without touching the others. A day after the last change to a finished day, the app writes it into the plan by itself.",
       screenshot: true,
       caption: "The day's history",
       action: async ({ page }) => {
+        await page.getByRole("button", { name: "Edit day" }).click();
         await page.getByRole("button", { name: "History" }).click();
         await page.getByRole("dialog", { name: /^Changes to/ }).waitFor();
       },

@@ -24,7 +24,7 @@ import { bookAheadFor, legsOn, stillOpen, type BookItem } from "@/components/iti
 import { DayZoneLine } from "@/components/itinerary/DayZoneLine";
 import { SleepLine } from "@/components/itinerary/SleepLine";
 import { DayHours } from "@/components/itinerary/Availability";
-import { DayHistory, DayWordsForm, QuickAddStop } from "@/components/itinerary/DayInPlace";
+import { DayHistory, DayWordsDialog, QuickAddStop } from "@/components/itinerary/DayInPlace";
 import { useSwitch } from "@/lib/switches";
 import { nightOf } from "@/lib/nights";
 import { isGhost, splitStopTitle, StopSheet, StopTimeline, type Leg, type StopBooking, type StopView } from "@/components/itinerary/Timeline";
@@ -137,17 +137,16 @@ export default function DayPage() {
   // Home's "Edit day" opens the day in edit mode (?edit=1).
   const [editing, setEditing] = useState(() => new URLSearchParams(location.search).get("edit") === "1");
   const canEdit = useCanEditDay(date);
-  // Changing the day on the day itself (DayInPlace.tsx): no edit mode, only putting the stops in another order is one.
+  // Changing the day on the day itself (DayInPlace.tsx): "Edit day" turns the stops into short rows, each the way to its own form.
   const inPlace = useSwitch("day-in-place");
   const here = inPlace && canEdit;
-  const [reordering, setReordering] = useState(false);
-  const [words, setWords] = useState<"title" | "summary" | null>(null);
+  const [words, setWords] = useState(false);
   // Another day: whatever was open belongs to the one before.
   const [shownDate, setShownDate] = useState(date);
   if (shownDate !== date) {
     setShownDate(date);
-    setReordering(false);
-    setWords(null);
+    setWords(false);
+    if (inPlace) setEditing(false);
   }
   // The add dialog, open with where in the day the new stop goes (the "+" between stops, or the end of the list).
   const [adding, setAdding] = useState<AddAt | null>(null);
@@ -341,12 +340,7 @@ export default function DayPage() {
   // A new stop starts after the last one that says when it ends (or starts).
   const lastStop = live.at(-1)?.stop;
   const lastTime = timeBetween(lastStop?.end ?? lastStop?.time, undefined);
-  const arranging = here ? reordering && canReorder : editing && canEdit;
-  const editTitle = here && !words && (
-    <button type="button" onClick={() => setWords("title")} aria-label={t.itinerary.inPlace.editTitle} className={clsx("btn btn-sm min-h-11 shrink-0", hero ? "border border-white/40 bg-black/45 text-white hover:bg-black/60" : "btn-ghost")}>
-      <PencilLine size={14} aria-hidden /> {t.itinerary.inPlace.edit}
-    </button>
-  );
+  const arranging = editing && canEdit;
   const suggest = (className?: string) => (
     <SuggestChangeButton
       className={className}
@@ -399,10 +393,7 @@ export default function DayPage() {
               {c.zh && <span lang={tripSettings().localScript?.lang} className="zh ml-1">{c.zh}</span>}
               <span className="text-white/80"> · {relDays(d.date, today)}</span>
             </p>
-            <div className="mt-0.5 flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
-              <h1 className="min-w-0 font-display text-2xl leading-tight font-medium text-balance sm:text-3xl">{title}</h1>
-              {editTitle}
-            </div>
+            <h1 className="mt-0.5 font-display text-2xl leading-tight font-medium text-balance sm:text-3xl">{title}</h1>
           </div>
           {dayBadge && <span className="absolute top-3 right-3">{dayBadge}</span>}
         </header>
@@ -413,7 +404,7 @@ export default function DayPage() {
           title={title}
           // The day's date line, whole: one line at the normal size, never cut short with large text (roadmap D.18).
           phoneLede="full"
-          actions={dayBadge || editTitle ? <>{dayBadge}{editTitle}</> : undefined}
+          actions={dayBadge || undefined}
           lede={
             <span>
               {dateLine}
@@ -425,17 +416,7 @@ export default function DayPage() {
 
       </div>
 
-      {here && words ? (
-        <DayWordsForm key={d.date} date={d.date} title={d.title ?? ""} summary={d.summary ?? ""} focus={words} onClose={() => setWords(null)} />
-      ) : here ? (
-        <button type="button" onClick={() => setWords("summary")} className="group mb-2 flex min-h-11 w-full max-w-[70ch] items-center gap-2 text-left">
-          <span className={clsx("text-copy [overflow-wrap:anywhere]", d.summary ? "text-ink-2 group-hover:text-ink" : "font-medium text-accent")}>{d.summary ?? t.itinerary.inPlace.addSummary}</span>
-          {d.summary && <PencilLine size={14} className="shrink-0 text-ink-3 group-hover:text-ink" aria-hidden />}
-          {d.summary && <span className="sr-only">, {t.itinerary.inPlace.editSummary}</span>}
-        </button>
-      ) : (
-        inPlace && d.summary && <p className="mb-3 max-w-[70ch] text-copy text-ink-2 [overflow-wrap:anywhere]">{d.summary}</p>
-      )}
+      {inPlace && d.summary && <p className="mb-3 max-w-[70ch] text-copy text-ink-2 [overflow-wrap:anywhere]">{d.summary}</p>}
 
       <DayZoneLine date={d.date} city={city} />
       {/* Where we sleep, in words, on its own line (src/shared/nights.ts); then the weather. */}
@@ -464,13 +445,7 @@ export default function DayPage() {
         <SectionTitle
           aside={
             <span className="flex items-center gap-1">
-              {here ? (
-                canReorder && (
-                  <button type="button" onClick={() => setReordering((x) => !x)} aria-pressed={reordering} className={clsx("btn btn-sm min-h-11", reordering ? "btn-primary" : "btn-ghost")}>
-                    {reordering ? <Check size={14} aria-hidden /> : <ArrowDownUp size={14} aria-hidden />} {reordering ? t.itinerary.edits.done : t.itinerary.inPlace.reorder}
-                  </button>
-                )
-              ) : canEdit ? (
+              {canEdit ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -505,7 +480,20 @@ export default function DayPage() {
             </div>
           </div>
         )}
-        {here && arranging && <p className="mb-3 text-sm text-ink-2">{t.itinerary.edits.dragHint}</p>}
+        {here && arranging && (
+          <div className="mb-3 space-y-3">
+            <p className="text-sm text-ink-2">{canReorder ? t.itinerary.inPlace.hint : t.itinerary.inPlace.hintNoDrag}</p>
+            <button type="button" onClick={() => setWords(true)} className="card press group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left hover:border-line-strong">
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                <span className="sr-only">{t.itinerary.inPlace.edit} {t.itinerary.inPlace.dayWords}: </span>
+                <span className="block text-sm font-semibold text-ink">{title}</span>
+                <span className={clsx("line-clamp-1 text-xs", d.summary ? "text-ink-2" : "font-medium text-accent")}>{d.summary ?? t.itinerary.inPlace.addSummary}</span>
+              </span>
+              <PencilLine size={14} className="shrink-0 text-ink-3 group-hover:text-ink" aria-hidden />
+            </button>
+          </div>
+        )}
+        {words && <DayWordsDialog date={d.date} title={d.title ?? ""} summary={d.summary ?? ""} onClose={() => setWords(false)} />}
         {!here && editing && canEdit && (
           <div className="mb-3 space-y-1">
             <p className="text-sm text-ink-2">
@@ -522,9 +510,13 @@ export default function DayPage() {
           </div>
         )}
         {/* Edit day: drag handles (a split day can't be dragged), "Change…" on every stop and a "+" between stops. */}
-        {arranging && canReorder ? (
+        {arranging && (here ? views.length > 0 : canReorder) ? (
           <>
-            <ReorderList views={live} onMove={moveStop} actions={(v) => (here ? null : <StopChangeMenu view={v} date={d.date} />)} onAdd={here ? undefined : openAdd} />
+            {here ? (
+              <ReorderList views={live} onMove={canReorder ? moveStop : undefined} edit={(v, row) => <StopChangeMenu view={v} date={d.date} row={row} />} />
+            ) : (
+              <ReorderList views={live} onMove={moveStop} actions={(v) => <StopChangeMenu view={v} date={d.date} />} onAdd={openAdd} />
+            )}
             {views.length > live.length && (
               <div className="mt-4">
                 <p className="mb-1.5 text-xs font-semibold text-ink-3">{t.itinerary.day.reorder.ghosts}</p>
@@ -548,14 +540,8 @@ export default function DayPage() {
             onOpen={setOpenStop}
             onOpenPlace={(k, i) => setPlaceOpen({ k, i })}
             actions={(v) =>
-              here ? (
-                isGhost(v) ? (
-                  <PutBack view={v} date={d.date} />
-                ) : (
-                  // An optional stop has Went and Didn't go on its card already.
-                  <StopChangeMenu view={v} date={d.date} noSkip={!!v.detour} className="-ml-2" />
-                )
-              ) : editing && canEdit ? (
+              // Nothing under a stop while the day is read: a stop taken off is put back from its sheet or in Edit day.
+              here ? null : editing && canEdit ? (
                 <span className="flex flex-wrap items-center gap-2">
                   <StopChangeMenu view={v} date={d.date} />
                   <PutBack view={v} date={d.date} />
@@ -566,13 +552,13 @@ export default function DayPage() {
               ) : null
             }
             marks={marks}
-            quickMark={(here || !editing) && date <= today}
+            quickMark={!editing && date <= today}
           />
         ) : (
           <EmptyState compact title={t.itinerary.day.noStops} body={t.itinerary.day.noStopsBody} />
         )}
-        {here && !arranging && (
-          <div className="mt-4 sm:pl-12">
+        {here && arranging && (
+          <div className="mt-2">
             <QuickAddStop key={d.date} date={d.date} time={lastTime} onList={() => openAdd(live.length - 1)} />
             <p className="mt-3 text-meta text-ink-3">
               {d.date < today ? t.itinerary.inPlace.footPast : t.itinerary.inPlace.foot} {needsReview(d.date, today) && t.itinerary.edits.farAheadNote}
@@ -586,15 +572,19 @@ export default function DayPage() {
                 </Link>
               )}
             </div>
+            {/* The top one is off the screen on a long day. */}
+            <button type="button" onClick={() => setEditing(false)} className="btn btn-secondary mt-3 min-h-11 w-full sm:w-auto">
+              <Check size={14} aria-hidden /> {t.itinerary.edits.done}
+            </button>
           </div>
         )}
-        <div className={clsx("mt-3 flex flex-wrap items-center gap-2", here ? "-ml-2 sm:ml-0 sm:pl-10" : "pl-12")}>
+        <div className="mt-3 flex flex-wrap items-center gap-2 pl-12">
           {!here && editing && canEdit && (
             <button type="button" onClick={() => openAdd(live.length - 1)} className="btn btn-secondary btn-sm min-h-11">
               <Plus size={14} aria-hidden className="text-accent" /> {t.itinerary.edits.add}
             </button>
           )}
-          {city && (
+          {city && !(here && arranging) && (
             <Link to={`/experiences?city=${city}`} className="btn btn-ghost btn-sm">
               <Compass size={14} aria-hidden /> {t.itinerary.day.ideasIn(c.en)}
             </Link>

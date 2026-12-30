@@ -21,7 +21,8 @@ const index = vi.hoisted(() => ({ value: new Map() as ItemIndexData }));
 vi.mock("@/lib/items", async (orig) => ({ ...(await orig<typeof import("@/lib/items")>()), useItemIndex: () => index.value, useCities: () => [] }) satisfies ItemsMock);
 
 import { dayChangeWrite } from "@/lib/stop-edit-writes";
-import { changeWords, DayHistory, DayWordsForm, historyRows, QuickAddStop } from "./DayInPlace";
+import { changeWords, DayHistory, DayWordsDialog, historyRows, QuickAddStop } from "./DayInPlace";
+import { ReorderList } from "./ReorderList";
 import { StopChangeMenu } from "./StopEdits";
 import type { StopView } from "./Timeline";
 
@@ -54,25 +55,24 @@ afterEach(() => {
 });
 
 describe("the day's own words", () => {
-  it("Enter saves only what changed; Escape sends nothing; a title cannot be emptied, a summary can", () => {
+  it("Enter in the summary saves, only what changed; a title cannot be emptied, a summary can", () => {
     const close = vi.fn();
-    const form = () => render(<DayWordsForm date={TODAY} title="On foot" summary="A slow day" focus="title" onClose={close} />);
+    const form = () => render(<DayWordsDialog date={TODAY} title="On foot" summary="A slow day" onClose={close} />);
     form();
     type("Title of the day", " Along the river ");
-    fireEvent.keyDown(screen.getByLabelText("Title of the day"), { key: "Enter" });
+    fireEvent.keyDown(screen.getByLabelText("Summary"), { key: "Enter" });
     expect(sent()).toEqual([{ edits: [expect.objectContaining({ date: TODAY, action: "day_title", title: "Along the river" })] }]);
     cleanup();
     form();
     type("Title of the day", "  ");
     expect((button("Save") as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.keyDown(screen.getByLabelText("Title of the day"), { key: "Escape" });
     cleanup();
     form();
     type("Summary", "");
     fireEvent.click(button("Save"));
     expect(sent()[1]).toEqual({ edits: [expect.objectContaining({ action: "day_summary", summary: "" })] });
     expect(write).toHaveBeenCalledTimes(2);
-    expect(close).toHaveBeenCalledTimes(3);
+    expect(close).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -149,38 +149,105 @@ describe("Didn't go", () => {
   const didntGo = () => {
     const r = render(page(view(temple)), { wrapper: MemoryRouter });
     fireEvent.click(button("We didn't go to Temple"));
-    expect(people.value.setStopOutcome).toHaveBeenCalledWith(temple, "skipped", { toast: "Marked as didn't go." });
-    expect(screen.queryByText(/instead/)).toBeNull();
-    r.rerender(page(view(temple, [], "skipped")));
+    expect(screen.getByText("Did you go somewhere else?")).toBeTruthy();
     return r;
   };
+  const nothingStored = () => {
+    expect(people.value.setStopOutcome).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  };
 
-  it("asks, never assumes: 'No' leaves the stop marked and changes nothing else", () => {
+  it("asks yes or no first: No marks the stop, and that is all", () => {
     didntGo();
-    expect(screen.getByLabelText("Did you go somewhere else instead?", { selector: "input" })).toBeTruthy();
-    fireEvent.click(button("No, we just skipped it"));
-    expect(screen.queryByText(/instead/)).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    nothingStored();
+    fireEvent.click(button("No"));
+    expect(people.value.setStopOutcome).toHaveBeenCalledWith(temple, "skipped", { toast: "Marked as didn't go." });
+    expect(screen.queryByText("Did you go somewhere else?")).toBeNull();
     expect(write).not.toHaveBeenCalled();
   });
 
-  it("a typed name takes the stop's time and is Went, in one change whose Undo puts the first stop back to not marked", () => {
+  it("closing the question, or going back from where, changes nothing", () => {
     didntGo();
-    type("Did you go somewhere else instead?", "The garden");
+    fireEvent.click(button("Yes"));
+    fireEvent.click(button("Back"));
+    fireEvent.click(button("Close"));
+    expect(screen.queryByText("Did you go somewhere else?")).toBeNull();
+    nothingStored();
+  });
+
+  it("Yes asks where: that place takes the stop's time and is Went, in one change whose Undo unmarks the first stop", () => {
+    didntGo();
+    fireEvent.click(button("Yes"));
+    type("Name of the place", "The garden");
     fireEvent.click(button("Add it to the day"));
     const [c] = sent();
     expect(c.edits).toEqual([expect.objectContaining({ action: "add", title: "The garden", time: "09:00", kind: "sight" })]);
     const added = `${TODAY}~${c.edits[0].id}`;
     expect(c.marks).toEqual([{ stop_key: temple, outcome: "skipped" }, { stop_key: added, outcome: "done" }]);
-    const before = { stop_outcomes: [{ stop_key: temple, outcome: "skipped", set_by: "Alex", set_at: "x" }] };
-    expect(dayChangeWrite.def.inverse!(c, before as never, { user: "Alex" } as never)).toMatchObject({ args: { undo: [c.edits[0].id], marks: [{ stop_key: temple, outcome: null }, { stop_key: added, outcome: null }] } });
+    expect(people.value.setStopOutcome).not.toHaveBeenCalled();
+    expect(dayChangeWrite.def.inverse!(c, {} as never, { user: "Alex" } as never)).toMatchObject({ args: { undo: [c.edits[0].id], marks: [{ stop_key: temple, outcome: null }, { stop_key: added, outcome: null }] } });
   });
 
   it("offers places near by, nearest first, never the stop itself or one far away", () => {
     index.value = new Map([place("temple", "Temple", 50), place("far", "Far away", 51), place("b", "Second", 50.02), place("a", "First", 50.01), place("inn", "An inn", 50.001, "hotel")]);
     didntGo();
+    fireEvent.click(button("Yes"));
     expect(screen.getAllByRole("listitem").map((x) => x.textContent)).toEqual([expect.stringContaining("First"), expect.stringContaining("Second")]);
     fireEvent.click(button(/First/));
     expect(sent()[0].edits[0]).toMatchObject({ title: "First", item_id: "a", time: "09:00" });
+  });
+
+  it("a stop marked Didn't go keeps an Undo: it takes the place gone to instead with it, but not one added on its own", () => {
+    const add = { id: "se-instead0001", date: TODAY, action: "add", title: "The garden", set_by: "Alex", set_at: "x" } as StopEdit;
+    const other = `${TODAY}~${add.id}`;
+    const marked = (at: string) => {
+      const mark = (stop_key: string, outcome: "done" | "skipped", set_at: string) => [stop_key, { stop_key, outcome, set_by: "Alex", set_at }] as const;
+      people.value = { ...people.value, stopEdits: [add], stopOutcomes: new Map([mark(temple, "skipped", "one"), mark(other, "done", at)]) };
+      render(page(view(temple, [], "skipped")), { wrapper: MemoryRouter });
+      fireEvent.click(button("Undo “Didn't go”"));
+      cleanup();
+    };
+    marked("one");
+    expect(sent()).toEqual([{ undo: [add.id], marks: [{ stop_key: temple, outcome: null }, { stop_key: other, outcome: null }] }]);
+    marked("later");
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(people.value.setStopOutcome).toHaveBeenCalledWith(temple, null, { toast: expect.any(String) });
+  });
+
+  it("both marks of one answer get one time, so the two stops are known as one", () => {
+    const marks = [{ stop_key: "a", outcome: "skipped" as const }, { stop_key: "b", outcome: "done" as const }];
+    const now = dayChangeWrite.def.apply!({} as never, { marks }, { user: "Alex" } as never) as { stop_outcomes: { set_at: string }[] };
+    expect(now.stop_outcomes[0].set_at).toBe(now.stop_outcomes[1].set_at);
+    const stored = dayChangeWrite.def.settle!({} as never, { marks }, { edits: [], marks: marks.map((m) => ({ ...m, set_at: "server" })) }, { user: "Alex" } as never) as typeof now;
+    expect(stored.stop_outcomes.map((o) => o.set_at)).toEqual(["server", "server"]);
+  });
+});
+
+describe("Edit day's rows", () => {
+  const list = (onMove?: (a: number, b: number) => void) =>
+    render(<ReorderList views={[view(`${TODAY}~temple`), view(LUNCH)]} onMove={onMove} edit={(v, row) => <StopChangeMenu view={v} date={TODAY} row={row} />} />, { wrapper: MemoryRouter });
+  const menu = (name: string) => fireEvent.click(button(`More for ${name}`));
+  const items = () => screen.getAllByRole("menuitem").map((x) => x.textContent);
+
+  it("a tap on a stop opens its form; the menu has the rest, with only the moves there are", () => {
+    const move = vi.fn();
+    list(move);
+    menu("Temple");
+    expect(items()).toEqual(["Didn't go", "Move later", "Take off the day"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move later" }));
+    expect(move).toHaveBeenCalledWith(0, 1);
+    fireEvent.keyDown(button("Drag Lunch (optional)"), { key: "ArrowUp" });
+    expect(move).toHaveBeenLastCalledWith(1, 0);
+    fireEvent.click(button(/^Edit.*Temple/));
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Temple");
+  });
+
+  it("a day that cannot be put in another order still has its rows, with no handle and no moves", () => {
+    list();
+    expect(screen.queryByRole("button", { name: /^Drag/ })).toBeNull();
+    menu("Temple");
+    expect(items()).toEqual(["Didn't go", "Take off the day"]);
   });
 });
 

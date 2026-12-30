@@ -11,7 +11,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { passedStops, wrapUpName } from "@/components/home/wrap-up-stops";
 import { useDayInPlace } from "@/components/itinerary/DayInPlace";
-import { InsteadHere, useDidntGo } from "@/components/itinerary/instead";
+import { useDidntGo, useUndoDidntGo } from "@/components/itinerary/instead";
 import { PhotoButton } from "@/components/journal/PhotoButton";
 import { openSpendDialog } from "@/components/spend/PaidButton";
 import { useTodayPaid } from "@/components/spend/TodayPaidPrompts";
@@ -214,7 +214,8 @@ function Section({ id, title, hint, complete, skipped, onSkip, skipLabel, childr
 /** One stop: Went or Skipped in a tap (queued, with Undo), or what it was marked and Undo. */
 function StopRow({ view: v, date }: { view: PlannedStop<Stop>; date: string }) {
   const inPlace = useDayInPlace();
-  const didntGo = useDidntGo(date);
+  const [didntGo, question] = useDidntGo(date);
+  const undoDidntGo = useUndoDidntGo();
   const people = usePeople();
   const w = t.notify.wrap;
   const { name, note } = wrapUpName(v.stop.title);
@@ -232,7 +233,7 @@ function StopRow({ view: v, date }: { view: PlannedStop<Stop>; date: string }) {
       {v.outcome ? (
         <>
           <span className="text-sm text-ink-2">{v.outcome === "done" ? w.went : inPlace ? t.itinerary.inPlace.didntGo : w.skip}</span>
-          <button type="button" onClick={() => mark(null)} aria-label={w.undoFor(name)} className={clsx(pill, "border-line bg-card text-ink-2 hover:text-ink")}>
+          <button type="button" onClick={() => (inPlace && v.outcome === "skipped" ? undoDidntGo(v.key) : mark(null))} aria-label={w.undoFor(name)} className={clsx(pill, "border-line bg-card text-ink-2 hover:text-ink")}>
             <Undo2 size={15} aria-hidden /> {w.undo}
           </button>
         </>
@@ -247,7 +248,7 @@ function StopRow({ view: v, date }: { view: PlannedStop<Stop>; date: string }) {
         </>
       )}
       </span>
-      <InsteadHere view={asView} date={date} />
+      {question}
     </li>
   );
 }

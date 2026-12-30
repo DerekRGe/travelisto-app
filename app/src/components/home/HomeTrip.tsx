@@ -25,7 +25,6 @@ import { FamilyRequests } from "@/components/home/Family";
 import { GroupQuestions } from "@/components/home/HomePlanning";
 import { WrapUpCard } from "@/components/home/WrapUpCard";
 import { splitStopTitle, type StopView } from "@/components/itinerary/Timeline";
-import { useDayInPlace } from "@/components/itinerary/DayInPlace";
 import { StopChangeMenu } from "@/components/itinerary/StopEdits";
 import { useMarkStop } from "@/components/itinerary/went";
 import { BookingRefs, ChineseCard, directionsFor, splitPlace } from "@/components/itinerary/StopEssentials";
@@ -322,7 +321,6 @@ function RestOfToday({ today, rows, all, tonight }: { today: string; rows: { p: 
   const { data } = useContent();
   const people = usePeople();
   const canEdit = useCanEditDay(today);
-  const inPlace = useDayInPlace();
   const tomorrow = addDays(today, 1);
   const next = useDayPlan(tomorrow);
   // Tomorrow's first and last stop are mine too: another traveler's journey isn't (lib/stop-party.ts).
@@ -346,7 +344,7 @@ function RestOfToday({ today, rows, all, tonight }: { today: string; rows: { p: 
         id="home-rest"
         aside={
           canEdit && (
-            <Link to={inPlace ? `/itinerary/${today}` : `/itinerary/${today}?edit=1`} className="btn btn-ghost btn-sm min-h-11">
+            <Link to={`/itinerary/${today}?edit=1`} className="btn btn-ghost btn-sm min-h-11">
               {t.itinerary.edits.start}
             </Link>
           )

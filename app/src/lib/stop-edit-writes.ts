@@ -63,16 +63,16 @@ export interface DayChange {
   undo?: string[];
   redo?: StopEdit[];
   marks?: StopMarkChange[];
-  /** What Undo marks these stops, when that is not what they were just before (never sent). */
-  before?: StopMarkChange[];
 }
-const withMarks = (st: PeopleState, marks: readonly StopMarkChange[], user: string): PeopleState => {
+/** One change, one time: that is how a stop and the place gone to instead of it are known as one answer (components/itinerary/instead.tsx). */
+const withMarks = (st: PeopleState, marks: readonly (StopMarkChange & { set_at?: string })[], user: string): PeopleState => {
   if (!marks.length) return st;
+  const at = stamp();
   const named = new Set(marks.map((m) => m.stop_key));
-  return { ...st, stop_outcomes: [...(st.stop_outcomes ?? []).filter((o) => !named.has(o.stop_key)), ...marks.flatMap((m) => (m.outcome ? [{ stop_key: m.stop_key, outcome: m.outcome, set_by: user, set_at: stamp() }] : []))] };
+  return { ...st, stop_outcomes: [...(st.stop_outcomes ?? []).filter((o) => !named.has(o.stop_key)), ...marks.flatMap((m) => (m.outcome ? [{ stop_key: m.stop_key, outcome: m.outcome, set_by: user, set_at: m.set_at ?? at }] : []))] };
 };
 
-export const dayChangeWrite = defineWrite<DayChange, { edits: StopEdit[]; marks: StopMarkChange[] }>("day.change", {
+export const dayChangeWrite = defineWrite<DayChange, { edits: StopEdit[]; marks: (StopMarkChange & { set_at?: string })[] }>("day.change", {
   apply: (st, a, { user }) => {
     let s = st;
     for (const id of a.undo ?? []) s = without(s, id);
@@ -88,15 +88,12 @@ export const dayChangeWrite = defineWrite<DayChange, { edits: StopEdit[]; marks:
   },
   usageNames: ["day.change"],
   usage: (a) => ({ name: "day.change", detail: a.edits?.length ? (a.marks?.length ? "instead" : "edit") : a.undo?.length ? "undo" : "put-back" }),
-  settle: (st, a, r, { user }) => withMarks(r.edits.reduce((s, row) => (row.reverted_at ? without(s, row.id) : withRow(s, row)), st), a.marks ?? [], user),
+  settle: (st, a, r, { user }) => withMarks(r.edits.reduce((s, row) => (row.reverted_at ? without(s, row.id) : withRow(s, row)), st), r.marks ?? a.marks ?? [], user),
   inverse: (a, before): Inverse | null => {
     const rows = (a.undo ?? []).flatMap((id) => before?.stop_edits?.find((e) => e.id === id) ?? []);
     // A change it cannot put back as it was (it is not on this phone) gets no Undo.
     if (rows.length !== (a.undo?.length ?? 0)) return null;
-    const was = (key: string) => {
-      const said = a.before?.find((m) => m.stop_key === key);
-      return said ? said.outcome : (before?.stop_outcomes?.find((o) => o.stop_key === key)?.outcome ?? null);
-    };
+    const was = (key: string) => before?.stop_outcomes?.find((o) => o.stop_key === key)?.outcome ?? null;
     return undoWith(dayChangeWrite, { undo: [...(a.edits ?? []), ...(a.redo ?? [])].map((e) => e.id), redo: rows, marks: (a.marks ?? []).map((m) => ({ stop_key: m.stop_key, outcome: was(m.stop_key) })) });
   },
 });

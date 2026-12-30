@@ -7,14 +7,14 @@
  *   <ReorderList views={views} onMove={(from, to) => save(move(order, from, to))} actions={(v) => <StopChangeMenu view={v} date={date} />} />
  */
 import clsx from "clsx";
-import { ChevronDown, ChevronUp, GripVertical } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, GripVertical } from "lucide-react";
 import { Fragment, type ReactNode, useRef, useState } from "react";
 import { Photo } from "@/components/Photo";
 import { t } from "@/i18n";
 import { iconOnly } from "@/components/ui/iconOnly";
 import { stopIcon } from "./helpers";
 import { AddHereButton } from "./StopEdits";
-import { stopTone, type StopView } from "./Timeline";
+import { DidntGoWords, stopTone, type StopView } from "./Timeline";
 
 /** `list` with the item at `from` moved to `to`. */
 export function moved<T>(list: readonly T[], from: number, to: number): T[] {
@@ -35,7 +35,7 @@ const TOP_EDGE = 160;
 const BOTTOM_EDGE = 110;
 const STEP = 14;
 
-export function ReorderList({ views, onMove, actions, onAdd }: { views: StopView[]; onMove: (from: number, to: number) => void; /** Under each name (Edit day: the stop's "Change…" menu). */ actions?: (v: StopView, k: number) => ReactNode; /** Edit day: a "+" after each stop ("Add a stop here"); `after` is the stop it follows. */ onAdd?: (after: number) => void }) {
+export function ReorderList({ views, onMove, actions, onAdd, edit }: { views: StopView[]; /** Left out: the stops cannot be put in another order (a split day), so there is no handle. */ onMove?: (from: number, to: number) => void; /** Changing a day in place: draws the row from its words (tap for the form) and its menu, which has the moves in place of the arrows. */ edit?: (v: StopView, row: { words: ReactNode; up?: () => void; down?: () => void }) => ReactNode; /** Under each name (Edit day: the stop's "Change…" menu). */ actions?: (v: StopView, k: number) => ReactNode; /** Edit day: a "+" after each stop ("Add a stop here"); `after` is the stop it follows. */ onAdd?: (after: number) => void }) {
   const r = t.itinerary.day.reorder;
   const rows = useRef<(HTMLLIElement | null)[]>([]);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -44,7 +44,7 @@ export function ReorderList({ views, onMove, actions, onAdd }: { views: StopView
   const start = useRef<{ y: number; last: number; scroll: number; tops: number[]; heights: number[]; gap: number } | null>(null);
 
   const move = (from: number, to: number) => {
-    if (to < 0 || to >= views.length || to === from) return;
+    if (!onMove || to < 0 || to >= views.length || to === from) return;
     onMove(from, to);
     setSaid(r.movedTo(views[from].name, to + 1, views.length));
   };
@@ -111,12 +111,14 @@ export function ReorderList({ views, onMove, actions, onAdd }: { views: StopView
               }}
               style={{ transform: `translateY(${dragging ? drag.dy : shift(k)}px)` }}
               className={clsx(
-                "card relative flex items-center gap-2 py-1.5 pr-1.5 pl-1 select-none",
+                "card relative flex items-center gap-2 pr-1.5 select-none",
+                edit ? "py-1" : "py-1.5",
+                onMove ? "pl-1" : "pl-3",
                 dragging ? "z-10 border-accent/60 shadow-float" : drag && "transition-transform duration-(--motion-fast)",
                 v.detour && "border-dashed",
               )}
             >
-              <button
+              {onMove && <button
                 type="button"
                 aria-label={r.handle(v.name)}
                 title={r.handle(v.name)}
@@ -125,10 +127,15 @@ export function ReorderList({ views, onMove, actions, onAdd }: { views: StopView
                 onPointerMove={onMoveEvent}
                 onPointerUp={onUp}
                 onPointerCancel={onUp}
+                onKeyDown={(e) => {
+                  if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+                  e.preventDefault();
+                  move(k, e.key === "ArrowUp" ? k - 1 : k + 1);
+                }}
                 className={clsx("grid min-h-11 w-9 shrink-0 touch-none place-items-center rounded text-ink-3 hover:text-ink", dragging ? "cursor-grabbing" : "cursor-grab")}
               >
                 <GripVertical size={18} aria-hidden />
-              </button>
+              </button>}
               <span
                 className={clsx(
                   "grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums",
@@ -138,6 +145,10 @@ export function ReorderList({ views, onMove, actions, onAdd }: { views: StopView
               >
                 {n}
               </span>
+              {edit ? (
+                edit(v, { words: <RowWords view={v} />, ...(onMove && k > 0 ? { up: () => move(k, k - 1) } : {}), ...(onMove && k < views.length - 1 ? { down: () => move(k, k + 1) } : {}) })
+              ) : (
+              <>
               <Photo photo={v.photo} icon={Icon} tone={stopTone(v.stop.kind)} className="size-10 shrink-0 rounded-lg" />
               <span className="min-w-0 flex-1">
                 {v.stop.time && <span className="block text-xs font-semibold tabular-nums text-ink-3">{v.stop.time}</span>}
@@ -152,6 +163,8 @@ export function ReorderList({ views, onMove, actions, onAdd }: { views: StopView
                   <ChevronDown size={16} aria-hidden />
                 </button>
               </span>
+              </>
+              )}
             </li>
             {onAdd && (
               <li className={clsx("-my-0.5", drag && "invisible")}>
@@ -165,6 +178,25 @@ export function ReorderList({ views, onMove, actions, onAdd }: { views: StopView
       <p className="sr-only" aria-live="polite">
         {said}
       </p>
+    </>
+  );
+}
+
+/** A stop on one short row: its time and name, and what it was marked. */
+function RowWords({ view: v }: { view: StopView }) {
+  const did = v.detour?.outcome ?? v.outcome;
+  return (
+    <>
+      {v.stop.time && <span className="block text-xs font-semibold tabular-nums text-ink-3">{v.stop.end ? `${v.stop.time}–${v.stop.end}` : v.stop.time}</span>}
+      <span className={clsx("line-clamp-2 block text-sm leading-snug font-semibold", did === "skipped" ? "text-ink-2 line-through decoration-ink-3/60" : "text-ink")}>
+        {v.name}
+        {did === "done" && <Check size={13} strokeWidth={2.5} className="ml-1 inline text-positive" aria-label={t.itinerary.day.detour.went} />}
+      </span>
+      {did === "skipped" && (
+        <span className="block text-xs text-ink-3">
+          <DidntGoWords view={v} />
+        </span>
+      )}
     </>
   );
 }

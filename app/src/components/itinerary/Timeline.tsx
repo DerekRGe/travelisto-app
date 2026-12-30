@@ -52,7 +52,7 @@ import { CJK_COMPAT, CJK_IDEOGRAPHS, CJK_SYMBOLS, cjk } from "@/lib/cjk";
 import { BlockCard } from "./BlockCard";
 import { type BlockInfo, timeRange } from "./blockView";
 import { useDayInPlace } from "./DayInPlace";
-import { useDidntGo } from "./instead";
+import { useDidntGo, useInsteadOf, useUndoDidntGo } from "./instead";
 import { EditedLine, PutBack, StopChangeMenu } from "./StopEdits";
 import { useMarkStop } from "./went";
 
@@ -225,6 +225,7 @@ export function StopTimeline({
   /** A Went check (and Skip in a small menu) on each card: today and past trip days, travelers only. */
   quickMark?: boolean;
 }) {
+  const inPlace = useDayInPlace();
   const markOf = (v: StopView): StopMark | undefined => (!v.key ? undefined : v.key === marks?.now ? "now" : v.key === marks?.next ? "next" : undefined);
   const numbers: (number | undefined)[] = [];
   let count = 0;
@@ -250,7 +251,7 @@ export function StopTimeline({
             <div className="min-w-0 flex-1">
               <StopCard view={v} n={numbers[k]} selected={selected === k} onOpen={() => onOpen(k)} tone={isGhost(v) || v.outcome === "skipped" ? "skipped" : undefined} mark={markOf(v)} />
             </div>
-            {quickMark && !isGhost(v) && <QuickMark view={v} />}
+            {!isGhost(v) && (inPlace && v.outcome === "skipped" ? <UndoDidntGo view={v} /> : quickMark && <QuickMark view={v} />)}
           </div>
         )}
         {actions && <RowActions>{actions(v, k)}</RowActions>}
@@ -523,7 +524,7 @@ function StopCard({ view: v, n, selected, onOpen, tone, mark }: { view: StopView
           {ghost ? (
             <EditedLine view={v} className="mt-0.5" />
           ) : skipped ? (
-            <span className="mt-0.5 block text-xs text-ink-3">{inPlace ? t.itinerary.inPlace.didntGo : t.itinerary.day.detour.skipped}</span>
+            <span className="mt-0.5 block text-xs text-ink-3">{inPlace ? <DidntGoWords view={v} /> : t.itinerary.day.detour.skipped}</span>
           ) : (
             (note || v.booking) && (
               <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -551,7 +552,7 @@ function StopCard({ view: v, n, selected, onOpen, tone, mark }: { view: StopView
 function Detour({ view: v, n, selected, onOpen, through, lastInRun, mark, onDay }: { view: StopView; n?: number; selected: boolean; onOpen: () => void; through: boolean; lastInRun: boolean; mark?: StopMark; /** the day has come (date <= today), and the day is not being edited */ onDay: boolean }) {
   const people = usePeople();
   const skipped = v.detour?.outcome === "skipped";
-  const canMark = onDay && people.isTraveler && !people.readOnly && !!v.detour;
+  const canMark = (onDay || skipped) && people.isTraveler && !people.readOnly && !!v.detour;
   return (
     <div className="relative pl-9">
       {through && <span className="absolute inset-y-0 left-5.5 w-px bg-line-strong" aria-hidden />}
@@ -576,7 +577,8 @@ function DetourActions({ view: v, size = "sm" }: { view: StopView; size?: "sm" |
   const mark = useMarkStop();
   const inPlace = useDayInPlace();
   const key = v.detour?.key ?? v.key;
-  const didntGo = useDidntGo(key ? keyDate(key) : "");
+  const [didntGo, question] = useDidntGo(key ? keyDate(key) : "");
+  const undoDidntGo = useUndoDidntGo();
   const outcome = v.detour?.outcome ?? v.outcome;
   if (!key || !people.isTraveler) return null;
   // Queued on the phone (works offline); the toast's Undo puts back what was there.
@@ -584,12 +586,13 @@ function DetourActions({ view: v, size = "sm" }: { view: StopView; size?: "sm" |
   const pill = clsx("hit press inline-flex items-center gap-1.5 rounded-full border font-semibold transition-colors duration-(--motion-fast)", size === "sm" ? "min-h-8 px-3 text-xs" : "min-h-10 px-4 text-sm");
   if (outcome)
     return (
-      <button type="button" onClick={() => set(null)} aria-label={d.undoFor(v.name)} className={clsx(pill, "border-line bg-card text-ink-2 hover:text-ink")}>
+      <button type="button" onClick={() => (inPlace && outcome === "skipped" ? undoDidntGo(key) : set(null))} aria-label={d.undoFor(v.name)} className={clsx(pill, "border-line bg-card text-ink-2 hover:text-ink")}>
         <Undo2 size={size === "sm" ? 13 : 15} aria-hidden /> {t.common.undo}
       </button>
     );
   return (
     <>
+      {question}
       <button type="button" onClick={() => set("done")} aria-label={d.wentTo(v.name)} className={clsx(pill, "border-transparent bg-positive-soft text-positive hover:border-positive/40")}>
         <Check size={size === "sm" ? 13 : 15} strokeWidth={2.5} aria-hidden /> {d.went}
       </button>
@@ -597,6 +600,24 @@ function DetourActions({ view: v, size = "sm" }: { view: StopView; size?: "sm" |
         <SkipForward size={size === "sm" ? 13 : 15} aria-hidden /> {inPlace ? t.itinerary.inPlace.didntGo : d.skip}
       </button>
     </>
+  );
+}
+
+/** "Didn't go", and where people went instead when they said so. */
+export function DidntGoWords({ view: v }: { view: StopView }) {
+  const other = useInsteadOf()(v.detour?.key ?? v.key);
+  return other ? t.itinerary.inPlace.didntGoWent(other.name) : t.itinerary.inPlace.didntGo;
+}
+
+/** Undo beside a stop marked Didn't go, where its Went check was: it stays there, so the mark can be taken back at any time. */
+function UndoDidntGo({ view: v }: { view: StopView }) {
+  const people = usePeople();
+  const undo = useUndoDidntGo();
+  if (!v.key || !people.isTraveler || people.readOnly) return null;
+  return (
+    <button type="button" onClick={() => undo(v.key!)} aria-label={t.itinerary.day.detour.undoFor(v.name)} className="btn btn-ghost btn-sm min-h-11 shrink-0">
+      <Undo2 size={14} aria-hidden /> {t.common.undo}
+    </button>
   );
 }
 
@@ -744,7 +765,7 @@ export function StopSheet({
   );
   // did we go? Any stop, from its own day onward, past ones too (travelers only; roadmap D.8, S-F17: never on a day still
   // to come). Family see a detour once it's Went, and stop seeing a stop that's Skipped.
-  const wentSkip = canMark && date <= today && (
+  const wentSkip = canMark && (date <= today || (inPlace && did === "skipped")) && (
     <div className="flex flex-wrap items-center gap-2">
       {did && (
         <span className={clsx("inline-flex items-center gap-1.5 text-sm font-semibold", did === "done" ? "text-positive" : "text-ink-3")}>
