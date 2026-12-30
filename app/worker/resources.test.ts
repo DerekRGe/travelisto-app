@@ -90,7 +90,8 @@ describe("/api/triage/resources", () => {
     const list = await h.call("GET", "/api/triage/resources", undefined, { triage: true });
     expect(list.status).toBe(200);
     expect(list.json.resources).toHaveLength(2);
-    expect(list.json.resources[0]).toMatchObject({ id: file.id, kind: "file", title: "sheet.csv", contentType: "text/csv", size: 6 });
+    // Found by id: two added in the same millisecond come in either order.
+    expect(list.json.resources.find((r: { id: string }) => r.id === file.id)).toMatchObject({ id: file.id, kind: "file", title: "sheet.csv", contentType: "text/csv", size: 6 });
     const bytes = await h.call("GET", `/api/triage/resources/${file.id}/file`, undefined, { triage: true });
     expect(bytes.status).toBe(200);
     expect(bytes.text).toBe("col\n1\n");
