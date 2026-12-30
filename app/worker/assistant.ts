@@ -12,9 +12,9 @@
  *
  *   wakeRequest(env, "New work is waiting in the queue.")   // { url, init } for fetch, or null: nothing to send
  */
-export const ASSISTANTS = ["claude", "chatgpt", "gemini"] as const;
-export type Assistant = (typeof ASSISTANTS)[number];
-export const DEFAULT_ASSISTANT: Assistant = "claude";
+import { type Assistant, assistantOf } from "../src/shared/assistants";
+
+export { ASSISTANTS, type Assistant, assistantOf, DEFAULT_ASSISTANT } from "../src/shared/assistants";
 
 /** The settings read here (worker/env.ts). Its own shape, not `Env`, so the command-line tools can import this file too. */
 export interface WakeEnv {
@@ -26,12 +26,6 @@ export interface WakeRequest {
   url: string;
   init: { method: "POST"; headers: Record<string, string>; body: string };
 }
-
-/** The setting as the Worker reads it. */
-export const assistantOf = (raw: unknown): Assistant => {
-  const name = typeof raw === "string" ? raw.trim().toLowerCase() : "";
-  return ASSISTANTS.find((a) => a === name) ?? DEFAULT_ASSISTANT;
-};
 
 /** The request that starts each assistant with `text`, or null when it has none or its settings are missing. */
 const WAKE: Record<Assistant, (env: WakeEnv, text: string) => WakeRequest | null> = {

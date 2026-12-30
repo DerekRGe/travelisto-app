@@ -394,6 +394,101 @@ describe("npm run setup, from nothing", () => {
   });
 });
 
+describe("which assistant", () => {
+  const vars = (dir: string) => unstable_readConfig({ config: join(dir, "wrangler.deploy.jsonc") }).vars;
+  const saved = (dir: string) => (JSON.parse(readFileSync(join(dir, ".setup", "state.json"), "utf8")) as { answers: { assistant: string } }).answers.assistant;
+
+  it("none by default: no token and no ASSISTANT", async () => {
+    const fake = fakeCloudflare();
+    const dir = appDir();
+    await setup(FLAGS, deps(fake, dir).d);
+    expect(fake.world.secrets.has("AGENT_TOKEN")).toBe(false);
+    expect(vars(dir)).not.toHaveProperty("ASSISTANT");
+  });
+
+  it.each([
+    ["claude", undefined],
+    ["chatgpt", "chatgpt"],
+    ["gemini", "gemini"],
+  ])("--assistant %s makes its token, writes ASSISTANT only when it is not Claude, names it, and a second run keeps both", async (name, variable) => {
+    const fake = fakeCloudflare();
+    const dir = appDir();
+    const first = deps(fake, dir);
+    await setup([...FLAGS, "--assistant", name], first.d);
+    expect(fake.world.secrets.has("AGENT_TOKEN")).toBe(true);
+    expect(vars(dir).ASSISTANT).toBe(variable);
+    const step = first.out.find((l) => l.startsWith("  5. "));
+    expect(step).toMatch(new RegExp(name, "i"));
+    if (name !== "claude") expect(step).not.toMatch(/Claude/);
+    const text = readFileSync(join(dir, "wrangler.deploy.jsonc"), "utf8");
+    await setup(["--yes"], deps(fake, dir).d);
+    expect(readFileSync(join(dir, "wrangler.deploy.jsonc"), "utf8")).toBe(text);
+    expect(saved(dir)).toBe(name);
+    expect(fake.world.deploys).toBe(1);
+  });
+
+  it.each([
+    ["--routine", [...FLAGS, "--routine"], {}],
+    ["SETUP_ROUTINE=yes", FLAGS, { SETUP_ROUTINE: "yes" }],
+  ])("%s still means claude", async (_how, argv, env) => {
+    const fake = fakeCloudflare();
+    const dir = appDir();
+    await setup(argv, deps(fake, dir, env).d);
+    expect(saved(dir)).toBe("claude");
+    expect(fake.world.secrets.has("AGENT_TOKEN")).toBe(true);
+  });
+
+  it("reads routine: true in an answers file and in a saved state as claude", async () => {
+    const dir = appDir();
+    writeFileSync(join(dir, "answers.json"), '{"routine":true}');
+    await setup([...FLAGS, "--config", "answers.json"], deps(fakeCloudflare(), dir).d);
+    expect(saved(dir)).toBe("claude");
+    const state = join(dir, ".setup", "state.json");
+    writeFileSync(state, readFileSync(state, "utf8").replace('"assistant": "claude"', '"routine": true'));
+    const fake = fakeCloudflare();
+    await setup(["--yes"], deps(fake, dir).d);
+    expect(saved(dir)).toBe("claude");
+    expect(fake.world.secrets.has("AGENT_TOKEN")).toBe(true);
+  });
+
+  it.each([
+    ["--routine with --assistant chatgpt", [...FLAGS, "--routine", "--assistant", "chatgpt"], {}],
+    ["--no-routine with --assistant claude", [...FLAGS, "--no-routine", "--assistant", "claude"], {}],
+    ["SETUP_ROUTINE=yes with --assistant gemini", [...FLAGS, "--assistant", "gemini"], { SETUP_ROUTINE: "yes" }],
+    ["--routine with SETUP_ASSISTANT=no", [...FLAGS, "--routine"], { SETUP_ASSISTANT: "no" }],
+  ])("refuses %s", async (_how, argv, env) => {
+    const fake = fakeCloudflare();
+    await expect(setup(argv, deps(fake, appDir(), env).d)).rejects.toThrow(/disagree/);
+    expect(fake.world.dbs).toHaveLength(0);
+  });
+
+  it("refuses a name it does not know", async () => {
+    await expect(setup([...FLAGS, "--assistant", "other"], deps(fakeCloudflare(), appDir()).d)).rejects.toThrow(/one of no, claude, chatgpt, gemini/);
+  });
+
+  it("keeps an ASSISTANT written into the configuration by hand, and changes it only when another is named", async () => {
+    const fake = fakeCloudflare();
+    const dir = appDir();
+    await setup([...FLAGS, "--routine"], deps(fake, dir).d);
+    const file = join(dir, "wrangler.deploy.jsonc");
+    writeFileSync(file, readFileSync(file, "utf8").replace('"vars": {', '"vars": {\n    "ASSISTANT": "chatgpt",'));
+    await setup(["--yes"], deps(fake, dir).d);
+    expect(vars(dir).ASSISTANT).toBe("chatgpt");
+    expect(saved(dir)).toBe("chatgpt");
+    await setup(["--yes", "--assistant", "claude"], deps(fake, dir).d);
+    expect(vars(dir)).not.toHaveProperty("ASSISTANT");
+  });
+
+  it("asks which one, says Gemini is untried, and takes the answer in any case", async () => {
+    const fake = fakeCloudflare();
+    const dir = appDir();
+    const { d, asked } = deps(fake, dir, {}, ["", "", "trips.example.org", "", "", "sam@example.org", "", "", "ChatGPT", ""]);
+    await setup([], d);
+    expect(asked.find((a) => /assistant/.test(a.q))?.q).toMatch(/gemini \(untried\)/);
+    expect(vars(dir).ASSISTANT).toBe("chatgpt");
+  });
+});
+
 describe("asking", () => {
   it("signs in when Wrangler is not, asks only what it cannot guess, and hides the Resend key as it is typed", async () => {
     const fake = fakeCloudflare({ signedIn: false });
@@ -469,6 +564,7 @@ describe("refusals", () => {
     expect(() => parseArgs(["--resend-api-key", "x"])).toThrow(/never a flag/);
     expect(() => readAnswersFile('{"RESEND_API_KEY":"x"}')).toThrow(/environment/);
     expect(readAnswersFile('{"portalHost":"trips.example.com","routine":true}')).toEqual({ portalHost: "trips.example.com", routine: "yes" });
+    expect(readAnswersFile('{"assistant":"chatgpt"}')).toEqual({ assistant: "chatgpt" });
     return expect(setup([...FLAGS, "--prefix", "trip-engine-x"], deps(fakeCloudflare(), appDir()).d)).rejects.toThrow(SetupError);
   });
 

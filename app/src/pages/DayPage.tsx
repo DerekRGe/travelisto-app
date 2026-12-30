@@ -49,6 +49,7 @@ import { isOptionalTitle, stopKeys, withoutOptionalMark } from "@/shared/stops";
 import { needsReview, timeBetween } from "@/shared/stop-edits";
 import type { TransportLeg } from "@/shared/schema";
 import { cityName, isBooked, itemHref, useCities, useItemIndex } from "@/lib/items";
+import { assistantRuns } from "@/lib/assistant";
 import { usePeople } from "@/lib/people";
 import { useToday, useTripDays } from "@/lib/trip";
 import { fmtDue, useToPay } from "@/lib/to-pay";
@@ -440,7 +441,7 @@ export default function DayPage() {
             <ArrowDownUp size={16} className="mt-0.5 shrink-0 text-ink-3" aria-hidden />
             <div className="min-w-0 flex-1">
               <p className="font-semibold text-ink">{t.itinerary.day.reorder.changedBy(order.set_by)}</p>
-              <p className="mt-0.5 text-ink-2">{t.itinerary.day.reorder.changedBody}</p>
+              <p className="mt-0.5 text-ink-2">{assistantRuns(people.state?.triage) === "woken" ? t.itinerary.day.reorder.changedBody : t.itinerary.day.reorder.changedBodyLater}</p>
               {canReorder && (
                 <button type="button" onClick={() => void people.setStopOrder(date, null, { toast: t.people.done.orderReset }).catch(() => {})} className="btn btn-secondary btn-sm mt-2.5">
                   <Undo2 size={14} aria-hidden /> {t.itinerary.day.reorder.reset}

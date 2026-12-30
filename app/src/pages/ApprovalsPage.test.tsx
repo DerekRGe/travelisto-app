@@ -13,6 +13,7 @@ import { installFixtureSettings } from "@/test/trip-settings";
 const state = vi.hoisted(() => ({ admin: true, changesets: [] as ContentData["changesets"], legacy: false }));
 
 vi.mock("@/lib/people", () => ({
+  useOptionalPeople: () => null,
   usePeople: () => ({
     me: { name: "Alex", admin: state.admin },
     viewer: { admin: state.admin },

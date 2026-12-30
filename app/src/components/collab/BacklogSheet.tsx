@@ -8,7 +8,7 @@ import { toast } from "@/lib/toast";
 import type { BacklogItem } from "@/shared/api";
 import { AssistantName, withAssistantName } from "@/components/AssistantName";
 import { Avatar } from "@/components/Avatar";
-import { ASSISTANT_DISPLAY_NAME, isAssistant } from "@/lib/assistant";
+import { ASSISTANT_DISPLAY_NAME, assistantRuns, isAssistant } from "@/lib/assistant";
 import { planLookup } from "@/lib/plan-people";
 import { nameForToken } from "@/shared/plan/people";
 import { CommentThread } from "@/components/CommentThread";
@@ -51,6 +51,9 @@ export function BacklogSheet({ item, open, onClose, nav }: { item: BacklogItem; 
   const tx = t.collab.backlogPage;
   const tm = typeMeta(item.type);
   const asking = item.status === "question";
+  // A time is promised only where a change wakes the assistant.
+  const runs = assistantRuns(people.state?.triage);
+  const woken = runs === "woken";
   const waiting = item.status === "needs-owner";
   const ideaWaiting = useIdeaWaiting(item);
   // A question for whoever added the idea (roadmap 5.20): they can answer it or ask everyone.
@@ -116,7 +119,14 @@ export function BacklogSheet({ item, open, onClose, nav }: { item: BacklogItem; 
             </h3>
             <p className="mt-1 text-copy leading-snug font-medium text-ink">{note(c.tellMore)}</p>
             <p className="mt-1.5 text-xs text-ink-2">
-              {answers.length ? c.answeredBy(t.common.list([...new Set(answers.map((a) => a.user))])) : forSharer ? (mineToAsk ? c.sharerAnswer : c.sharerAsked(item.created_by)) : c.anyoneCanAnswer}
+              {answers.length
+                ? (woken ? c.answeredBy : c.answeredByLater)(t.common.list([...new Set(answers.map((a) => a.user))]))
+                : forSharer
+                  ? mineToAsk
+                    ? woken ? c.sharerAnswer : c.sharerAnswerLater
+                    : c.sharerAsked(item.created_by)
+                  : woken ? c.anyoneCanAnswer : c.anyoneCanAnswerLater}
+              {runs === "scheduled" && ` ${c.nextRun(ASSISTANT_DISPLAY_NAME)}`}
             </p>
             <AskEveryoneButton item={item} className="mt-2" />
           </section>
@@ -143,7 +153,7 @@ export function BacklogSheet({ item, open, onClose, nav }: { item: BacklogItem; 
         {item.status === "needs-local" && (
           <p className="rounded-lg bg-highlight-soft px-3 py-2 text-sm text-ink-2 [overflow-wrap:anywhere]">
             <span className="font-medium text-ink">{c.waitingComputer}</span>
-            {note(c.tiktokBlocked)}
+            {note(woken ? c.tiktokBlocked : c.tiktokBlockedLater)}
           </p>
         )}
         {item.status !== "declined" && item.status !== "needs-local" && !waiting && !asking && item.resolution_note && (
@@ -155,7 +165,7 @@ export function BacklogSheet({ item, open, onClose, nav }: { item: BacklogItem; 
             <span>{withAssistantName(c.noteBy(noteByName), noteByAssistant)}</span>
           </p>
         )}
-        {(item.type === "tiktok" || item.type === "link") && (item.status === "new" || item.status === "triaging") && (
+        {woken && (item.type === "tiktok" || item.type === "link") && (item.status === "new" || item.status === "triaging") && (
           <p className="rounded-lg bg-sunken px-3 py-2 text-sm text-ink-2">{t.capture.videoWait}</p>
         )}
         {proposal && (

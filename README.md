@@ -24,7 +24,13 @@
 
 ### Optional AI assistant
 
-With a Claude subscription that supports Claude Code routines, you can set up a routine to research shared links and draft plans. To have it read forwarded booking confirmations, also set up Cloudflare Email Routing. Big changes, such as a different hotel or new dates, wait for approval. You can also add places, log bookings and update the plan by hand in the app.
+You can set up an AI assistant to research shared links and draft plans. Choose which one in `npm run setup`:
+
+- **Claude** works. It needs a Claude subscription that supports Claude Code routines, and a change in the app can wake it.
+- **ChatGPT** runs on its own schedule, with nothing to wake it. Running the trip skills there is still being shown.
+- **Gemini** is untried.
+
+To have it read forwarded booking confirmations, also set up Cloudflare Email Routing. Big changes, such as a different hotel or new dates, wait for approval. You can also add places, log bookings and update the plan by hand in the app.
 
 A Gemini or OpenAI API key is optional for generating trip icons. [Optional features and setup](docs/hosting/self-hosting.md#optional-extras)
 
@@ -87,7 +93,7 @@ Travelisto is provided “as is” under the [MIT licence](LICENSE). If you host
 
 Forks may change how Travelisto works or handles trip data. For questions about a fork's changes or a specific deployment, contact the fork maintainer or the person running that copy.
 
-Travelisto is developed independently of Anthropic. If you enable the optional Claude Code routine, it can process trip content, including forwarded booking confirmations. Check AI-generated booking details against the original confirmation.
+Travelisto is developed independently of Anthropic, OpenAI and Google. If you enable the optional AI assistant, the AI you chose can process trip content, including forwarded booking confirmations. Check AI-generated booking details against the original confirmation.
 
 If you find a security issue in Travelisto, [report it privately on GitHub](https://github.com/DerekRGe/travelisto-app/security/advisories/new).
 

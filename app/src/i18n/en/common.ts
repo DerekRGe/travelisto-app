@@ -14,7 +14,7 @@ export const common = {
   /** The trip's assistant (src/lib/assistant.ts), in the sheet its name opens. */
   assistant: {
     title: (name: string) => `Who is ${name}?`,
-    who: (name: string) => `${name} is the trip's assistant. It is Claude, an AI made by Anthropic, working for this trip.`,
+    who: (name: string, ai?: { product: string; maker: string }) => `${name} is the trip's assistant. It is ${ai ? `${ai.product}, an AI made by ${ai.maker},` : "an AI"} working for this trip.`,
     what: "It reads new ideas, links, booking emails and comments, looks things up, and adds what fits to the plan. When it isn't sure, it asks the group a question.",
     owner: "Small changes go straight into the plan. Big ones wait for the trip's owner to approve them.",
   },

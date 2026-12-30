@@ -1,11 +1,21 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type Lang, useLang } from "@/i18n";
 import type { PlanChange } from "@/lib/plan-history";
+import type { Assistant } from "@/shared/assistants";
 import { installFixtureSettings } from "@/test/trip-settings";
+import type { PeopleData, PeopleMock } from "@/test/typed-mocks";
 import { AssistantName, withAssistantName } from "./AssistantName";
 import { Avatar } from "./Avatar";
 import { ChangeList } from "./history/ChangeList";
+
+// Undefined: no provider, or the state not loaded.
+const status = vi.hoisted(() => ({ assistant: undefined as unknown }));
+vi.mock("@/lib/people", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/people")>()),
+  useOptionalPeople: () => (status.assistant ? ({ state: { triage: { assistant: status.assistant as Assistant } } } satisfies PeopleData as never) : null),
+} satisfies PeopleMock));
 
 installFixtureSettings();
 // jsdom has no <dialog> methods (the same stand-ins as Dialog.test.tsx).
@@ -44,11 +54,11 @@ describe("Robotita's avatar", () => {
 });
 
 describe("Robotita, the trip's assistant", () => {
-  it("is a name to tap that opens a sheet saying it is Claude and what it does", () => {
+  it("is a name to tap that opens a sheet saying what it does", () => {
     render(<AssistantName />);
     fireEvent.click(screen.getByRole("button", { name: "Robotita" }));
     expect(screen.getByText("Who is Robotita?")).toBeTruthy();
-    expect(screen.getByText(/Robotita is the trip's assistant\. It is Claude/)).toBeTruthy();
+    expect(screen.getByText(/Robotita is the trip's assistant\. It is an AI working for this trip/)).toBeTruthy();
     expect(screen.getByText(/adds what fits to the plan/)).toBeTruthy();
     expect(screen.getByText(/Big ones wait for the trip's owner/)).toBeTruthy();
     expect(document.querySelector("dialog [data-assistant] svg.lucide"), "the sheet's header shows the robot").not.toBeNull();
@@ -78,5 +88,37 @@ describe("Robotita, the trip's assistant", () => {
     expect(lines[1]).toMatch(/ by Blair$/);
     expect(container.textContent).not.toMatch(/by triage/);
     expect(screen.getAllByRole("button", { name: "Robotita" })).toHaveLength(1);
+  });
+});
+
+describe("which AI the sheet names (roadmap G.5)", () => {
+  const setLang = (l: Lang) => {
+    const hook = renderHook(() => useLang());
+    act(() => hook.result.current.setLang(l));
+    hook.unmount();
+  };
+  afterEach(() => {
+    cleanup();
+    status.assistant = undefined;
+    setLang("en");
+  });
+
+  it.each([
+    ["claude", "en", "It is Claude, an AI made by Anthropic, working for this trip."],
+    ["claude", "es-MX", "Es Claude, una IA hecha por Anthropic, que trabaja para este viaje."],
+    ["chatgpt", "en", "It is ChatGPT, an AI made by OpenAI, working for this trip."],
+    ["chatgpt", "es-MX", "Es ChatGPT, una IA hecha por OpenAI, que trabaja para este viaje."],
+    ["gemini", "en", "It is Gemini, an AI made by Google, working for this trip."],
+    ["gemini", "es-MX", "Es Gemini, una IA hecha por Google, que trabaja para este viaje."],
+    [undefined, "en", "It is an AI working for this trip."],
+    [undefined, "es-MX", "Es una IA que trabaja para este viaje."],
+  ] as const)("%s (%s)", (assistant, lang, sentence) => {
+    setLang(lang);
+    status.assistant = assistant;
+    render(<AssistantName />);
+    fireEvent.click(screen.getByRole("button", { name: "Robotita" }));
+    const text = document.querySelector("dialog")?.textContent ?? "";
+    expect(text).toContain(sentence);
+    if (assistant !== "claude") expect(text).not.toMatch(/Claude|Anthropic/);
   });
 });

@@ -299,9 +299,14 @@ export interface TriageStatus {
   files_enabled?: boolean;
   /** A trip made with the setup form that has no first outline yet: it waits for the assistant (roadmap O.10g). */
   kickoff_waiting?: boolean;
+  /** Which AI runs the assistant (the Worker's `ASSISTANT`). Missing in an older saved answer. */
+  assistant?: Assistant;
+  /** True when an assistant can claim trips but no change wakes it: it runs on its own schedule only. */
+  scheduled?: boolean;
 }
 
 /** GET /api/state — the whole people layer in one call (it's tiny: 3 users). */
+import type { Assistant } from "./assistants";
 import type { ProposalRecord } from "./proposals";
 
 /** A place's photo a traveler uploaded, before a publish puts it in the plan: the item and the photo as the plan would show it. */

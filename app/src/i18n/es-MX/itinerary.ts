@@ -102,6 +102,7 @@ export const itinerary: typeof en = {
       movedTo: (name, n, total) => `${name}: ahora ${n} de ${total}`,
       changedBy: (who) => `${who} cambió el orden`,
       changedBody: "Las horas y los traslados entre las paradas movidas son estimados hasta que se actualice el plan, normalmente en menos de una hora.",
+      changedBodyLater: "Las horas y los traslados entre las paradas movidas son estimados hasta que se actualice el plan.",
       reset: "Volver al orden del plan",
       ghosts: "Quitadas o pasadas a otro día",
       moved: "Movida",

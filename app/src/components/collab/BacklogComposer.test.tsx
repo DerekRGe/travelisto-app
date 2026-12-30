@@ -1,0 +1,55 @@
+// @vitest-environment jsdom
+/** Roadmap G.5: what adding an idea says depends on how the assistant gets to it, and a time is promised only when a change wakes it. */
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type Lang, useLang } from "@/i18n";
+import type { TriageStatus } from "@/shared/api";
+import { installFixtureSettings } from "@/test/trip-settings";
+import type { ItemsMock, PeopleData, PeopleMock } from "@/test/typed-mocks";
+import { BacklogComposer } from "./BacklogComposer";
+
+const state = vi.hoisted(() => ({ triage: undefined as unknown, said: [] as string[] }));
+vi.mock("@/lib/people", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/people")>()),
+  usePeople: () => ({ readOnly: false, online: true, me: { name: "Blair" }, addBacklog: vi.fn(async () => ({})), state: { triage: state.triage as TriageStatus } } satisfies PeopleData),
+} satisfies PeopleMock));
+vi.mock("@/lib/items", () => ({ useItineraryCities: () => [] } satisfies ItemsMock));
+vi.mock("@/lib/group-rules", () => ({ useGroupRules: () => ({ proposal_rule: "majority" }), byRule: () => "" }));
+vi.mock("@/lib/toast", () => ({ toast: { success: (m: string) => void state.said.push(m) } }));
+vi.mock("./ItemPicker", () => ({ ItemPicker: () => null }));
+
+installFixtureSettings();
+const setLang = (l: Lang) => {
+  const hook = renderHook(() => useLang());
+  act(() => hook.result.current.setLang(l));
+  hook.unmount();
+};
+afterEach(() => {
+  cleanup();
+  setLang("en");
+  state.said.length = 0;
+});
+
+async function add(lang: Lang, triage: Partial<TriageStatus> | undefined): Promise<string> {
+  setLang(lang);
+  state.triage = triage;
+  render(<BacklogComposer />);
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Tea house" } });
+  fireEvent.submit(screen.getByRole("textbox").closest("form")!);
+  await waitFor(() => expect(state.said).toHaveLength(1));
+  return state.said[0];
+}
+
+describe("what adding an idea says", () => {
+  it.each([
+    ["a change wakes it", "en", { enabled: true }, "Added. It'll be worked into the plan within about half an hour."],
+    ["a change wakes it", "es-MX", { enabled: true }, "Listo. Se integra al plan en una media hora."],
+    ["only its schedule runs it", "en", { enabled: false, scheduled: true }, "Added. It'll be worked into the plan the next time Robotita runs."],
+    ["only its schedule runs it", "es-MX", { enabled: false, scheduled: true }, "Listo. Se integra al plan la próxima vez que corra Robotita."],
+    ["neither", "en", { enabled: false, scheduled: false }, "Added. The trip owner will work it into the plan."],
+    ["neither", "es-MX", { enabled: false, scheduled: false }, "Listo. Quien organiza el viaje la va a integrar al plan."],
+    ["an older saved answer", "en", { enabled: false }, "Added. The trip owner will work it into the plan."],
+  ] as const)("when %s (%s)", async (_how, lang, triage, message) => {
+    expect(await add(lang, triage)).toBe(message);
+  });
+});

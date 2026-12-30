@@ -12,7 +12,7 @@ export const common: typeof en = {
   someone: "alguien",
   assistant: {
     title: (name) => `¿Quién es ${name}?`,
-    who: (name) => `${name} es la asistente del viaje. Es Claude, una IA hecha por Anthropic, que trabaja para este viaje.`,
+    who: (name, ai) => `${name} es la asistente del viaje. Es ${ai ? `${ai.product}, una IA hecha por ${ai.maker},` : "una IA"} que trabaja para este viaje.`,
     what: "Lee las ideas nuevas, los enlaces, los correos de reservaciones y los comentarios, investiga y agrega al plan lo que encaja. Cuando no está segura, le hace una pregunta al grupo.",
     owner: "Los cambios pequeños entran directo al plan. Los grandes esperan a que quien organiza el viaje los apruebe.",
   },
