@@ -1,8 +1,8 @@
 /**
  * Where we sleep, which places we visit and in what order, read from the day files: the one source for nights,
  * the order of the route and its legs. Every surface that shows "Porto · 2 nights", numbers the cities or draws
- * the route between them uses this (src/lib/items.ts buildCities and tripRouteOf), and the build fails when
- * data/destinations.csv (`order`, `arrive`, `depart`, `nights`) disagrees with it (scripts/date-checks.ts).
+ * the route between them uses this (src/lib/items.ts buildCities and tripRouteOf), and the build takes
+ * each destination's `order`, `arrive`, `depart` and `nights` from it (plan/date-checks.ts withDayStays).
  *
  * The rules, for a city slug:
  *   nights  how many day files have an `overnight` hotel in that city (a city can be slept in twice, apart)
@@ -233,30 +233,3 @@ export function journeyLegs(route: TripRoute, flights: readonly JourneyFlight[] 
   }
   return out;
 }
-
-/** A destination row's `order`, `arrive`, `depart` and `nights` against the day files: one message per field that differs. */
-export function destinationDrift(
-  row: { id?: string; order?: string | number | null; arrive?: string | null; depart?: string | null; nights?: string | number | null },
-  visit: CityVisit | undefined,
-): string[] {
-  if (!visit) return [];
-  const out: string[] = [];
-  const str = (v: unknown) => (v == null ? "" : String(v).trim());
-  const num = (v: unknown) => (str(v) === "" ? 0 : Number(str(v)));
-  const expect = { order: String(visit.order), arrive: visit.arrive, depart: visit.depart ?? "", nights: visit.nights ? String(visit.nights) : "" };
-  if (num(row.order) !== visit.order) out.push(`order is ${str(row.order) || "empty"}, the day files visit it ${ordinal(visit.order)}: set order=${expect.order}`);
-  if (str(row.arrive) !== expect.arrive) out.push(`arrive is ${str(row.arrive) || "empty"}, the day files first visit it on ${expect.arrive}: set arrive=${expect.arrive}`);
-  if (str(row.depart) !== expect.depart)
-    out.push(
-      `depart is ${str(row.depart) || "empty"}, the day files say ${expect.depart || "empty (one day, no night)"}: set depart=${expect.depart}`,
-    );
-  if (num(row.nights) !== visit.nights)
-    out.push(
-      `nights is ${str(row.nights) || "empty"}, the day files sleep there ${visit.nights} night${visit.nights === 1 ? "" : "s"}${
-        visit.stays.length > 1 ? ` (${visit.stays.map((s) => `${s.checkIn} → ${s.checkOut}`).join(", ")})` : ""
-      }: set nights=${expect.nights}`,
-    );
-  return out;
-}
-
-const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;

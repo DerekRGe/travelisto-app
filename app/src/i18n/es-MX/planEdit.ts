@@ -273,6 +273,7 @@ export const planEdit: typeof en = {
     bodyTitle: "El día en palabras",
     dateLocked: "La fecha es la dirección del día, así que no se puede cambiar. Agrega un día nuevo y mueve las paradas.",
     inFlight: "En vuelo",
+    checkText: "Cambiaste las paradas. El resumen y el día en palabras, en Más, pueden seguir diciendo el plan anterior.",
   },
 
   page: {

@@ -28,8 +28,8 @@
  */
 import { perTrip, tripSettings } from "../trip-settings";
 import { tripNights, withNights } from "../nights";
-import { destinationDrift, slugOfCity, tripRoute, type StayDay } from "../stays";
-import { byText, type CsvTable, type PlanSource } from "./source";
+import { slugOfCity, tripRoute, type StayDay } from "../stays";
+import { byText, type CsvTable, type PlanSource, type Row } from "./source";
 
 /** The year the trip starts in. */
 const startYear = () => Number(tripSettings().dates.start.slice(0, 4));
@@ -545,15 +545,17 @@ export function structureErrors(source: PlanSource): string[] {
         errors.push(`${t.file}:${i + 2} (${r.id}): date ${r.date} is outside the ${r.city} stay in data/destinations.csv`);
     });
 
-  errors.push(...stayErrors(source, dayFiles.map((d) => d.data)));
   return errors;
 }
 
 /**
- * data/destinations.csv's `order`, `arrive`, `depart` and `nights` against the day files (src/shared/stays.ts): where we
- * sleep each night (`overnight` → the hotel's city) and the order the stops visit the cities. The day files win.
+ * The plan with each chosen destination's `order`, `arrive`, `depart` and `nights` as its days say (src/shared/stays.ts): the days are
+ * the one place that says when the group is where (decided 2026-12-31), so what a row still holds from before is not read. A chosen
+ * destination no day visits has no dates; its order stays, for a route whose days are still being written. No days at all: the rows as
+ * they are.
  */
-function stayErrors(source: PlanSource, dayData: Record<string, unknown>[]): string[] {
+export function withDayStays(source: PlanSource): PlanSource {
+  const dayData = source.days.map((d) => d.data);
   const cityOf = new Map<string, string>();
   for (const t of [source.items.experiences, source.items.restaurants, source.items.shopping, source.items.places, source.items.hotels])
     for (const r of t.rows) if (r.id && r.city) cityOf.set(r.id, r.city);
@@ -567,24 +569,16 @@ function stayErrors(source: PlanSource, dayData: Record<string, unknown>[]): str
     overnight: typeof d.overnight === "string" ? d.overnight : undefined,
     stops: Array.isArray(d.stops) ? (d.stops as { ref?: unknown; refs?: unknown }[]).map((s) => ({ ref: typeof s.ref === "string" ? s.ref : undefined, refs: Array.isArray(s.refs) ? s.refs.filter((x): x is string => typeof x === "string") : undefined })) : [],
   }));
-  if (!days.length) return [];
+  if (!days.length) return source;
   // The nights as the pages show them (src/shared/nights.ts): a day without `overnight` sleeps where a chosen hotel's dates say.
   const hotels = source.items.hotels.rows.map((r) => ({ id: r.id, city: r.city, status: r.status, check_in: r.check_in, check_out: r.check_out }));
   const route = tripRoute(withNights(days, tripNights(days, hotels)), (id) => cityOf.get(id), (s) => known.has(s));
-  const out: string[] = [];
-  for (const r of chosen) {
-    const slug = slugOfCity(r.id.replace(/^dest-/, ""));
-    const visit = route.visits.find((v) => v.city === slug);
-    const where = `data/destinations.csv (${r.id})`;
-    const fix = `cd app && npx tsx scripts/data.ts set ${r.id} …`;
-    if (!visit) {
-      if (r.arrive || r.depart || Number(r.nights || 0) > 0)
-        out.push(`${where}: no day file visits ${r.name_en || slug} (no stop, hotel or day city there), but the row has dates or nights. Clear arrive, depart and nights, or reject the row`);
-      continue;
-    }
-    for (const m of destinationDrift(r, visit)) out.push(`${where}: ${m} (the day files are the plan; fix with ${fix})`);
-  }
-  return out;
+  const row = (r: Row): Row => {
+    if (r.status !== "chosen" || !r.id) return r;
+    const v = route.visits.find((x) => x.city === slugOfCity(r.id.replace(/^dest-/, "")));
+    return v ? { ...r, order: String(v.order), arrive: v.arrive, depart: v.depart ?? "", nights: v.nights ? String(v.nights) : "" } : { ...r, arrive: "", depart: "", nights: "" };
+  };
+  return { ...source, items: { ...source.items, destinations: { ...source.items.destinations, rows: dests.map(row) } } };
 }
 
 // ── Everything ──────────────────────────────────────────────────────────────────
@@ -596,7 +590,8 @@ export interface DateReport {
   warnings: string[];
 }
 
-export function runDateChecks(source: PlanSource, offsets?: BodyOffsets): DateReport {
+export function runDateChecks(written: PlanSource, offsets?: BodyOffsets): DateReport {
+  const source = withDayStays(written);
   const errors = structureErrors(source);
   const warnings: string[] = [];
   const anchors = anchorsFrom(source);

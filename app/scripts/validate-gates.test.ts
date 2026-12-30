@@ -249,10 +249,10 @@ describe("date checks on the documented commands", { timeout: 60_000 }, () => {
     thirdNightInSintra();
   });
 
-  it("the data CLI refuses nights the day files don't sleep", () => {
+  it("nights the day files don't sleep are not read: the days say them, so nothing refuses the row", () => {
     const r = runData(["set", "dest-sintra", "nights=3"], tmp);
-    expect(r.status).toBe(1);
-    expect(r.stdout + r.stderr).toContain("(dest-sintra): nights is 3, the day files sleep there 2 nights");
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(npm("validate").ok).toBe(true);
   });
 
   it("the same lines pass when marked as history", () => {

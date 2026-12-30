@@ -2,9 +2,10 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type Anchor, cityPageDates, findDates, itemDateFindings, itemDateMismatches, type Line, retiredHits, weekdayMismatches } from "../src/shared/plan/date-checks";
+import { type Anchor, cityPageDates, findDates, itemDateFindings, itemDateMismatches, type Line, retiredHits, weekdayMismatches, withDayStays } from "../src/shared/plan/date-checks";
 import { installFixtureSettings } from "../src/test/trip-settings";
 import { retiredFacts, structureErrors } from "./date-checks";
+import { readPlanFolder } from "./plan-folder";
 import { contentRoot } from "./content-root";
 
 // A made-up February 2027 plan (the trip's year and months come from the trip settings (src/shared/trip-settings.ts)).
@@ -145,30 +146,20 @@ describe("destinations against the day files (nights, order, arrive, depart)", (
     day("2027-02-19", "lisbon", "ch-motel", ["tk-church", "ch-motel"]);
     return repo;
   };
-  const stayErrs = (repo: string) => structureErrors(repo).filter((e) => e.startsWith("data/destinations.csv ("));
-  const GOOD = [
-    "dest-lisbon,chosen,Lisbon,1,2027-02-16,2027-02-20,2",
-    "dest-sintra,chosen,Lake Sintra,2,2027-02-17,2027-02-19,",
-    "dest-porto,chosen,Porto,3,2027-02-17,2027-02-19,2",
+  const rowsOf = (repo: string) => withDayStays(readPlanFolder(repo)).items.destinations.rows.map((r) => [r.id, r.order, r.arrive, r.depart, r.nights]);
+  const BY_DAYS = [
+    ["dest-lisbon", "1", "2027-02-16", "2027-02-20", "2"],
+    ["dest-sintra", "2", "2027-02-17", "2027-02-19", ""],
+    ["dest-porto", "3", "2027-02-17", "2027-02-19", "2"],
   ];
 
-  it("passes when every row says what the day files say", () => {
-    expect(stayErrs(repoWith(`${GOOD.join("\n")}\n`))).toEqual([]);
+  it("a row's order, dates and nights are what the day files say, whatever it holds: a city visited twice counts its own nights", () => {
+    expect(rowsOf(repoWith("dest-lisbon,chosen,Lisbon,2,2027-02-16,2027-02-20,4\ndest-sintra,chosen,Lake Sintra,3,2027-02-18,2027-02-19,2\ndest-porto,chosen,Porto,,,,\n"))).toEqual(BY_DAYS);
   });
 
-  it("fails on a city visited twice whose nights were counted from first arrival to last departure, naming the row and the value", () => {
-    const errs = stayErrs(repoWith(`${[GOOD[0].replace(/,2$/, ",4"), GOOD[1], GOOD[2]].join("\n")}\n`));
-    expect(errs).toEqual([expect.stringMatching(/^data\/destinations\.csv \(dest-lisbon\): nights is 4, the day files sleep there 2 nights .*set nights=2/)]);
-  });
-
-  it("fails when the order, the dates or the nights of a place passed through drift", () => {
-    const errs = stayErrs(repoWith(`${[GOOD[0], "dest-sintra,chosen,Lake Sintra,3,2027-02-18,2027-02-19,2", GOOD[2].replace(",3,", ",2,")].join("\n")}\n`));
-    expect(errs.filter((e) => e.includes("dest-sintra")).map((e) => e.match(/set \w+=\S*/)?.[0])).toEqual(["set order=2", "set arrive=2027-02-17", "set nights="]);
-    expect(errs.filter((e) => e.includes("dest-porto"))).toEqual([expect.stringContaining("set order=3")]);
-  });
-
-  it("fails on a chosen city with dates that no day visits", () => {
-    expect(stayErrs(repoWith(`${GOOD.join("\n")}\ndest-stonebridge,chosen,Stonebridge,4,2027-02-20,,\n`))).toEqual([expect.stringContaining("(dest-stonebridge): no day file visits Stonebridge")]);
+  it("a chosen city no day visits has no dates and keeps its order; one not chosen keeps what it holds", () => {
+    const rows = rowsOf(repoWith("dest-stonebridge,chosen,Stonebridge,4,2027-02-20,2027-02-21,1\ndest-idea,suggested,Idea,5,2027-02-20,2027-02-21,1\n"));
+    expect(rows).toEqual([["dest-stonebridge", "4", "", "", ""], ["dest-idea", "5", "2027-02-20", "2027-02-21", "1"]]);
   });
 });
 

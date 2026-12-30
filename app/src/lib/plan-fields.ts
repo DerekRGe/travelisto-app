@@ -78,6 +78,8 @@ export interface FieldSpec {
   control?: Control;
   /** Under "More" rather than up front. */
   more?: true;
+  /** Not asked for in a form: bookkeeping the app or the assistant writes, or a value nothing shows. What a row holds stays as it is. */
+  hidden?: true;
   /** May be saved empty although the schema wants the key: the form does not ask for it, and an empty one is stored as "". */
   blank?: true;
   /** For `itemref`: the kinds of item it may name. */
@@ -156,8 +158,9 @@ function controlOf(key: string, options: readonly string[] | undefined): Control
 const f = (key: string, more?: true, extra: Partial<FieldSpec> = {}): FieldSpec => ({ key, ...(more ? { more } : {}), ...extra });
 
 /** What a decision-tracked row has in common (schema.ts `tracked`). */
-const TRACKED = [f("id"), f("status"), f("decided_on", true), f("reason", true), f("source", true), f("suggested_by", true, { control: "person" }), f("ballot", true), f("ballot_closes", true)];
-const ORIGIN = [f("added_on", true), f("source_type", true), f("source_url", true)];
+const hide = (key: string, extra: Partial<FieldSpec> = {}): FieldSpec => f(key, true, { hidden: true, ...extra });
+const TRACKED = [f("id"), f("status"), hide("decided_on"), f("reason", true), hide("source"), hide("suggested_by", { control: "person" }), f("ballot", true), f("ballot_closes", true)];
+const ORIGIN = [hide("added_on"), f("source_type", true), f("source_url", true)];
 const GEO = [f("lat"), f("lng"), f("name_local", true), f("address_local", true), f("catalog_id", true)];
 
 // ---------- the kinds ----------
@@ -208,7 +211,7 @@ const itemCollection = (id: ItemCollection, schema: unknown, fields: FieldSpec[]
 export const deletable = (c: Collection): boolean => !c.editOnly && (!c.tracked || c.item === "places");
 
 export const COLLECTIONS: Collection[] = [
-  itemCollection("destinations", Destination, [...TRACKED, f("name_en"), f("name_local", undefined, { blank: true }), f("lat"), f("lng"), f("catalog_id", true), f("order"), f("arrive"), f("depart"), f("nights"), f("day_trip_from", true, { control: "itemref", refs: ["destinations"] }), f("weather_note", true), f("summary", true)]),
+  itemCollection("destinations", Destination, [...TRACKED, f("name_en"), f("name_local", undefined, { blank: true }), f("lat"), f("lng"), f("catalog_id", true), f("order", true), f("arrive", true), f("depart", true), f("nights", true), f("day_trip_from", true, { control: "itemref", refs: ["destinations"] }), f("weather_note", true), f("summary", true)]),
   itemCollection("hotels", Hotel, [
     ...TRACKED,
     f("name_en"),
@@ -216,7 +219,7 @@ export const COLLECTIONS: Collection[] = [
     f("check_in"),
     f("check_out"),
     ...GEO,
-    f("category", true),
+    hide("category"),
     f("tag", true),
     f("area", true),
     f("metro", true),
@@ -225,9 +228,9 @@ export const COLLECTIONS: Collection[] = [
     f("max_occ", true),
     f("occ_verified", true),
     f("est_local_night", true),
-    f("rating", true),
-    f("smoking", true),
-    f("heights_note", true),
+    hide("rating"),
+    hide("smoking"),
+    hide("heights_note"),
     f("pros", true),
     f("cons", true),
     f("source_url", true),
@@ -262,14 +265,14 @@ export const COLLECTIONS: Collection[] = [
     f("catalog_id", true),
     f("notes", true),
   ]),
-  itemCollection("places", Place, [f("id"), f("status"), f("decided_on", true), f("reason", true), f("name_en"), f("city", undefined, { control: "city" }), f("kind"), f("lat"), f("lng"), f("name_local", true), f("address_local", true), f("catalog_id", true), f("notes", true), f("private", true)]),
+  itemCollection("places", Place, [f("id"), f("status"), hide("decided_on"), f("reason", true), f("name_en"), f("city", undefined, { control: "city" }), f("kind"), f("lat"), f("lng"), f("name_local", true), f("address_local", true), f("catalog_id", true), f("notes", true), f("private", true)]),
   {
     id: "prep-tasks",
     shape: "table",
     schema: PrepTask,
     api: "prep-tasks",
     tracked: true,
-    fields: [f("id"), f("title"), f("topic"), f("status"), f("decided_on", true), f("reason"), f("who"), f("opens"), f("due"), f("minutes"), f("why"), f("steps"), f("link", true), f("items", true, { control: "idlist" }), f("aliases", true), f("source", true), f("checked", true)],
+    fields: [f("id"), f("title"), f("topic"), f("status"), hide("decided_on"), f("reason", true), f("who"), f("opens"), f("due"), f("minutes"), f("why"), f("steps"), f("link", true), f("items", true, { control: "idlist" }), f("aliases", true), hide("source"), f("checked", true)],
   },
   {
     id: "prep-tips",
@@ -277,7 +280,7 @@ export const COLLECTIONS: Collection[] = [
     schema: PrepTip,
     api: "prep-tips",
     tracked: true,
-    fields: [f("id"), f("title"), f("topic"), f("kind"), f("status"), f("decided_on", true), f("reason"), f("body"), f("phrase"), f("steps"), f("source_type"), f("source_url"), f("checked", true), f("added_by", true, { control: "person" }), f("added_on", true), f("backlog_id", true)],
+    fields: [f("id"), f("title"), f("topic"), f("kind"), f("status"), hide("decided_on"), f("reason", true), f("body"), f("phrase"), f("steps"), f("source_type"), f("source_url"), f("checked", true), hide("added_by", { control: "person" }), hide("added_on"), hide("backlog_id")],
   },
   {
     id: "budget",
@@ -285,7 +288,7 @@ export const COLLECTIONS: Collection[] = [
     schema: BudgetRow,
     api: "budget",
     tracked: false,
-    fields: [f("category"), f("item"), f("city", undefined, { control: "city" }), f("date"), f("est_local"), f("est_usd"), f("actual_local"), f("actual_usd"), f("status"), f("item_id", undefined, { control: "itemref", refs: ["hotels", "experiences", "restaurants", "transport", "shopping"] }), f("notes")],
+    fields: [f("category"), f("item"), f("city", undefined, { control: "city" }), f("date"), f("est_local"), hide("est_usd"), f("actual_local"), hide("actual_usd"), f("status"), f("item_id", undefined, { control: "itemref", refs: ["hotels", "experiences", "restaurants", "transport", "shopping"] }), f("notes")],
   },
   { id: "days", shape: "day", schema: DayFrontMatter, api: "days", tracked: false, fields: [] },
   { id: "pages", shape: "page", api: "pages", tracked: false, fields: [] },
@@ -314,11 +317,11 @@ export const DAY_FIELDS: FieldSpec[] = [
   f("date"),
   f("title"),
   f("city", undefined, { control: "city" }),
-  f("status"),
-  f("summary"),
+  f("status", true),
+  f("summary", true),
   f("overnight", true, { control: "itemref", refs: ["hotels"] }),
-  f("hero", true, { control: "itemref", refs: [...ITEM_COLLECTIONS] }),
-  f("weather", true),
+  hide("hero", { control: "itemref", refs: [...ITEM_COLLECTIONS] }),
+  hide("weather"),
   f("stops", undefined, { control: "stops" }),
 ];
 
@@ -346,11 +349,11 @@ export const CHANGESET_FIELDS: FieldSpec[] = [
   f("date"),
   f("affects", undefined, { control: "lines" }),
   f("backlog_ids", true, { control: "lines" }),
-  f("published", true),
+  hide("published"),
   f("closes", true),
   f("about_date", true),
-  f("accepted_on", true),
-  f("chosen", true),
+  hide("accepted_on"),
+  hide("chosen"),
   f("options", true, { control: "options" }),
   f("decider", true),
   f("changes", true, { control: "kept" }),

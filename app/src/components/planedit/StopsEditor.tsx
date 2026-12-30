@@ -1,9 +1,10 @@
 import { ArrowDown, ArrowUp, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { t } from "@/i18n";
-import { stopFields } from "@/lib/plan-fields";
+import { type Field, stopFields } from "@/lib/plan-fields";
 import { nameOfItem } from "@/lib/plan-names";
 import type { Stop, StopsAction } from "@/lib/plan-stops";
+import { Disclosure } from "../Disclosure";
 import { FieldInput, usePlanChoices } from "./FieldInput";
 import { iconOnly } from "@/components/ui/iconOnly";
 
@@ -66,6 +67,29 @@ export function StopsEditor({ stops, dispatch, errors }: { stops: Stop[]; dispat
           const isOpen = open === i;
           const label = s.title || t.planEdit.stops.untitled;
           const hasError = Object.keys(errors).some((k) => k.startsWith(`stops.${i}.`));
+          // A block's places are what it is; a field with a problem is always in sight.
+          const upFront = (f: Field) => !f.more || !!errors[`stops.${i}.${f.key}`] || (f.key === "refs" && !!s.refs);
+          const one = (f: Field) => (
+                    <div key={f.key} className={f.control === "longtext" || f.control === "itemrefs" || f.key === "title" ? "sm:col-span-2" : undefined}>
+                      <FieldInput
+                        field={f}
+                        scope="stop"
+                        id={`${id}-${i}-${f.key}`}
+                        value={asText(s, f.key)}
+                        error={errors[`stops.${i}.${f.key}`]}
+                        onChange={(v) => {
+                          const patch = fromText(f.key, v);
+                          // Pointing a stop at an item names it and gives it a kind, when it has none yet.
+                          if (f.key === "ref" && v && source) {
+                            if (!s.title.trim()) patch.title = nameOfItem(source, v);
+                            const coll = (Object.entries(source.items).find(([, t]) => t.rows.some((r) => r.id === v)) ?? [])[0];
+                            if (!s.kind && coll && KIND_OF[coll]) patch.kind = KIND_OF[coll];
+                          }
+                          dispatch({ type: "change", index: i, patch });
+                        }}
+                      />
+                    </div>
+                  );
           return (
             // Position, not identity: a stop has no id of its own, and its card closes when the list moves.
             // biome-ignore lint/suspicious/noArrayIndexKey: stops have no id
@@ -88,27 +112,10 @@ export function StopsEditor({ stops, dispatch, errors }: { stops: Stop[]; dispat
               </div>
               {isOpen && (
                 <div id={`${id}-${i}`} className="mt-2 grid grid-cols-1 gap-3 border-t border-line pt-3 sm:grid-cols-2">
-                  {fields.map((f) => (
-                    <div key={f.key} className={f.control === "longtext" || f.control === "itemrefs" || f.key === "title" ? "sm:col-span-2" : undefined}>
-                      <FieldInput
-                        field={f}
-                        scope="stop"
-                        id={`${id}-${i}-${f.key}`}
-                        value={asText(s, f.key)}
-                        error={errors[`stops.${i}.${f.key}`]}
-                        onChange={(v) => {
-                          const patch = fromText(f.key, v);
-                          // Pointing a stop at an item names it and gives it a kind, when it has none yet.
-                          if (f.key === "ref" && v && source) {
-                            if (!s.title.trim()) patch.title = nameOfItem(source, v);
-                            const coll = (Object.entries(source.items).find(([, t]) => t.rows.some((r) => r.id === v)) ?? [])[0];
-                            if (!s.kind && coll && KIND_OF[coll]) patch.kind = KIND_OF[coll];
-                          }
-                          dispatch({ type: "change", index: i, patch });
-                        }}
-                      />
-                    </div>
-                  ))}
+                  {fields.filter(upFront).map(one)}
+                  <Disclosure key={String(fields.some((f) => !!f.more && upFront(f)))} title={t.planEdit.form.more} className="sm:col-span-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{fields.filter((f) => !upFront(f)).map(one)}</div>
+                  </Disclosure>
                   <div className="sm:col-span-2">
                     <button type="button" onClick={() => setOpen(null)} className="btn btn-ghost btn-sm">
                       {t.planEdit.stops.done}

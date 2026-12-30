@@ -7,6 +7,7 @@ import { linkedValues, ownedByCatalogue, unlinkedValues } from "@/lib/catalogue-
 import { usePeople } from "@/lib/people";
 import type { PlanOp } from "@/lib/plan-draft";
 import { type DraftData, useDraft } from "@/lib/plan-draft";
+import { withDayStays } from "@/shared/plan/date-checks";
 import { type Collection, deletable, type Field, fieldsOf } from "@/lib/plan-fields";
 import { changedFields, freeId, ID_PATTERN, rowFromValues, sortProblems, type Values, valuesFromRow, wrongFields } from "@/lib/plan-forms";
 import { editHref } from "@/lib/plan-links";
@@ -58,6 +59,9 @@ export function RowEditor({ c, rowKey }: { c: Collection; rowKey: string }) {
   return <RowForm key={`${c.id}/${rowKey}`} c={c} rowKey={rowKey} row={found.row} stamp={found.stamp} data={data} />;
 }
 
+/** What a destination's days say for it (withDayStays). */
+const FROM_DAYS = new Set(["order", "arrive", "depart", "nights"]);
+
 /** Which key a form's row has once saved. */
 const keyOf = (c: Collection, row: Row): string => (c.id === "aliases" ? `${row.id}/${row.alias}` : c.id === "retired-facts" ? row.pattern : row.id);
 
@@ -102,8 +106,12 @@ function RowForm({ c, rowKey, row, stamp, data }: { c: Collection; rowKey: strin
     setValues((x) => ({ ...x, [key]: v, ...(isNew && !idTouched.current && key === nameKey && c.shape !== "budget" ? { id: freeId(v, pool()) } : {}) }));
   };
 
+  // Once the days visit a destination they say when, and in which order: it is asked only for a place no day is at yet.
+  const visited = useMemo(() => c.id === "destinations" && row?.status === "chosen" && data.source.days.length > 0 && !!withDayStays(data.source).items.destinations.rows.find((r) => r.id === rowKey)?.arrive, [c.id, data.source, row, rowKey]);
+  const unasked = (f: Field) => !!f.hidden || (visited && FROM_DAYS.has(f.key));
+
   const fieldIds = (key: string) => `${formId}-${key}`;
-  const known = (path: string) => fields.some((f) => f.key === path);
+  const known = (path: string) => fields.some((f) => f.key === path && !unasked(f));
 
   /** The checks a form can make alone: the server makes the rest. */
   const localProblems = (v: Values): Record<string, string> => {
@@ -184,7 +192,7 @@ function RowForm({ c, rowKey, row, stamp, data }: { c: Collection; rowKey: strin
 
   // Fields up front, and the rest under More. `id` is typed only for a new row.
   const hasCatalogue = !!c.item && fields.some((f) => f.key === "catalog_id");
-  const shown = fields.filter((f) => !(f.control === "status" && !isNew) && !(f.key === "catalog_id" && hasCatalogue));
+  const shown = fields.filter((f) => !unasked(f) && !(f.control === "status" && !isNew) && !(f.key === "catalog_id" && hasCatalogue));
   // What names an existing row is not changed: saved under another name it would be a second row.
   const keyFields = isNew ? [] : c.id === "aliases" ? ["id", "alias"] : c.id === "retired-facts" ? ["pattern"] : [];
   const lockedId = !isNew && !keyFields.length && fields.some((f) => f.key === "id");
@@ -235,7 +243,7 @@ function RowForm({ c, rowKey, row, stamp, data }: { c: Collection; rowKey: strin
 
       {conflict && (
         <ConflictPanel
-          differences={changedFields(fields, values, (conflict.current?.data ?? {}) as Row).map((k) => ({ label: fieldLabel(k), now: ((conflict.current?.data ?? {}) as Row)[k] ?? "", mine: values[k] ?? "" }))}
+          differences={changedFields(fields.filter((f) => !unasked(f)), values, (conflict.current?.data ?? {}) as Row).map((k) => ({ label: fieldLabel(k), now: ((conflict.current?.data ?? {}) as Row)[k] ?? "", mine: values[k] ?? "" }))}
           gone={!conflict.current}
           onKeepMine={() => {
             const next = conflict.current?.updated_at;
@@ -288,7 +296,7 @@ function RowForm({ c, rowKey, row, stamp, data }: { c: Collection; rowKey: strin
         </Disclosure>
       )}
 
-      <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0">
+      <div className="sticky bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] z-10 -mx-4 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0">
         {canDelete &&
           (confirmDelete ? (
             <span className="mr-auto flex flex-wrap items-center gap-1">

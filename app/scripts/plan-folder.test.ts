@@ -49,13 +49,20 @@ describe("readPlanFolder", () => {
     const day = moved.days.find((d) => Array.isArray(d.data.stops) && (d.data.stops as { ref?: string }[]).some((s) => s.ref === d.data.overnight))!;
     const other = moved.items.hotels.rows.find((h) => h.status === "chosen" && h.id !== day.data.overnight && h.check_in && h.check_in > String(day.data.date))!;
     day.data.overnight = other.id;
-    // (The destination rows' nights then disagree too: those are errors of their own, from scripts/date-checks.ts.)
     const r = buildPlan(moved, { generatedAt: GENERATED_AT });
     const lines = night(r);
     expect(lines.length).toBeGreaterThan(1);
     expect(lines.every((l) => l.startsWith(`⚠ itinerary/days/${day.name}: `) && l.endsWith("(advisory)"))).toBe(true);
     expect(lines.some((l) => l.includes(`the night is at ${other.name_en} (${other.id}), but its check_in and check_out do not include`))).toBe(true);
     expect(lines.some((l) => l.includes("a stop checks in at"))).toBe(true);
+  });
+
+  it("a day moved to another city moves the destination's dates with it: nothing else has to be changed to publish", () => {
+    const moved = structuredClone(source);
+    for (const r of moved.items.destinations.rows) if (r.status === "chosen") Object.assign(r, { order: "9", arrive: "2020-01-01", depart: "2020-01-02", nights: "7" });
+    const kept = buildPlan(source, { generatedAt: GENERATED_AT });
+    expect(buildPlan(moved, { generatedAt: GENERATED_AT }).errors).toEqual([]);
+    expect(buildPlan(moved, { generatedAt: GENERATED_AT }).files).toEqual(kept.files);
   });
 
   it("builds the files the build script writes (only generatedAt and commit differ)", () => {

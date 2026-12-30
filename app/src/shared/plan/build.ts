@@ -37,7 +37,7 @@ import { PRIVATE_FIELDS, splitPlan } from "../plan-split";
 import { tripSettings } from "../trip-settings";
 import { mapLabelWarnings, stopLabelSource } from "../map-label";
 import { nightWarnings, tripNights } from "../nights";
-import { HISTORY_MARK, runDateChecks } from "./date-checks";
+import { HISTORY_MARK, runDateChecks, withDayStays } from "./date-checks";
 import { byText, type CsvTable, type PlanSource } from "./source";
 import { planPeopleProblems } from "./people-check";
 import { basename, dirname, renderMarkdown, type State } from "./markdown";
@@ -365,7 +365,9 @@ function published(source: PlanSource): PlanSource {
   };
 }
 
-export function buildPlan(raw: PlanSource, opts: BuildOptions): BuildResult {
+export function buildPlan(written: PlanSource, opts: BuildOptions): BuildResult {
+  // Where the group is when comes from the days, whatever the destination rows still say.
+  const raw = withDayStays(written);
   const source = published(raw);
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -522,7 +524,6 @@ export function buildPlan(raw: PlanSource, opts: BuildOptions): BuildResult {
     if (longLabels.length) warnings.push(longLabels.map((m) => `⚠ ${f}: ${m} (advisory)`).join("\n"));
     if (r.data.overnight && r.data.overnight !== "in-flight" && !hotels.some((h) => h.id === r.data.overnight))
       errors.push(`${f}: overnight "${r.data.overnight}" is not a hotel id in research/hotels/options.csv`);
-    if (r.data.hero && !images[r.data.hero]) errors.push(`${f}: hero "${r.data.hero}" has no photo in data/images.csv`);
     const { body } = splitTitle(content);
     // "(optional)" in the title marks a detour too; the flag outlives the title's translation.
     const stops = r.data.stops.map((s) => (s.optional || !isOptionalTitle(s.title) ? s : { ...s, optional: true }));

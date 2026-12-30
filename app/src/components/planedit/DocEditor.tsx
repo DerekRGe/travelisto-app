@@ -11,6 +11,7 @@ import { cityWord } from "@/lib/plan-names";
 import { cleanStop, stopsOf, stopsReducer } from "@/lib/plan-stops";
 import { refusalOf, type Refusal, usePlanWrite } from "@/lib/plan-writes";
 import { toast } from "@/lib/toast";
+import { Disclosure } from "../Disclosure";
 import { EmptyState } from "../EmptyState";
 import { ErrorSummary } from "../ErrorSummary";
 import { SkeletonList } from "../Skeleton";
@@ -81,7 +82,7 @@ function DocForm({ kind, docKey, found, source }: { kind: DocKind; docKey: strin
   const write = usePlanWrite();
   const isNew = docKey === "";
   const fields = useMemo<Field[]>(() => (kind === "days" ? dayFields() : kind === "pages" ? pageFields() : kind === "changesets" ? changesetFields() : []), [kind]);
-  const flat = fields.filter((f) => f.control !== "stops" && f.control !== "options" && f.control !== "kept");
+  const flat = fields.filter((f) => f.control !== "stops" && f.control !== "options" && f.control !== "kept" && !f.hidden);
   const optFields = useMemo(() => optionFields(), []);
   const formId = useRef(`pe-${Math.random().toString(36).slice(2, 8)}`).current;
   const owned = kind !== "notes" || !!people.viewer?.admin;
@@ -212,6 +213,44 @@ function DocForm({ kind, docKey, found, source }: { kind: DocKind; docKey: strin
       ]
     : [];
 
+  const isWrong = (f: Field) => !!problems.byField[f.key];
+  const main = flat.filter((f) => !f.more || isWrong(f));
+  const more = flat.filter((f) => f.more && !isWrong(f));
+  // The day's text is under More: what the server says of it opens that.
+  const moreWrong = kind === "days" && !!problems.byField.body;
+  // The stops say what happens. Words that say it too do not follow by themselves, so the form says which to look at.
+  const textMayBeOld = kind === "days" && !isNew && !!((values.summary ?? "").trim() || body.trim()) && JSON.stringify(stops.map(cleanStop)) !== JSON.stringify(stopsOf(found?.data ?? {}).map(cleanStop));
+
+  const fieldGrid = (list: Field[]) => (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      {list.map((f) => (
+        <div key={f.key} className={f.control === "longtext" || f.control === "lines" ? "sm:col-span-2" : undefined}>
+          <FieldInput field={f} scope={kind === "pages" ? "page" : undefined} id={idOf(f.key)} value={values[f.key] ?? ""} onChange={(v) => set(f.key, v)} error={problems.byField[f.key]} disabled={busy || !owned || (kind === "days" && f.key === "date" && !isNew) || (kind === "changesets" && f.key === "id" && !isNew)} />
+          {kind === "days" && f.key === "date" && !isNew && <p className="mt-1 text-meta text-ink-3">{t.planEdit.day.dateLocked}</p>}
+        </div>
+      ))}
+    </div>
+  );
+
+  const text = (
+      <div className="grid min-w-0 gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label htmlFor={bodyId} className="label mb-0">
+            {kind === "days" ? t.planEdit.day.bodyTitle : kind === "changesets" ? t.planEdit.changeset.bodyTitle : t.planEdit.page.bodyTitle}
+          </label>
+          <button type="button" onClick={() => setPreviewing((p) => !p)} aria-pressed={previewing} aria-controls={`${bodyId}-preview`} className="btn btn-ghost btn-sm">
+            {previewing ? t.planEdit.form.preview.hide : t.planEdit.form.preview.show}
+          </button>
+        </div>
+        {previewing && <MarkdownPreview id={`${bodyId}-preview`} markdown={body} />}
+        <textarea id={bodyId} className="field font-mono text-sm" rows={previewing ? 6 : 14} value={body} disabled={busy || !owned} onChange={(e) => setBody(e.target.value)} aria-describedby={`${bodyId}-help`} />
+        <p id={`${bodyId}-help`} className="text-meta text-ink-3">
+          {t.planEdit.form.bodyHelp}
+        </p>
+        {problems.byField.body && <p role="alert" className="text-sm problem">{problems.byField.body}</p>}
+      </div>
+  );
+
   return (
     <form onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate aria-label={title} className="grid grid-cols-1 gap-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -270,16 +309,7 @@ function DocForm({ kind, docKey, found, source }: { kind: DocKind; docKey: strin
         </div>
       )}
 
-      {flat.length > 0 && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {flat.map((f) => (
-            <div key={f.key} className={f.control === "longtext" || f.control === "lines" ? "sm:col-span-2" : undefined}>
-              <FieldInput field={f} scope={kind === "pages" ? "page" : undefined} id={idOf(f.key)} value={values[f.key] ?? ""} onChange={(v) => set(f.key, v)} error={problems.byField[f.key]} disabled={busy || !owned || (kind === "days" && f.key === "date" && !isNew) || (kind === "changesets" && f.key === "id" && !isNew)} />
-              {kind === "days" && f.key === "date" && !isNew && <p className="mt-1 text-meta text-ink-3">{t.planEdit.day.dateLocked}</p>}
-            </div>
-          ))}
-        </div>
-      )}
+      {main.length > 0 && fieldGrid(main)}
 
       {kind === "days" && <StopsEditor stops={stops} dispatch={dispatch} errors={problems.byField} />}
 
@@ -313,24 +343,22 @@ function DocForm({ kind, docKey, found, source }: { kind: DocKind; docKey: strin
         </section>
       )}
 
-      <div className="grid min-w-0 gap-1">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <label htmlFor={bodyId} className="label mb-0">
-            {kind === "days" ? t.planEdit.day.bodyTitle : kind === "changesets" ? t.planEdit.changeset.bodyTitle : t.planEdit.page.bodyTitle}
-          </label>
-          <button type="button" onClick={() => setPreviewing((p) => !p)} aria-pressed={previewing} aria-controls={`${bodyId}-preview`} className="btn btn-ghost btn-sm">
-            {previewing ? t.planEdit.form.preview.hide : t.planEdit.form.preview.show}
-          </button>
-        </div>
-        {previewing && <MarkdownPreview id={`${bodyId}-preview`} markdown={body} />}
-        <textarea id={bodyId} className="field font-mono text-sm" rows={previewing ? 6 : 14} value={body} disabled={busy || !owned} onChange={(e) => setBody(e.target.value)} aria-describedby={`${bodyId}-help`} />
-        <p id={`${bodyId}-help`} className="text-meta text-ink-3">
-          {t.planEdit.form.bodyHelp}
+      {kind !== "days" && text}
+      {(more.length > 0 || kind === "days") && (
+        <Disclosure key={`${attempt}-${moreWrong}`} title={t.planEdit.form.more} defaultOpen={moreWrong} className="border-t border-line pt-1">
+          <div className="grid grid-cols-1 gap-4">
+            {fieldGrid(more)}
+            {kind === "days" && text}
+          </div>
+        </Disclosure>
+      )}
+      {textMayBeOld && (
+        <p role="status" className="rounded-lg bg-sunken px-3 py-2 text-sm text-ink-2">
+          {t.planEdit.day.checkText}
         </p>
-        {problems.byField.body && <p role="alert" className="text-sm problem">{problems.byField.body}</p>}
-      </div>
+      )}
 
-      <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0">
+      <div className="sticky bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] z-10 -mx-4 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0">
         {!isNew &&
           owned &&
           (confirmDelete ? (

@@ -83,6 +83,52 @@ describe("the row forms", () => {
   });
 });
 
+describe("a form asks for each fact once (roadmap E.9)", () => {
+  const openMore = () => {
+    for (const d of document.querySelectorAll("details")) {
+      d.open = true;
+      fireEvent(d, new Event("toggle"));
+    }
+  };
+  const asks = (key: string) => document.querySelector(`[id$="-${key}"]`) !== null;
+
+  it("a destination the days visit is not asked its order, dates or nights; one no day visits is, under More", async () => {
+    const chosen = source.items.destinations.rows.find((r) => r.status === "chosen")!;
+    form("destinations", chosen.id);
+    openMore();
+    for (const k of ["order", "arrive", "depart", "nights"]) expect(asks(k), k).toBe(false);
+    save();
+    expect((await sent()).row).toMatchObject({ arrive: chosen.arrive, nights: chosen.nights });
+    cleanup();
+    form("destinations", "");
+    expect(asks("arrive")).toBe(false);
+    openMore();
+    expect(asks("arrive")).toBe(true);
+  });
+
+  it("who added a row and when is still stored for a new one, and not asked", async () => {
+    form("restaurants", "");
+    openMore();
+    for (const k of ["suggested_by", "added_on", "source", "decided_on"]) expect(asks(k), k).toBe(false);
+  });
+
+  it("a day asks for its title, city and stops; the rest is under More, what nothing shows is not asked, and all of it is kept", async () => {
+    const day = { name: "2027-02-10.md", data: { ...source.days.find((d) => d.name === "2027-02-10.md")!.data, summary: "A slow day", weather: "Mild", hero: "x" }, body: "By the river." };
+    m.data = { ...(m.data as object), source: { ...source, days: [day] } };
+    render(<MemoryRouter><DocEditor kind="days" docKey="2027-02-10" /></MemoryRouter>);
+    expect(["title", "city"].every(asks)).toBe(true);
+    for (const k of ["summary", "status", "overnight", "body"]) expect(asks(k), k).toBe(false);
+    openMore();
+    for (const k of ["summary", "status", "overnight", "body"]) expect(asks(k), k).toBe(true);
+    for (const k of ["weather", "hero"]) expect(asks(k), k).toBe(false);
+    expect(screen.queryByText(/may still say the old plan/)).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: /^Remove/ })[0]);
+    expect(screen.getByText(/may still say the old plan/)).toBeTruthy();
+    save();
+    expect(await sent()).toMatchObject({ body: "By the river.", data: { summary: "A slow day", weather: "Mild", hero: "x" } });
+  });
+});
+
 describe("a day's form", () => {
   it("an impossible time is refused in plain words, before anything is sent", () => {
     const name = source.days[0].name.replace(/\.md$/, "");

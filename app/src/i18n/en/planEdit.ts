@@ -287,6 +287,7 @@ export const planEdit = {
     bodyTitle: "The day in words",
     dateLocked: "The date is the day's address, so it cannot change. Add a new day and move the stops.",
     inFlight: "In flight",
+    checkText: "You changed the stops. The summary and the day in words, under More, may still say the old plan.",
   },
 
   page: {
