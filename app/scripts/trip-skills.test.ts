@@ -2,7 +2,7 @@
  * Roadmap 5.2: the trip skills (.claude/skills/trip-*) name no money amount and stay short, and trip-neutral reads them. Issue 83:
  * the size limit is per file, and every reference file can be reached from its SKILL.md. A failure lists each problem with how to fix it.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -13,6 +13,18 @@ describe("trip skills", () => {
   it("name no money amount, stay short, and each has a name and a description", () => {
     const problems = checkTripSkills(REPO_ROOT);
     expect(problems.length ? formatSkillProblems(problems) : "").toBe("");
+  });
+
+  it("are found by Codex from the same files: .agents/skills holds a link to each, and nothing else", () => {
+    const links = join(REPO_ROOT, ".agents", "skills");
+    const { skills } = tripSkillFiles(REPO_ROOT);
+    const fix = (s: string) => `.agents/skills/${s} should be a link, never a copy: ln -s ../../.claude/skills/${s} .agents/skills/${s} (from the repository root)`;
+    expect(skills).not.toHaveLength(0);
+    for (const s of skills) {
+      expect(existsSync(join(links, s, "SKILL.md")), fix(s)).toBe(true);
+      expect(realpathSync(join(links, s)), fix(s)).toBe(realpathSync(join(REPO_ROOT, SKILLS_DIR, s)));
+    }
+    expect(readdirSync(links).filter((f) => f !== ".DS_Store").sort(), "a skill was removed or renamed: delete its link in .agents/skills too").toEqual(skills);
   });
 
   it("are the skills the routine runs, and trip-neutral scans every file in them", () => {
