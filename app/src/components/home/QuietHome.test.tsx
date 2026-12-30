@@ -8,11 +8,11 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LeftRow } from "@/lib/before-trip";
 import type { TriageStatus } from "@/shared/api";
-import type { ContentMock, PeopleData, PeopleMock } from "@/test/typed-mocks";
+import type { ContentMock, ContentResult, PeopleData, PeopleMock } from "@/test/typed-mocks";
 
 const s = vi.hoisted(() => ({ people: {} as PeopleData, rows: [] as LeftRow[] }));
 vi.mock("@/lib/people", () => ({ useOptionalPeople: () => s.people, usePeople: () => s.people } satisfies PeopleMock));
-vi.mock("@/lib/content", async (orig) => ({ ...(await orig<typeof import("@/lib/content")>()), useContent: () => ({ data: undefined, status: "ready", reload: () => {} }) } satisfies ContentMock));
+vi.mock("@/lib/content", async (orig) => ({ ...(await orig<typeof import("@/lib/content")>()), useContent: () => ({ data: undefined, status: "ready", reload: () => {} } satisfies ContentResult) } satisfies ContentMock));
 vi.mock("@/lib/before-trip", async (orig) => ({ ...(await orig<typeof import("@/lib/before-trip")>()), useBeforeTrip: () => ({ rows: s.rows, toBook: [], ready: true }) }));
 vi.mock("@/components/prepare/usePrep", () => ({ usePrep: () => ({ tasks: [], myTasks: [], isDone: () => false, loaded: true }) }));
 vi.mock("./RouteHeroMap", () => ({ RouteHeroMap: () => null }));

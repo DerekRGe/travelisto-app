@@ -7,11 +7,11 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PhaseMode } from "@/lib/phase";
 import { installFixtureSettings } from "@/test/trip-settings";
-import type { ContentMock, PeopleData, PeopleMock } from "@/test/typed-mocks";
+import type { ContentMock, ContentResult, PeopleData, PeopleMock } from "@/test/typed-mocks";
 
 const m = vi.hoisted(() => ({ mode: "after" as PhaseMode, people: { isTraveler: true, isFamily: false } as PeopleData }));
 vi.mock("@/lib/people", async (orig) => ({ ...(await orig<typeof import("@/lib/people")>()), usePeople: () => m.people } satisfies PeopleMock));
-vi.mock("@/lib/content", async (orig) => ({ ...(await orig<typeof import("@/lib/content")>()), useContent: () => ({ data: { days: [] } as never, status: "ready", reload: () => {} }) } satisfies ContentMock));
+vi.mock("@/lib/content", async (orig) => ({ ...(await orig<typeof import("@/lib/content")>()), useContent: () => ({ data: { days: [] } as never, status: "ready", reload: () => {} } satisfies ContentResult) } satisfies ContentMock));
 vi.mock("@/lib/nav-phase", async (orig) => ({ ...(await orig<object>()), useNavMode: () => m.mode }));
 
 installFixtureSettings();
