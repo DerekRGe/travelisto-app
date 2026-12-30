@@ -196,14 +196,14 @@ describe("timer: folding a finished day's stop edits into the day", () => {
 
   it("a dropped stop's Went goes with it: the stop after it keeps its own key and only its own mark", async () => {
     const plan = readPlanFolder(FIXTURE_ROOT);
-    (plan.days.find((d) => d.name === `${DAY}.md`)!.data.stops as unknown[]).push({ time: "16:00", title: "Sunset terrace", kind: "sight" }, { time: "17:00", title: "Sunset bench", kind: "sight" });
+    (plan.days.find((d) => d.name === `${DAY}.md`)!.data.stops as unknown[]).push({ id: "n3", time: "16:00", title: "Sunset terrace", kind: "sight" }, { id: "n4", time: "17:00", title: "Sunset bench", kind: "sight" });
     vi.useRealTimers();
     expect((await h.call("PUT", "/api/plan/source", plan, ALEX)).status).toBe(200);
     expect((await h.call("POST", "/api/plan/publish", { summary: "v2" }, ALEX)).status).toBe(200);
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(AFTER));
     const mark = (key: string, outcome: string) => h.tripDb.prepare("INSERT INTO stop_outcomes (stop_key,outcome,set_by_id,set_at) VALUES (?,?,?,?)").bind(key, outcome, h.id("Alex"), "x").run();
-    await mark(`${DAY}~n3`, "done"); // the terrace (a stop with no place is keyed by its position), dropped below
+    await mark(`${DAY}~n3`, "done"); // the terrace (stored with no id of its own: its place in the day is its key), dropped below
     await mark(`${DAY}~n4`, "skipped"); // the bench, still n4 once the terrace is gone
     const drop = await edit({ action: "drop", stop_key: `${DAY}~n3` });
     expect(await tick()).toBe(1);
