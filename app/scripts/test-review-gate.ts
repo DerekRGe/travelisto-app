@@ -2,7 +2,7 @@
  * What the check **Test review** says about a pull request, and when a paid review may run (roadmap V.10).
  * .github/workflows/test-review.yml runs the default branch's copy, never a pull request's:
  *
- *   node app/scripts/test-review-gate.ts decide     set the status; claim a paid review when an approver asked for one
+ *   node app/scripts/test-review-gate.ts decide     set the status; claim a paid review when one is due
  *   node app/scripts/test-review-gate.ts confirm    in the job that holds the key, right before the call: is the claim still good?
  *   node app/scripts/test-review-gate.ts finish     write the answer into the claim's comment and set the status
  *
@@ -15,6 +15,12 @@
  *   - What was paid for, answered and waived is kept in comments that start with MARKER and were written by github-actions[bot],
  *     which nobody can sign in as. (Someone with write access can edit such a comment, but could as well run a workflow that
  *     sets the status, so they are trusted already.)
+ *
+ * A review that starts by itself. When TEST_REVIEW_DAILY is above 0, the green end of "Pull request checks" claims a review with no
+ * label, on a pull request an approver opened from a branch of this repository (a stranger can do neither, so cannot spend). It is
+ * held by TEST_REVIEW_MAX for the pull request and by TEST_REVIEW_DAILY for the repository: every paid review of the UTC day
+ * counts, a labelled one too, but a label is never refused for the day's count. Two pull requests can claim the last place at once, so
+ * `confirm` counts again, by the order of the claims. Nothing wakes a pull request held by the day's count: re-run its checks.
  *
  * What a crash can cost. The claim is a comment written BEFORE the call and it counts as paid from then on. Only a result
  * file that says no model was called takes it back. So a crash, a cancelled run or a lost result costs one of the
@@ -57,7 +63,7 @@ export type ReviewRecord = {
   head: string;
   /** The fingerprint of what was reviewed. */
   print: string;
-  /** The `labeled` event that asked for it, and who that was. */
+  /** The `labeled` event that asked for it, and who that was. `NO_LABEL` and `ITSELF` when it started by itself. */
   event: number;
   by: string;
   run: number;
@@ -69,9 +75,11 @@ export type ReviewRecord = {
   model?: string;
   costUsd?: number | null;
 };
+const NO_LABEL = 0;
+const ITSELF = "the workflow";
 export type WaiverRecord = { kind: "waiver"; head: string; event: number; by: string };
 export type Stored = { record: ReviewRecord | WaiverRecord; comment: number; url: string };
-export type Comment = { id: number; html_url: string; body?: string | null; user: { login: string; type: string } | null };
+export type Comment = { id: number; html_url: string; body?: string | null; created_at?: string; user: { login: string; type: string } | null };
 
 export const writeMarker = (record: ReviewRecord | WaiverRecord): string => `${MARKER}${JSON.stringify(record)} -->`;
 
@@ -104,6 +112,24 @@ export function readRecords(comments: Comment[]): Stored[] {
     .sort((a, b) => a.comment - b.comment);
 }
 
+/**
+ * The claims' comments of this repository's paid reviews since `since`, in the order they were claimed. A record that cannot be
+ * read counts, so a damaged one never makes room; one edited since (`finish` does that) keeps the day it was made.
+ */
+export function paidSince(comments: Comment[], since: string): number[] {
+  return comments
+    .filter((c) => (c.created_at ?? since) >= since)
+    .filter((c) => {
+      try {
+        return paidReviews(readRecords([c])) > 0;
+      } catch {
+        return true;
+      }
+    })
+    .map((c) => c.id)
+    .sort((a, b) => a - b);
+}
+
 // ---- The decision: facts in, a status and what to do out.
 
 export type Label = { event: number; actor: string; at: string };
@@ -119,10 +145,12 @@ export type Facts = {
   /** The newest `labeled` event of each label that is on now. `event` 0: none was found. */
   review: Label | null;
   waiver: Label | null;
+  /** A review may start with no label: an approver opened this from the repository itself. `green`: so are the checks of `head`. `today`: the day's paid reviews, counted only when green. */
+  auto: { daily: number; today: number; green: boolean } | null;
   /** When the newest checks run of `head` in this pull request was created. */
   pushedAt: string | null;
 };
-export type Name = "not-configured" | "misconfigured" | "not-needed" | "too-large" | "waived" | "passed" | "findings" | "waiting" | "stale" | "failed" | "refused" | "reviewing";
+export type Name = "not-configured" | "misconfigured" | "not-needed" | "too-large" | "waived" | "passed" | "findings" | "waiting" | "stale" | "failed" | "refused" | "reviewing" | "day-full";
 export type StatusState = "success" | "pending" | "failure" | "error";
 export type Decision = {
   name: Name;
@@ -147,6 +175,7 @@ export function resultStatus(record: ReviewRecord, used: string): Pick<Decision,
   return { name: "failed", state: "failure", description: clip(`The review of ${short(record.head)} gave no answer (${used} paid reviews used). Put ${REVIEW_LABEL} on again, or waive.`) };
 }
 
+const BY_ITSELF = "A review starts by itself once the checks are green.";
 const waivedStatus = (head: string, by: string): Pick<Decision, "name" | "state" | "description"> => ({ name: "waived", state: "success", description: clip(`Waived at ${short(head)} by ${by}.`) });
 
 export function decide(facts: Facts): Decision {
@@ -202,9 +231,15 @@ export function decide(facts: Facts): Decision {
   }
   const last = reviews.at(-1);
   if (paid >= max) return held(answer("refused", "failure", `${used} paid reviews used, so no more run. Only ${WAIVER_LABEL}, put on by an approver, clears this.`, { url: last?.url }));
+  if (facts.auto?.green) {
+    const { daily, today } = facts.auto;
+    if (today < daily) return { ...answer("reviewing", "pending", `Reviewing ${short(head)} now (paid review ${paid + 1} of ${max}; ${today + 1} of ${daily} today).`), claim: { event: NO_LABEL, actor: ITSELF, at: "" } };
+    return held(answer("day-full", "pending", `${today} of ${daily} paid reviews used today. Re-run this commit's checks after 00:00 UTC, or an approver puts ${REVIEW_LABEL} on.`));
+  }
   // Runs of one pull request take turns (the workflow's concurrency group), so a claim still open here has no run behind it.
   if (last && last.record.print === print) return held(answer("failed", "failure", resultStatus(last.record, used).description, { url: last.url }));
-  if (answered.length) return held(answer("stale", "pending", `Stale: tests, or code they test, changed since ${short(answered[answered.length - 1].record.head)}. An approver puts ${REVIEW_LABEL} on again.`, { url: answered[answered.length - 1].url }));
+  if (answered.length) return held(answer("stale", "pending", `Stale: tests, or code they test, changed since ${short(answered[answered.length - 1].record.head)}. ${facts.auto ? BY_ITSELF : `An approver puts ${REVIEW_LABEL} on again.`}`, { url: answered[answered.length - 1].url }));
+  if (facts.auto) return held(answer("waiting", "pending", `Waiting: tests changed. ${BY_ITSELF}`));
   return held(answer("waiting", "pending", `Waiting for the maintainer: tests changed. An approver starts the review with ${REVIEW_LABEL}.`));
 }
 
@@ -213,6 +248,8 @@ export function decide(facts: Facts): Decision {
 export const readProvider = (env: NodeJS.ProcessEnv): string => env.TEST_REVIEW_PROVIDER?.trim() || "off";
 /** Anything but a plain number is the default, never "no limit". */
 export const readMax = (env: NodeJS.ProcessEnv): number => (/^\d{1,2}$/.test(env.TEST_REVIEW_MAX?.trim() ?? "") ? Number(env.TEST_REVIEW_MAX) : 2);
+/** Reviews a day that may start by themselves. Unset, or anything but a plain number, is none. */
+export const readDaily = (env: NodeJS.ProcessEnv): number => (/^\d{1,3}$/.test(env.TEST_REVIEW_DAILY?.trim() ?? "") ? Number(env.TEST_REVIEW_DAILY) : 0);
 /** Logins, apart by commas or spaces. An organisation is nobody's login, so a repository of one must name people. */
 export function readApprovers(env: NodeJS.ProcessEnv, owner: string): string[] {
   const named = (env.TEST_REVIEW_APPROVERS ?? "").split(/[\s,]+/).map((l) => l.replace(/^@/, "").toLowerCase()).filter(Boolean);
@@ -220,7 +257,7 @@ export function readApprovers(env: NodeJS.ProcessEnv, owner: string): string[] {
 }
 
 export const fingerprint = (material: Material): Facts["material"] =>
-  material.kind === "ok" ? { kind: "ok", print: createHash("sha256").update(JSON.stringify([material.blocks, material.reaches])).digest("hex").slice(0, 32) } : { kind: material.kind };
+  material.kind === "ok" ? { kind: "ok", print: createHash("sha256").update(JSON.stringify([material.blocks, material.reaches, ...(material.leftOut.length ? [material.leftOut] : [])])).digest("hex").slice(0, 32) } : { kind: material.kind };
 
 // ---- GitHub and git.
 
@@ -236,10 +273,10 @@ export class ApiError extends Error {
 export type Git = { base(): string; fetch(sha: string): void; gather(base: string, head: string): Material; messages(base: string, head: string): string[] };
 
 export type Event = {
-  repository: { full_name: string; default_branch: string; owner: { login: string } };
-  workflow_run: { event: string; head_sha: string; head_branch: string | null; head_repository: { id: number; full_name: string; owner: { login: string } } | null };
+  repository: { id: number; full_name: string; default_branch: string; owner: { login: string } };
+  workflow_run: { event: string; path: string; conclusion: string | null; head_sha: string; head_branch: string | null; head_repository: { id: number; full_name: string; owner: { login: string } } | null };
 };
-type Pull = { number: number; state: string; body: string | null; head: { sha: string; ref: string; repo: { id: number } | null }; base: { ref: string }; labels: { name: string }[] };
+type Pull = { number: number; state: string; user: { login: string } | null; body: string | null; head: { sha: string; ref: string; repo: { id: number } | null }; base: { ref: string }; labels: { name: string }[] };
 type TimelineEvent = { event?: string; id?: number; created_at?: string; actor?: { login: string } | null; label?: { name: string } };
 type Run = { created_at: string; head_sha: string; head_branch: string | null; head_repository: { id: number } | null };
 
@@ -256,6 +293,11 @@ async function all<T>(api: Api, url: string): Promise<T[]> {
   throw new Error("a list on this pull request is too long to read");
 }
 
+/** The first moment of the UTC day. */
+const dayStart = (): string => `${new Date().toISOString().slice(0, 10)}T00:00:00Z`;
+/** `since` is by the last edit, so an older comment edited today comes too: paidSince looks at when each was made. */
+const paidToday = async (api: Api, repo: string): Promise<number[]> => paidSince(await all<Comment>(api, `repos/${repo}/issues/comments?since=${dayStart()}`), dayStart());
+
 const setStatus = (api: Api, repo: string, sha: string, d: Pick<Decision, "state" | "description">, url: string) =>
   api("POST", `repos/${repo}/statuses/${sha}`, { state: d.state, context: CONTEXT, description: clip(d.description), target_url: url });
 
@@ -265,6 +307,8 @@ async function newestLabel(events: TimelineEvent[], name: string): Promise<Label
 }
 
 const runUrl = (env: NodeJS.ProcessEnv, repo: string): string => `${env.GITHUB_SERVER_URL ?? "https://github.com"}/${repo}/actions/runs/${env.GITHUB_RUN_ID}`;
+
+const startedBy = (record: ReviewRecord): string => (record.event === NO_LABEL ? "started by itself after green checks" : `asked for by ${record.by}`);
 
 export type Claimed = { pull: number; claim: number; base: string; head: string };
 
@@ -290,7 +334,7 @@ export async function decideRun({ api, git, env, log }: Context, event: Event): 
     const provider = readProvider(env);
     const max = readMax(env);
     const isOn = (name: string) => pull.labels.some((l) => l.name === name);
-    const facts: Facts = { provider, max, approvers: readApprovers(env, event.repository.owner.login), head, current: run.head_sha === head, material: { kind: "not-needed" }, records: [], review: null, waiver: null, pushedAt: null };
+    const facts: Facts = { provider, max, approvers: readApprovers(env, event.repository.owner.login), head, current: run.head_sha === head, material: { kind: "not-needed" }, records: [], review: null, waiver: null, auto: null, pushedAt: null };
     let base = "";
     const events = isOn(REVIEW_LABEL) || isOn(WAIVER_LABEL) ? await all<TimelineEvent>(api, `${issue}/timeline`) : [];
     if (isOn(REVIEW_LABEL)) facts.review = await newestLabel(events, REVIEW_LABEL);
@@ -300,6 +344,9 @@ export async function decideRun({ api, git, env, log }: Context, event: Event): 
       git.fetch(head);
       facts.material = fingerprint(git.gather(base, head));
       facts.records = readRecords(await all<Comment>(api, `${issue}/comments`));
+      const daily = readDaily(env);
+      const green = run.path.split("@")[0] === `.github/workflows/${CHECKS}` && run.conclusion === "success" && facts.current;
+      if (daily > 0 && from.id === event.repository.id && facts.approvers.includes(pull.user?.login.toLowerCase() ?? "")) facts.auto = { daily, green, today: green ? (await paidToday(api, repo)).length : 0 };
       if (facts.waiver) {
         const { workflow_runs: runs } = (await api("GET", `repos/${repo}/actions/workflows/${CHECKS}/runs?event=pull_request&head_sha=${head}&per_page=100`)) as { workflow_runs: Run[] };
         facts.pushedAt = runs.filter((r) => r.head_sha === head && r.head_branch === run.head_branch && r.head_repository?.id === from.id).map((r) => r.created_at).sort().at(-1) ?? null;
@@ -316,7 +363,7 @@ export async function decideRun({ api, git, env, log }: Context, event: Event): 
     if (decision.claim && facts.material.kind === "ok") {
       const record: ReviewRecord = { kind: "review", state: "started", head, print: facts.material.print, event: decision.claim.event, by: decision.claim.actor, run: Number(env.GITHUB_RUN_ID), attempt: Number(env.GITHUB_RUN_ATTEMPT), paid: true, findings: 0, blockers: 0 };
       if (!isRecord(record)) throw new Error("GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT must be set");
-      const body = `${writeMarker(record)}\n**Test review** of ${short(head)}, asked for by ${record.by}: paid review ${paidReviews(facts.records) + 1} of ${max}. The answer replaces this text. If [its run](${runUrl(env, repo)}) has ended and this is still here, it stopped without an answer, and it still counts as paid.`;
+      const body = `${writeMarker(record)}\n**Test review** of ${short(head)}, ${startedBy(record)}: paid review ${paidReviews(facts.records) + 1} of ${max}. The answer replaces this text. If [its run](${runUrl(env, repo)}) has ended and this is still here, it stopped without an answer, and it still counts as paid.`;
       const made = (await api("POST", `${issue}/comments`, { body })) as Comment;
       claimed = { pull: pull.number, claim: made.id, base, head };
       url = made.html_url;
@@ -360,7 +407,11 @@ export async function confirmClaim({ api, git, env }: Context, base: string): Pr
   const { record } = claimOf(records, job.claim);
   // A re-run of this job alone: the first attempt may have called the model already.
   if (record.state !== "started" || record.run !== job.run || record.attempt !== job.attempt) return { go: false };
-  if (paidReviews(records) > readMax(env) || records.some((r) => r.comment !== job.claim && r.record.event === record.event)) return { go: false, unpaid: "another review was claimed at the same time" };
+  if (paidReviews(records) > readMax(env) || (record.event !== NO_LABEL && records.some((r) => r.comment !== job.claim && r.record.event === record.event))) return { go: false, unpaid: "another review was claimed at the same time" };
+  if (record.event === NO_LABEL) {
+    const before = (await paidToday(api, job.repo)).filter((id) => id < job.claim).length;
+    if (before >= readDaily(env)) return { go: false, unpaid: "the day's paid reviews were used by another pull request; re-run this one's checks after 00:00 UTC" };
+  }
   const pull = (await api("GET", `repos/${job.repo}/pulls/${job.pull}`)) as Pull;
   if (pull.state !== "open" || pull.head.sha !== record.head) return { go: false, unpaid: "the pull request was closed or pushed to before the review began" };
   git.fetch(record.head);
@@ -416,8 +467,8 @@ export async function finishRun({ api, env, log }: Context, text: string | null)
       writeMarker(record),
       result ? postable(result.comment) : `**Test review:** the review stopped without an answer. The model may have been called, so it counts as paid. See [its run](${runUrl(env, job.repo)}).`,
       "",
-      `Commit ${record.head}, asked for by ${record.by}. Paid reviews used: ${paid} of ${max}.`,
-      ...(state === "blocked" ? [`A \`blocker\` holds the merge. Fix it and ask again with \`${REVIEW_LABEL}\`, or an approver puts \`${WAIVER_LABEL}\` on.`] : []),
+      `Commit ${record.head}, ${startedBy(record)}. Paid reviews used: ${paid} of ${max}.`,
+      ...(state === "blocked" ? [`A \`blocker\` holds the merge. ${record.event === NO_LABEL ? "Fix it and push: the next review starts by itself" : `Fix it and ask again with \`${REVIEW_LABEL}\``}, or an approver puts \`${WAIVER_LABEL}\` on.`] : []),
     ].join("\n");
     await api("PATCH", `repos/${job.repo}/issues/comments/${job.claim}`, { body });
     records.splice(0, records.length, ...records.map((r) => (r.comment === job.claim ? { ...r, record } : r)));

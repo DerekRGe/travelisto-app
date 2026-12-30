@@ -2,6 +2,15 @@
 
 Newest first. Add an entry whenever the maintainer decides something (`/record-decision`), and update every doc it affects in the same commit. Do not rewrite old entries; add a new one that replaces them and say which.
 
+## 2026-12-30 — The paid test review starts by itself on the maintainer's own pull requests
+
+- **The maintainer: he does not want to put a label on every pull request.** The paid review starts by itself once a commit's checks are green, on pull requests he opened from the repository itself, **at most 20 a day**. Replaces, from 2026-12-18, "he alone starts a paid review" and the label for his own work. The first eight reviews cost $1.02 together and found no blocker.
+- **Kept:** at most two paid reviews a pull request, then only his waiver; the label for forks and other people, so nobody else can spend; and the hook that stops Claude Code sessions from putting on either label.
+- **Taken on the maintainer's standing rule, for him to confirm or reverse:**
+  - The limit is a repository variable, `TEST_REVIEW_DAILY`, and unset means none, so a copy never starts to spend unasked. The day is UTC.
+  - A change over the size limit is reviewed in part and the comment says so, where it used to be refused.
+  - The Codex review before the pull request also asks which bug the tests would miss. On pull request 27 that question found what the first review had not.
+
 ## 2026-12-30 — One key goes into ChatGPT, for a trial that opens no trip
 
 - **The maintainer: `AGENT_TOKEN` may go into Codex Cloud for G.4's trial,** typed in by him as an HTTP secret allowed for the portal host only. The scheduled prompt lists the work queue (counts, no content) and claims nothing. It shows whether a scheduled run gets its secret and still works days later. What the key can reach is in `docs/development/routine-prompt.md`, "On ChatGPT". A second hosted copy with made-up trips was the other choice.

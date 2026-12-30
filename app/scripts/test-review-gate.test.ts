@@ -29,11 +29,16 @@ class Hub {
   clock = Date.parse("2027-01-01T00:00:00Z");
   nextId = 100;
   source = OWN;
+  opener = "owner";
+  conclusion = "success";
+  woke = ".github/workflows/pull-request.yml";
   branch = "topic";
   labels: string[] = [];
   open = true;
   body = "";
   comments: Comment[] = [];
+  /** Comments on other pull requests of the repository. */
+  elsewhere: Comment[] = [];
   timeline: { event: string; id: number; created_at: string; actor: { login: string }; label: { name: string } }[] = [];
   checks: { created_at: string; head_sha: string; head_branch: string; head_repository: { id: number } }[] = [];
   statuses: { sha: string; state: string; context: string; description: string; target_url: string }[] = [];
@@ -73,7 +78,7 @@ class Hub {
     const issue = `repos/${REPO}/issues/7`;
     const at = Number(new URLSearchParams(query).get("page") ?? 1);
     const page = <T>(items: T[]): T[] => items.slice((at - 1) * 100, at * 100);
-    const pull = { number: 7, state: this.open ? "open" : "closed", body: this.body, head: { sha: this.head, ref: this.branch, repo: { id: this.source.id } }, base: { ref: "main" }, labels: this.labels.map((name) => ({ name })) };
+    const pull = { number: 7, state: this.open ? "open" : "closed", user: { login: this.opener }, body: this.body, head: { sha: this.head, ref: this.branch, repo: { id: this.source.id } }, base: { ref: "main" }, labels: this.labels.map((name) => ({ name })) };
     if (method === "GET") {
       if (route === `repos/${REPO}/pulls`) {
         const q = new URLSearchParams(query);
@@ -81,6 +86,8 @@ class Hub {
       }
       if (route === `repos/${REPO}/pulls/7`) return pull;
       if (route === `${issue}/comments`) return page(this.comments.map((c) => ({ ...c })));
+      // GitHub's `since` is by the last edit, so it hands over everything here; when each was made is for the gate to look at.
+      if (route === `repos/${REPO}/issues/comments`) return page([...this.elsewhere, ...this.comments].map((c) => ({ ...c })));
       if (route === `${issue}/timeline`) return page(this.timeline);
       if (route === `repos/${REPO}/actions/workflows/pull-request.yml/runs`) return { workflow_runs: this.checks };
     }
@@ -104,7 +111,7 @@ class Hub {
   };
 
   say(body: string, login: string): Comment {
-    const comment: Comment = { id: this.nextId++, html_url: `https://github.com/${REPO}/pull/7#${this.nextId}`, body, user: { login, type: login === BOT ? "Bot" : "User" } };
+    const comment: Comment = { id: this.nextId++, html_url: `https://github.com/${REPO}/pull/7#${this.nextId}`, body, created_at: new Date().toISOString(), user: { login, type: login === BOT ? "Bot" : "User" } };
     this.comments.push(comment);
     return comment;
   }
@@ -116,7 +123,7 @@ class Hub {
     return { api: this.api, git: { ...gitAt(this.repo), base: () => this.git("rev-parse", "main"), fetch: () => {} }, env: this.env, log: () => {} };
   }
   event(sha = this.head): Event {
-    return { repository: { full_name: REPO, default_branch: "main", owner: { login: "owner" } }, workflow_run: { event: "pull_request", head_sha: sha, head_branch: this.branch, head_repository: this.source } };
+    return { repository: { id: OWN.id, full_name: REPO, default_branch: "main", owner: { login: "owner" } }, workflow_run: { event: "pull_request", path: this.woke, conclusion: this.conclusion, head_sha: sha, head_branch: this.branch, head_repository: this.source } };
   }
 
   /** A new run of test-review.yml's first job. */
@@ -321,6 +328,123 @@ describe("a review by label", () => {
   });
 });
 
+describe("a review that starts by itself (TEST_REVIEW_DAILY)", () => {
+  beforeEach(() => {
+    hub.env.TEST_REVIEW_DAILY = "3";
+  });
+  const paidElsewhere = (n: number, created_at = new Date().toISOString(), paid = true) => {
+    for (let i = 0; i < n; i++) {
+      const record = { kind: "review" as const, state: "passed" as const, head: "a".repeat(40), print: "p", event: 0, by: "x", run: 1, attempt: 1, paid, findings: 0, blockers: 0 };
+      hub.elsewhere.push({ id: i + 1, html_url: "u", body: `${writeMarker(record)}\n`, created_at, user: { login: BOT, type: "Bot" } });
+    }
+  };
+
+  it("runs after green checks with no label, and says so", async () => {
+    await hub.push({ [TEST]: testFile(1) });
+    expect(hub.paidCalls).toEqual([hub.head]);
+    expect(hub.status).toEqual(["success", expect.stringContaining("no findings")]);
+    expect(hub.comments[0].body).toContain("started by itself after green checks");
+  });
+
+  it.each([undefined, "", "0", "-1", "20 a day", "9999"])("TEST_REVIEW_DAILY %j starts none", async (daily) => {
+    hub.env.TEST_REVIEW_DAILY = daily;
+    await hub.push({ [TEST]: testFile(1) });
+    expect(hub.paidCalls).toEqual([]);
+    expect(hub.status).toEqual(["pending", expect.stringMatching(/^Waiting for the maintainer/)]);
+  });
+
+  it.each(["failure", "cancelled", null])("checks that ended %j start none, and the status says what it waits for", async (conclusion) => {
+    hub.conclusion = conclusion as string;
+    await hub.push({ [TEST]: testFile(1) });
+    expect(hub.paidCalls).toEqual([]);
+    expect(hub.status).toEqual(["pending", "Waiting: tests changed. A review starts by itself once the checks are green."]);
+  });
+
+  it("another workflow's green end starts none, nor does an older commit's", async () => {
+    hub.woke = ".github/workflows/test-review-label.yml";
+    await hub.push({ [TEST]: testFile(1) });
+    hub.woke = ".github/workflows/pull-request.yml";
+    const older = hub.head;
+    hub.commit({ [TEST]: testFile(2) });
+    expect(await hub.decide(older)).toBeNull();
+    expect(hub.comments).toEqual([]);
+  });
+
+  it("a stranger's pull request starts none: not from a fork, whoever opened it, and not by someone who is no approver", async () => {
+    hub.source = FORK;
+    await hub.push({ [TEST]: testFile(1) });
+    hub.source = OWN;
+    hub.opener = "helper";
+    await hub.run();
+    expect(hub.paidCalls).toEqual([]);
+    expect(hub.status).toEqual(["pending", expect.stringMatching(/^Waiting for the maintainer/)]);
+  });
+
+  it("a fix after a blocker is reviewed by itself, once: the third is the waiver's", async () => {
+    hub.commit({ [TEST]: testFile(1) });
+    await hub.run(["blocker"]);
+    expect(hub.status[0]).toBe("failure");
+    expect(hub.comments[0].body).toContain("Fix it and push: the next review starts by itself");
+    // The same commit's checks again buy nothing.
+    await hub.run();
+    expect(hub.paidCalls).toHaveLength(1);
+    await hub.push({ [TEST]: testFile(2) });
+    expect(hub.status[0]).toBe("success");
+    await hub.push({ [TEST]: testFile(3) });
+    expect(hub.paidCalls).toHaveLength(2);
+    expect(hub.status).toEqual(["failure", expect.stringContaining(WAIVER_LABEL)]);
+  });
+
+  it("a review that gave no answer is tried again when the checks are run again, within the same two", async () => {
+    hub.commit({ [TEST]: testFile(1) });
+    for (let i = 0; i < 3; i++) {
+      const claimed = await hub.decide();
+      if (claimed && (await hub.call(claimed)).go) await finishRun(hub.at(claimed), null);
+    }
+    expect(hub.paidCalls).toHaveLength(2);
+    expect(hub.status[0]).toBe("failure");
+  });
+
+  it("the day's paid reviews on every pull request count, and at the cap only a label starts one", async () => {
+    paidElsewhere(3);
+    await hub.push({ [TEST]: testFile(1) });
+    expect(hub.paidCalls).toEqual([]);
+    expect(hub.status).toEqual(["pending", expect.stringMatching(/^3 of 3 paid reviews used today/)]);
+    hub.label(REVIEW_LABEL);
+    await hub.run();
+    expect(hub.paidCalls).toHaveLength(1);
+  });
+
+  it("yesterday's, unpaid ones and other people's comments do not count; a damaged record does", async () => {
+    paidElsewhere(3, new Date(Date.now() - 86_400_000).toISOString());
+    paidElsewhere(3, undefined, false);
+    hub.elsewhere.push({ ...hub.elsewhere[0], created_at: new Date().toISOString(), user: { login: "stranger", type: "User" } });
+    paidElsewhere(2);
+    await hub.push({ [TEST]: testFile(1) });
+    expect(hub.paidCalls).toHaveLength(1);
+    hub.comments = [];
+    hub.elsewhere.push({ id: 9, html_url: "u", body: `${MARKER}{broken -->`, created_at: new Date().toISOString(), user: { login: BOT, type: "Bot" } });
+    await hub.push({ [TEST]: testFile(2) });
+    expect(hub.paidCalls).toHaveLength(1);
+  });
+
+  it("two pull requests that claim the last place at once: the earlier claim gets it, and the other is given back unpaid", async () => {
+    paidElsewhere(2);
+    hub.commit({ [TEST]: testFile(1) });
+    const claimed = await hub.decide();
+    expect(claimed).not.toBeNull();
+    paidElsewhere(1); // ids below this claim's: made before it
+    const confirmed = await hub.call(claimed as Claimed);
+    expect(confirmed).toEqual({ go: false, unpaid: expect.stringContaining("the day's paid reviews") });
+    await finishRun(hub.at(claimed as Claimed), JSON.stringify(unpaidResult("the day is full")));
+    expect(hub.records[0]).toMatchObject({ paid: false });
+    // A later claim does not push an earlier one out.
+    hub.elsewhere = hub.elsewhere.slice(0, 2).concat({ ...hub.elsewhere[2], id: 9_999 });
+    const again = await hub.decide();
+    expect(again).toBeNull();
+  });
+});
+
 describe("a browser journey", () => {
   it("has its review go stale when the app code the pull request changes does, though the journey imports none of it", async () => {
     await hub.push({ "app/e2e/join.spec.ts": 'import { test } from "@playwright/test";\ntest("join", async () => {});\n', "app/worker/join.ts": "export const ok = 1;\n" });
@@ -374,6 +498,21 @@ describe("after a review", () => {
     await hub.run();
     expect(hub.status).toEqual(["success", expect.stringMatching(/^Waived at .* by owner\.$/)]);
   });
+});
+
+it("a push that changes a file too large to send makes the review stale", async () => {
+  const big = (n: number) => ({ [SUM]: `export const add = () => ${n};\n//${"x".repeat(199_000)}\n` });
+  hub.git("checkout", "-q", "main");
+  hub.commit(big(1));
+  hub.git("checkout", "-q", "topic");
+  hub.git("merge", "-q", "--no-edit", "main");
+  hub.commit({ [TEST]: `${testFile(1)}//${"y".repeat(3000)}\n` });
+  hub.label(REVIEW_LABEL);
+  await hub.run();
+  expect(hub.status[0]).toBe("success");
+  // Only its size-capped stand-ins would show it, and the file's own diff does not fit either.
+  await hub.push({ [SUM]: `export const add = () => 2;\n//${"z".repeat(199_000)}\n` });
+  expect(hub.status).toEqual(["pending", expect.stringMatching(/^Stale/)]);
 });
 
 describe("the waiver", () => {

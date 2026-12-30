@@ -103,6 +103,8 @@ export type Outcome = {
   provider?: ProviderName;
   pick?: Pick;
   stepUp: string[];
+  /** How many files were not sent, for size. */
+  leftOut?: number;
   usage?: Usage;
   costUsd: number | null;
   /** Set when the pull request's body and commits were given (V.11). */
@@ -144,7 +146,7 @@ export async function review(options: Options): Promise<Outcome> {
   }
   const pick = pickModel(config, provider.name, { stepUp: stepUp.length > 0, exclude, model: options.model });
   const delimiter = options.delimiter ?? `DATA-${randomBytes(16).toString("hex")}`;
-  const spent = (usage: Usage | undefined) => ({ provider: provider.name, pick, stepUp, usage, costUsd: costOf(config, provider.name, pick.model, usage) });
+  const spent = (usage: Usage | undefined) => ({ provider: provider.name, pick, stepUp, leftOut: material.leftOut.length, usage, costUsd: costOf(config, provider.name, pick.model, usage) });
 
   let usage: Usage | undefined;
   try {
@@ -182,6 +184,7 @@ export function renderComment(outcome: Outcome): string {
     lines.push(`Reviewer: ${outcome.pick.family}, ${outcome.pick.model} (${outcome.pick.effort}) through ${outcome.provider}${why}. ${describeCost(outcome.usage, outcome.costUsd)}.`);
     if (outcome.author) lines.push("It is the first family in models.json that is not excluded as the author's.");
   }
+  if (outcome.leftOut) lines.push(`The change is large: ${outcome.leftOut} file(s) the tests use were not sent whole, the least telling first. The tests' own changes were read in full.`);
   if (outcome.findings.length) lines.push("", ...outcome.findings.map((f) => `- **${f.severity}** ${sanitize(f.file, 200)}:${f.line} ${sanitize(f.reason)}`));
   return lines.join("\n");
 }

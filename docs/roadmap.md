@@ -189,7 +189,7 @@ Added 2026-12-18 (`decisions.md`, "The tests get a second opinion from another m
 
 How the review is meant to work (the tasks below build it):
 
-- **Only the maintainer starts a paid review, once per pull request, at the end.** Pushes never call a model. When a pull request is ready, the maintainer puts the `test-review` label on it; the review runs once for that head commit and takes the label off. A later push that changes tests, or the code they test, makes the review stale: the check asks for the label again. At most two paid reviews per pull request (a repository variable); after that, only the maintainer's waiver label `test-review-waived` clears it.
+- **Only the maintainer starts a paid review, once per pull request, at the end.** (Changed 2026-12-30, V.15: on his own pull requests it starts by itself after green checks, up to a daily limit.) Pushes never call a model. When a pull request is ready, the maintainer puts the `test-review` label on it; the review runs once for that head commit and takes the label off. A later push that changes tests, or the code they test, makes the review stale: the check asks for the label again. At most two paid reviews per pull request (a repository variable); after that, only the maintainer's waiver label `test-review-waived` clears it.
 - **It never runs the pull request's code.** The unprivileged pull request run already happens on every push. A second workflow (`workflow_run`, with the token) reads only text: the diff and the source files the changed tests import. Its script, prompt and model list come from the base branch, as `pr-scope.ts` and `pr-kind.ts` already do, so a pull request cannot soften its own reviewer. The model gets no tools and must answer in strict JSON; the diff is marked as data, and `@mentions` are stripped from what is posted. On every pull request run it sets the check **Test review** without calling a model: not needed (no test changed), waiting for the maintainer, stale, passed, findings, waived, or not configured.
 - **Where it runs.** While the repository is private, on the local runner for its own branches; a fork's pull request on GitHub's runners, as everything else of a fork's is. Once public, GitHub's runners (free there): it is one request, not a test run.
 - **The reviewer is from another family than the author.** The pull request template's "AI used" becomes a list of model families, and commit trailers (`Co-Authored-By:`) are read as a hint. The review uses the first family in the base branch's `test-review/models.json` that wrote none of it, and says which it chose and why. The maintainer's own work is written by Claude and reviewed by Codex (OpenAI) before the pull request, so its default is Google (Gemini). An author who declares nothing gets the default, and the comment says the author's model is unknown. A declaration can be wrong, so the model review is a second opinion, not the proof: what holds whatever model wrote the tests is V-a and V-b, and the maintainer.
@@ -197,7 +197,7 @@ How the review is meant to work (the tasks below build it):
 
 Batch `phase-v-a`, checks with no model. V.1 to V.4 edit `app/scripts/test-audit.ts` in that order; V.5 and V.6 beside them.
 
-13 finished tasks (V.1 to V.7 and V.9 to V.14) are in [roadmap-done/phase-V.md](roadmap-done/phase-V.md).
+14 finished tasks (V.1 to V.7 and V.9 to V.15) are in [roadmap-done/phase-V.md](roadmap-done/phase-V.md).
 
 Batch `phase-v-b`, mutation testing.
 
