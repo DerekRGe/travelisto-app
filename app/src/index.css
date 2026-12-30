@@ -1717,95 +1717,10 @@ dialog.sheet-side {
     width: calc(100vw - var(--sidebar-w)); /* the content area beside the sidebar */
   }
 }
-/* X   east of the route, clear of the text column and the route labels. */
-.home-hero-art {
-  position: absolute;
-  z-index: -1;
-  right: 0;
-  bottom: 1.5rem;
-  width: 11rem;
-  transform: translateX(22%);
-  --art-opacity: 0.12;
-  pointer-events: none;
-}
-@media (min-width: 64rem) {
-  .home-hero-art {
-    /* the content area's right edge, not the hero's */
-    right: calc((100% - (100vw - var(--sidebar-w))) / 2);
-    bottom: 2.25rem;
-    width: 20rem;
-    transform: translateX(18%);
-    --art-opacity: 0.13;
-  }
-}
-/* The drawing beside a short Home heading (components/home/Masthead.tsx): coming in from the screen's right edge, as the
-   hero's does, past the page's own padding so it stays clear of the heading and the date beside it. */
-.home-masthead-art {
-  position: absolute;
-  z-index: -1;
-  right: -1rem; /* main's side padding */
-  top: -1rem;
-  width: 6rem;
-  transform: translateX(30%);
-  --art-opacity: 0.12;
-  pointer-events: none;
-}
-@media (min-width: 64rem) {
-  .home-masthead-art {
-    /* the content area's right edge, not the page column's */
-    right: calc((100% - (100vw - var(--sidebar-w))) / 2);
-    top: -2.5rem;
-    width: 10rem;
-    transform: translateX(25%);
-    --art-opacity: 0.13;
-  }
-}
-/* The drawing's own clearing (issue 72): a soft patch of the page's paper under it, so a busy backdrop can't swallow its lines.
-   The drawing keeps its faintness; the clearing doesn't share it. */
-.home-hero-art::before,
-.home-masthead-art::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: -30% -18%;
-  background: radial-gradient(closest-side, var(--paper) 62%, transparent 100%);
-}
-.home-hero-art > svg,
-.home-masthead-art > svg {
-  display: block;
-  opacity: var(--art-opacity);
-  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
-}
-.home-masthead-tall > .home-masthead-art > svg {
-  -webkit-mask-image: none;
-  mask-image: none;
-}
 /* A trip day's masthead (components/home/Masthead.tsx with `lead`): the band runs behind the whole trip's map down to the day's
-   title, fading only under it. The drawing sits beside the title (which leaves it room), and, where the screen has a wide margin
-   beside the column, in that margin beside the map. */
+   title, fading only under it. */
 .home-masthead-tall > .home-backdrop {
   --backdrop-solid: calc(100% - 4.5rem);
-}
-.home-masthead-tall > .home-masthead-art {
-  top: auto;
-  bottom: 0.25rem;
-  right: 0;
-  width: 4.75rem;
-  transform: none;
-  --art-opacity: 0.16;
-}
-@media (min-width: 90rem) {
-  .home-masthead-tall > .home-masthead-art {
-    /* the margin between the column and the content area's edge, and the drawing centred in it */
-    --gutter: calc((100vw - var(--sidebar-w) - 100%) / 2);
-    --art-w: clamp(5rem, calc(var(--gutter) - 2.5rem), 13rem);
-    top: 3rem;
-    bottom: auto;
-    right: calc(var(--gutter) / -2 - var(--art-w) / 2);
-    width: var(--art-w);
-    --art-opacity: 0.16;
-  }
 }
 
 /* The family Now map: where the plan has them. Keeps going, unlike the Home map's three pulses. */

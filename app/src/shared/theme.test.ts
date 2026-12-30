@@ -221,7 +221,7 @@ describe("pattern and place names in components", () => {
     for (const file of sources(root)) readFileSync(file, "utf8").split("\n").forEach((line, i) => {
       if (/contours|lattice|\balps\b|home-alps/i.test(line)) bad.push(`${file.slice(root.length + 1)}:${i + 1}: ${line.trim().slice(0, 80)}`);
     });
-    expect(bad, "Components use the neutral names: motif-backdrop, home-backdrop, home-hero-art (src/index.css).").toEqual([]);
+    expect(bad, "Components use the neutral names: motif-backdrop, home-backdrop (src/index.css).").toEqual([]);
   });
 });
 

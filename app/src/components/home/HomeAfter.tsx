@@ -12,17 +12,16 @@
 import clsx from "clsx";
 import { tripSettings } from "@/shared/trip-settings";
 import { Check, ChevronRight, Images } from "lucide-react";
-import { DocumentsRow } from "@/components/home/DocumentsRow";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { FamilyRequests } from "@/components/home/Family";
 import { RouteHeroMap } from "@/components/home/RouteHeroMap";
 import { KeepsakeViewer, type PhotoViewState } from "@/components/keepsake/KeepsakePhotos";
 import { journalPhotoAlt } from "@/components/family/JournalPhotoViewer";
-import { HeroArt } from "@/components/Motif";
 import { SectionTitle } from "@/components/PageHeader";
 import { PhotoButton } from "@/components/journal/PhotoButton";
 import { Skeleton } from "@/components/Skeleton";
+import { DOCUMENTS } from "@/app/nav";
 import { t } from "@/i18n";
 import { fmtDay, fmtRange } from "@/lib/dates";
 import { citySlug, cityName, routeCities, useCities } from "@/lib/items";
@@ -40,7 +39,7 @@ const photoSrc = (id: string) => `/api/journal/photos/${id}`;
 
 // ------------------------------------------------------------------ hero
 /** The whole route, drawn as travelled (RouteHeroMap fills every stop once the last stay is over), under "Home again". */
-function Hero({ nums }: { nums: TripNumbers | null }) {
+function Hero({ nums, top }: { nums: TripNumbers | null; top?: ReactNode }) {
   const r = useRecap();
   const route = routeCities(useCities());
   const journey = useTripJourney();
@@ -49,9 +48,7 @@ function Hero({ nums }: { nums: TripNumbers | null }) {
   return (
     <div className="relative isolate">
       <div className="home-backdrop" aria-hidden />
-      <div className="home-hero-art" aria-hidden>
-        <HeroArt className="w-full text-accent" />
-      </div>
+      {top}
       <RouteHeroMap route={route} journey={journey} today={today} className="-mx-4 -mt-4 h-[26.25rem] sm:-mx-6 lg:mx-0 lg:mt-0 lg:h-[23.75rem]">
         <div className="route-hero-text px-4 pt-5 sm:px-6 sm:pt-7 lg:px-2 @min-[720px]:pt-0">
           <h1 className="font-display text-hero leading-none font-medium tracking-tight text-balance sm:text-5xl">
@@ -374,7 +371,7 @@ function FamilyActivity() {
   );
 }
 
-export function HomeAfter() {
+export function HomeAfter({ top }: { top?: ReactNode }) {
   const h = a();
   const r = useRecap();
   const posts = r.posts;
@@ -387,13 +384,15 @@ export function HomeAfter() {
   // The Keepsake's photos (no travelers-only posts), so "See all" there finds the same ones.
   const photos = useMemo(() => photosInOrder(r.shared), [r.shared]);
   const archive = [
+    // The sidebar and the phone's tabs leave it out after the trip.
+    { to: DOCUMENTS, label: t.shell.nav.documents.label },
     { to: "/backlog", label: t.shell.nav.backlog.label },
     { to: "/approvals", label: t.shell.nav.approvals.label },
     { to: "/prepare", label: t.shell.nav.prepare.label },
   ];
   return (
     <div className="space-y-8 sm:space-y-10">
-      <Hero nums={nums} />
+      <Hero nums={nums} top={top} />
       <TripPhotos all={photos} loading={!posts} />
       <Balance />
       <FamilyRequests />
@@ -401,8 +400,6 @@ export function HomeAfter() {
       <Numbers nums={nums} />
       <FinishStory />
       <FamilyActivity />
-      {/* Kept to read, not to act on: last, with the count only (F.2 finding.md). */}
-      <DocumentsRow mode="after" />
       <nav aria-label={h.archive} className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-ink-3">
         <span>{h.archive}:</span>
         {archive.map((x) => (

@@ -1,25 +1,24 @@
 // @vitest-environment jsdom
 /**
  * Home before the trip in fewer boxes (roadmap R.10, the `quiet-home` switch): the to-dos are a plain list of three with the way to the
- * rest, and Ideas, Forward a booking and Documents are one strip with no card round any of them. With the switch off, Home is as it was.
+ * rest, and Ideas and Forward a booking are one strip with no card round either. With the switch off, Home is as it was.
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LeftRow } from "@/lib/before-trip";
 import type { TriageStatus } from "@/shared/api";
-import type { TripDocument } from "@/shared/trip-documents";
 import type { ContentMock, PeopleData, PeopleMock } from "@/test/typed-mocks";
 
-const s = vi.hoisted(() => ({ people: {} as PeopleData, rows: [] as LeftRow[], documents: [] as TripDocument[] }));
+const s = vi.hoisted(() => ({ people: {} as PeopleData, rows: [] as LeftRow[] }));
 vi.mock("@/lib/people", () => ({ useOptionalPeople: () => s.people, usePeople: () => s.people } satisfies PeopleMock));
 vi.mock("@/lib/content", async (orig) => ({ ...(await orig<typeof import("@/lib/content")>()), useContent: () => ({ data: undefined, status: "ready", reload: () => {} }) } satisfies ContentMock));
 vi.mock("@/lib/before-trip", async (orig) => ({ ...(await orig<typeof import("@/lib/before-trip")>()), useBeforeTrip: () => ({ rows: s.rows, toBook: [], ready: true }) }));
 vi.mock("@/components/prepare/usePrep", () => ({ usePrep: () => ({ tasks: [], myTasks: [], isDone: () => false, loaded: true }) }));
-vi.mock("@/lib/documents", async (orig) => ({ ...(await orig<typeof import("@/lib/documents")>()), useDocuments: () => ({ documents: s.documents, status: "ready", reload: async () => {} }), useDocumentsSeen: () => ({ visit: null, opened: {} }) }));
-vi.mock("@/lib/documents-saved", () => ({ useSavedDocuments: () => ({ known: false, has: () => false }) }));
+vi.mock("./RouteHeroMap", () => ({ RouteHeroMap: () => null }));
 
-import { AlsoOnThisTrip, NeedsAction } from "./HomePlanning";
+import { AlsoOnThisTrip, HomePlanning, NeedsAction } from "./HomePlanning";
+import { Masthead } from "./Masthead";
 import { installFixtureSettings } from "../../test/trip-settings";
 
 const ADDRESS = "trip@example.org";
@@ -37,7 +36,6 @@ const strip = () => within(screen.getByRole("region", { name: "Quick actions" })
 beforeEach(() => {
   installFixtureSettings();
   s.rows = [1, 2, 3, 4, 5, 6].map(row);
-  s.documents = [];
   as(true);
 });
 afterEach(cleanup);
@@ -58,11 +56,20 @@ describe("Before we go on the quiet Home", () => {
   });
 });
 
+describe("the look's pattern behind the top of Home", () => {
+  // The pattern is laid behind what shares its box: a card outside that box pushed it down and was drawn over by it.
+  it.each([["before the trip", () => <HomePlanning top={<p>A proposal waits</p>} />], ["in the final week and on a trip day", () => <Masthead top={<p>A proposal waits</p>}>Heading</Masthead>]])("holds the cards above the heading, %s", (_when, home) => {
+    const band = show(home()).querySelector(".home-backdrop")?.parentElement;
+    expect(band?.className).toContain("isolate");
+    expect(band?.contains(screen.getByText("A proposal waits"))).toBe(true);
+  });
+});
+
 describe("the strip under it", () => {
-  it("reaches Ideas and Documents, with no card", () => {
+  it("reaches Ideas, with no card, and leaves Documents to the navigation", () => {
     const html = show(<AlsoOnThisTrip />);
     expect(strip().getByRole("link", { name: /^Ideas/ }).getAttribute("href")).toBe("/backlog");
-    expect(strip().getByRole("link", { name: /^Documents/ }).getAttribute("href")).toBe("/documents");
+    expect(html.textContent).not.toContain("Documents");
     expect(html.querySelectorAll(".card")).toHaveLength(0);
   });
 

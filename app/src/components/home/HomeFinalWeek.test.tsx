@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LeftRow } from "@/lib/before-trip";
@@ -16,6 +17,7 @@ const firstDay = (transport: unknown[]) => ({
   days: [{ date: "2026-11-08", city: "lisbon", title: "Arrive", overnight: "h1", weather: "Cold", stops: [] }],
   hotels: [{ id: "h1", name_en: "Courtyard Hotel", address_local: "12 Kahu Street, Otautahi" }],
   transport,
+  restaurants: [], experiences: [], shopping: [], places: [], destinations: [],
 });
 const FLIGHTS = [
   { id: "tr-me", kind: "flight", date: "2026-11-08", status: "booked", travelers: "Alex", from_city: "faraway", to_city: "lisbon", number: "CX134", depart_time: "08:40", arrive_time: "20:30" },
@@ -29,10 +31,11 @@ vi.mock("@/components/prepare/usePrep", () => ({ usePrep: () => ({ tasks: [], pe
 vi.mock("@/components/BookingReportDialog", () => ({ BookingReportDialog: () => null }));
 vi.mock("@/lib/offline", async (original) => ({ ...(await original<typeof import("@/lib/offline")>()), offlineSupported: () => true, lastSaved: () => s.saved }));
 vi.mock("@/components/itinerary/Weather", () => ({ DayWeather: ({ date }: { date: string }) => <span>weather-{date}</span>, useHasDayWeather: () => s.hasWeather }));
-// The row has its own tests (DocumentsRow.test.tsx): here, where this week's Home puts it.
-vi.mock("@/components/home/DocumentsRow", () => ({ DocumentsRow: ({ mode }: { mode: string }) => <a href="/documents" data-testid="documents-row" data-mode={mode}>Documents</a> }));
 // The card has its own tests (NewInExplore.test.tsx): here, where this Home puts it, and in which form.
 vi.mock("@/components/home/NewInExplore", () => ({ NewInExplore: ({ compact }: { compact?: boolean }) => <a href="/explore" data-testid="new-in-explore" data-compact={String(!!compact)}>New in Explore</a> }));
+
+// The map draws itself (RouteHeroMap.tsx): here, that this Home has it, under the cards above and round the countdown.
+vi.mock("@/components/home/RouteHeroMap", () => ({ RouteHeroMap: ({ children }: { children: ReactNode }) => <div data-testid="route-map">{children}</div> }));
 
 import { HomeFinalWeek } from "./HomeFinalWeek";
 import type { ContentMock, ContentResult, PeopleData, PeopleMock } from "@/test/typed-mocks";
@@ -61,6 +64,14 @@ describe("HomeFinalWeek", () => {
     show();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("5 days to go");
     expect(screen.getByText("Nothing left to do before we go")).toBeInTheDocument();
+  });
+
+  it("keeps the route map, with the countdown on it, inside the look's pattern (decided 2026-12-30)", () => {
+    render(<MemoryRouter><HomeFinalWeek top={<p>A proposal waits</p>} /></MemoryRouter>);
+    const map = screen.getByTestId("route-map");
+    expect(within(map).getByRole("heading", { level: 1 })).toHaveTextContent("5 days to go");
+    expect(document.querySelector(".home-backdrop")?.parentElement).toContainElement(map);
+    expect(screen.getByText("A proposal waits").compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("says 'Tomorrow we leave' and 'We leave today'", () => {
@@ -95,15 +106,6 @@ describe("HomeFinalWeek", () => {
     expect(screen.getByRole("link", { name: /Save the plan for offline/ })).toHaveAttribute("href", "/prepare#save-offline");
   });
 
-  it("puts the Documents row first under the countdown, before Before we go (roadmap F.7)", () => {
-    show();
-    const docs = screen.getByTestId("documents-row");
-    expect(docs).toHaveAttribute("data-mode", "final-week");
-    const before = screen.getByRole("heading", { name: "Before we go" });
-    expect(screen.getByRole("heading", { level: 1 }).compareDocumentPosition(docs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(docs.compareDocumentPosition(before) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
   it("puts what is new in Explore under Before we go, which stays first this week (decided 2026-12-10)", () => {
     show();
     const news = screen.getByTestId("new-in-explore");
@@ -135,7 +137,7 @@ describe("HomeFinalWeek", () => {
 
   it("shows no First day card when it has no legs, no hotel and no weather", () => {
     s.hasWeather = false;
-    s.data = { days: [{ date: "2026-11-08", city: "lisbon", title: "Arrive", stops: [] }], hotels: [], transport: [] };
+    s.data = { ...firstDay([]), days: [{ date: "2026-11-08", city: "lisbon", title: "Arrive", stops: [] }], hotels: [], transport: [] };
     show();
     expect(screen.queryByRole("region", { name: /First day/ })).toBeNull();
   });

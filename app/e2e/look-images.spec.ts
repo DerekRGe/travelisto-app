@@ -71,8 +71,10 @@ test("an owner uploads artwork, saves reusable looks and uses new fonts", async 
     await expect(page.locator("body")).toHaveCSS("font-family", /Hanken Grotesk Variable/);
     const persisted = (await (await page.request.get("/api/trip/theme")).json()).theme;
     expect(persisted.art).toEqual(look.art);
+    // Home shows the drawing on a trip day only, small, beside the heading of its route strip (roadmap R.10).
+    await page.clock.setFixedTime(new Date("2027-02-11T22:00:00Z"));
     await page.goto("/");
-    const homeArt = page.locator(".home-hero-art svg, .home-masthead-art svg").first();
+    const homeArt = page.getByRole("region", { name: "The route" }).locator('svg[viewBox="0 0 160 72"]');
     await expect(homeArt).toBeVisible();
     const homeBox = (await homeArt.boundingBox())!;
     expect(homeBox.width).toBeLessThanOrEqual(page.viewportSize()!.width);

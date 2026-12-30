@@ -47,8 +47,8 @@ test("the final week: the countdown and a short to-do list lead, then the first 
   const links = page.getByRole("navigation", { name: "The rest of the plan" });
   if (isMobile) await expect(links.getByRole("link", { name: "Bookings" })).toBeVisible();
   else await expect(links).toBeHidden();
-  // The planning Home doesn't follow: no route map, no "Everything else".
-  await expect(page.getByRole("list", { name: "Route" })).toHaveCount(0);
+  // The route map stays (decided 2026-12-30); the rest of the planning Home doesn't follow.
+  await expect(page.getByRole("list", { name: "Route" })).toBeVisible();
   await expect(page.getByText("Everything else")).toHaveCount(0);
   expect(await top(countdown)).toBeLessThan(await top(before));
   if (isMobile) expect(await top(before)).toBeLessThan(await top(links));

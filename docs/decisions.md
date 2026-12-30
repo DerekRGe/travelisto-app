@@ -2,6 +2,17 @@
 
 Newest first. Add an entry whenever the maintainer decides something (`/record-decision`), and update every doc it affects in the same commit. Do not rewrite old entries; add a new one that replaces them and say which.
 
+## 2026-12-30 — Home loses its drawing and its Documents card, and its pattern starts at the top
+
+- **The maintainer: the trip's drawing at the far right of Home looks awkward and does not belong there.** It is gone from the top of Home in every phase, a trip day's included (replaces that part of 2026-12-14's "The trip-day masthead runs behind the map"). Page headers, empty states and the small one beside a trip day's route strip keep it.
+- **The maintainer: no Documents card on Home.** It is in the navigation, so the card only added clutter (replaces the Documents row of roadmap F.7). After the trip, when the sidebar leaves Documents out, it is a link in the line under Home. What the card also said, how many documents are new or updated since the last visit, stays on the Trip hub and on the Documents page.
+- **The maintainer: the look's pattern starts at the top of the page, and a card on it is solid.** With a proposal waiting, the pattern started under the card and was drawn over it.
+
+## 2026-12-30 — The final week keeps the route map, and a tip never takes the top of Home
+
+- **The maintainer: the route map stays on Home in the final week.** It went when the trip came within a week (roadmap D.10, to keep the to-dos on the first screen). It is back under the countdown, a little shorter than while planning, and a phone's first screen still reaches the first to-do.
+- **The maintainer: "Welcome home. Journal and Spend are now up front" is a tip, not something to do,** so it does not sit above what waits for an answer. It floats over the page as a toast, moves nothing, and goes with "Got it" or by itself after 12 seconds. The one said when the trip starts is the same.
+
 ## 2026-12-30 — A trip owner decides whether their trip uses the assistant
 
 - **The maintainer: each trip gets its own setting for the assistant, and only the trip's owner can change it** (roadmap G.11). `ASSISTANT` covers a whole copy, so today a host has it on every trip or on none. The setting is offered only where the host has set an assistant up: without one there is nothing to choose.
