@@ -428,9 +428,11 @@ describe("what changed (R.11)", () => {
   });
 
   // Both when the line follows its file and when it is sent alone afterwards. The file is stored, so never "this wasn't saved".
-  it.each<["noteOffline" | "noteChanged", () => Response]>([
+  it.each<["noteOffline" | "noteChanged" | "noteNotSaved", () => Response]>([
     ["noteOffline", () => { throw new TypeError("Failed to fetch"); }],
     ["noteChanged", () => json({ error: "x" }, 409)],
+    ["noteNotSaved", () => json({ error: "x" }, 429)],
+    ["noteNotSaved", () => json({ error: "x" }, 503)],
   ])("when only the line is refused, says why and that the file is saved, and keeps the line (%s)", async (problem, refuse) => {
     answer = (x) => (x.method === "PATCH" ? refuse() : json(both));
     const onDone = open(both);
