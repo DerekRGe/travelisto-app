@@ -1,0 +1,8 @@
+# Roadmap, finished: phase G
+
+_Finished tasks moved from [`roadmap.md`](../roadmap.md), text unchanged and in their original order. The phase's done-when, status and any open task are in that file. Paths in the text are written as they were there: relative to `docs/`._
+
+## Phase G. The assistant on ChatGPT or Gemini
+
+- [x] G.1 Find out what each service can do on a person's own subscription, from its current documentation and one trial run each: run on a schedule with nobody's computer on, be started by a web request, hold secrets, reach the trip's address, and read a repository's skills. For any "no", say what replaces it (a schedule instead of a wake-up; the host's own computer or a GitHub Actions job; an API key and what it costs). Done when: a table for Claude, ChatGPT (Codex) and Gemini is in `docs/development/architecture.md`, and the maintainer has chosen the way for each. Table written on 2026-12-30 from the documentation (architecture section 9, "Which agent can run the assistant"). Left: the trial runs, and the maintainer's choice.
+  - Result (2026-12-30): the table, the trials and the choice for each are in `docs/development/architecture.md` section 9, "Which agent can run the assistant". ChatGPT ran on a schedule in Codex Cloud with no computer. The maintainer closed the task without a Gemini trial.

@@ -380,26 +380,44 @@ O.10g is built. Ages are counted in trip days on the trip's own clock (`src/shar
 
 ### Which agent can run the assistant
 
-Read on 2026-12-30 from each service's own documentation, for roadmap G.1. No trial run has been made yet, so the ChatGPT and Gemini columns say what is documented, not what was seen to work. The question is what a host's own subscription can do; "not documented" means the pages listed below do not mention it.
+Read on 2026-12-30 from each service's own documentation, for roadmap G.1, with trial runs of Claude and ChatGPT the same day. Gemini was not tried: the maintainer has no plan with cloud schedules, so its column says what is documented, not what was seen to work.
+
+**Chosen on 2026-12-30** (`docs/decisions.md`):
+
+- **Claude:** as it is, a scheduled task and a wake-up. It stays the default.
+- **ChatGPT:** a schedule that returns to one Codex Cloud chat, with no wake-up. Holding secrets there is still to be shown (G.4).
+- **Gemini:** an hourly Antigravity cloud automation with no wake-up, to be tried before anyone is told it works.
+
+The question is what a host's own subscription can do; "not documented" means the pages listed below do not mention it.
 
 | What a run needs | Claude (Claude Code scheduled tasks, once "routines") | ChatGPT (Codex) | Gemini (Google Antigravity) |
 |---|---|---|---|
 | Subscription | Pro, Max, Ultra, Team or Enterprise. A research preview: it may change | Plus or above | Google AI Pro or Ultra. Free and AI Plus have no cloud schedules |
-| Run on a schedule with no computer on | Yes, at most hourly | Not documented for a repository. Schedules made on the web run in the cloud but are described with uploads and connected tools, not a checkout or a Codex Cloud environment. Schedules on a repository run in the desktop app, with the computer on and the app open | Yes: a cloud automation, hourly, daily, weekly or a custom cron. Each starts paused until it is turned on |
+| Run on a schedule with no computer on | Yes, at most hourly | Yes, seen on Plus: a schedule that returns to an existing Codex Cloud chat has a shell and that chat's checkout. One that starts a new chat has neither. The documentation does not say so | Yes: a cloud automation, hourly, daily, weekly or a custom cron. Each starts paused until it is turned on |
 | Be started by a web request | Yes: an address and a token for each task, at most 30 an hour | No. On eligible plans a Gmail, Slack or GitHub pull request event can start a task made on the web | Not documented |
 | Hold secrets | Yes: environment variables, or network secrets added to requests on their way out | Yes, in a Codex Cloud environment: variables, or network secrets the program sees as a placeholder | Yes: environment variables, or network secrets added on their way out |
-| Reach the trip's address | Yes, once the address is allowed | Yes in Codex Cloud, once the address is allowed | Expected, not confirmed: network secrets are sent to addresses the host names |
-| Read the repository's skills | Yes, `.claude/skills/` | Yes, from `.agents/skills/`; a linked skill folder is followed | Yes, from `.agents/skills/`; links are not mentioned |
+| Reach the trip's address | Yes, once the address is allowed | Yes, seen: the app's health page answered from the default environment | Expected, not confirmed: network secrets are sent to addresses the host names |
+| Read the repository's skills | Yes, `.claude/skills/` | Yes, from `.agents/skills/`; a linked skill folder is followed. Those in `.claude/skills/` are not found by themselves (seen), only read as files | Yes, from `.agents/skills/`; links are not mentioned |
 
 Google's earlier agent, Jules, has been read-only since 2026-11-11 and closes on 2026-12-31. Google's guide moves its users to Antigravity, so Jules is not an option here.
 
 **What replaces each "no".**
 
 - **No wake-up (ChatGPT, Gemini):** the schedule does the work alone. Every run starts by asking the queue what is waiting, so nothing is lost; an idea waits for the next run instead of a few minutes.
-- **No documented cloud schedule on a repository (ChatGPT):** one of two ways. The host's own computer, on the subscription, runs only while it is on. A GitHub Actions job runs with no computer on, on a schedule or started by a request to GitHub's API, and is paid for with an OpenAI API key. Signing that job in with the ChatGPT subscription is possible, but OpenAI calls it advanced, recommends an API key and says not to do it for public or open-source repositories, so it could only be done from a private copy.
+- **If the ChatGPT schedule proves unreliable:** one of two ways. The host's own computer, on the subscription, runs only while it is on. A GitHub Actions job runs with no computer on, on a schedule or started by a request to GitHub's API, and is paid for with an OpenAI API key. Signing that job in with the ChatGPT subscription is possible, but OpenAI calls it advanced, recommends an API key and says not to do it for public or open-source repositories, so it could only be done from a private copy.
 - **An API key instead of a subscription:** prices for a million tokens, in and out: GPT-6.2 Sol $2 and $10, GPT-6.1 Terra $1 and $5, Gemini Carbon $4 and $20, Gemini Helium $1.50 and $7.50. What one run costs is not known until a trial has been measured.
 
-**What the trials have to answer.** For ChatGPT: can a schedule made on the web run in a published Codex Cloud environment with the repository checked out? If it can, it replaces both ways above. For Gemini: does a cloud automation reach the trip's address, run `npm run agent`, and find skills through a link from `.agents/skills` to `.claude/skills`? For both: a run's time and its share of the plan's limits.
+**What the trials showed (2026-12-30).**
+
+- **Claude:** a one-time scheduled task claimed a trip, translated what was waiting and released it in 51 seconds. The daily one has run since 2026-12-04.
+- **ChatGPT, on Plus,** with the public repository and no secrets:
+  - A Codex Cloud task cloned the repository and reached the internet in 39 seconds.
+  - A one-time schedule that started a new chat ran, but reported that no execution environment was selected: no shell and no checkout. ChatGPT said its scheduling tool has no setting to choose one.
+  - A one-time schedule that returned to the Codex Cloud chat had a shell on Linux, the same checkout, and an answer from the app's health page.
+  - Both started a minute or two before the time asked for.
+  - All of it, with a Codex review from this repository in the same hours, left 93% of the five-hour limit.
+
+**Not shown yet.** For ChatGPT: whether secrets reach a scheduled run, whether the chat's machine is still there after days, how a chat that never ends copes with many runs, and the shortest interval. For Gemini: everything in its column, whether an automation finds skills through a link from `.agents/skills` to `.claude/skills`, and a run's time and share of the limits.
 
 Sources: Claude Code [scheduled tasks](https://code.claude.com/docs/en/routines) and [cloud environments](https://code.claude.com/docs/en/cloud-environments); OpenAI [scheduled tasks](https://learn.chatgpt.com/docs/automations), [cloud environments](https://learn.chatgpt.com/docs/environments/cloud-environments), [skills](https://learn.chatgpt.com/docs/build-skills), [sign-in for CI](https://learn.chatgpt.com/docs/auth/ci-cd-auth) and [API prices](https://developers.openai.com/api/docs/pricing); Google [automations](https://antigravity.google/docs/commands/automation), [Remote Agents](https://antigravity.google/docs/remote-agents), [skills](https://antigravity.google/docs/skills), [the move from Jules](https://antigravity.google/docs/migration/jules/) and [API prices](https://ai.google.dev/gemini-api/docs/pricing).
 
