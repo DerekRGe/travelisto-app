@@ -18,15 +18,18 @@ import { fmtDate } from "@/lib/dates";
 import { useDeviceOnline } from "@/lib/device-online";
 import { addDocument, changeDocument, documentTitle, problemWordKey, putDocumentFile, removeDocument, type DocumentProblem } from "@/lib/documents";
 import { usePeople } from "@/lib/people";
+import { useSwitch } from "@/lib/switches";
 import { toast } from "@/lib/toast";
 import type { Lang } from "@/shared/languages";
 import { PrepTopic } from "@/shared/schema";
-import { DOCUMENT_ACCEPT, DOCUMENT_TITLE_MAX, type DocumentAudience, type DocumentChange, type TripDocument } from "@/shared/trip-documents";
+import { DOCUMENT_ACCEPT, DOCUMENT_NOTE_MAX, DOCUMENT_TITLE_MAX, type DocumentAudience, type DocumentChange, type TripDocument } from "@/shared/trip-documents";
 import { tripSettings } from "@/shared/trip-settings";
 import { formatSize, joinNames, langName, pickedFileProblem } from "./words";
 
 /** From this many characters a quiet count shows under a title. */
 const COUNT_FROM = 60;
+/** And under "What changed?". */
+const NOTE_COUNT_FROM = 110;
 
 type Who = "all" | "some";
 interface LangState {
@@ -76,6 +79,8 @@ export function DocumentForm({
   const [who, setWho] = useState<Who>("all");
   const [named, setNamed] = useState<string[]>([]);
   const [topic, setTopic] = useState<PrepTopic | "">("");
+  const [note, setNote] = useState("");
+  const noteOn = useSwitch("document-change-note");
   const [attempt, setAttempt] = useState(0);
   const [showErrors, setShowErrors] = useState(false);
   const [box, setBox] = useState<BoxProblem | null>(null);
@@ -89,7 +94,7 @@ export function DocumentForm({
   const deviceOnline = useDeviceOnline();
   const offlineNow = !deviceOnline || people.connection === "offline";
   const refs = useRef<Record<string, HTMLElement | null>>({});
-  const { dirty, markClean } = useDirtyForm([byLang, who, named, topic].map((v) => JSON.stringify(v, (_k, x) => (x instanceof File ? x.name : x))));
+  const { dirty, markClean } = useDirtyForm([byLang, who, named, topic, note].map((v) => JSON.stringify(v, (_k, x) => (x instanceof File ? x.name : x))));
 
   // Each opening starts from the document (or empty), with nothing to fix yet.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only an opening starts it again
@@ -112,6 +117,7 @@ export function DocumentForm({
     setWho(doc?.audience.kind === "named" ? "some" : "all");
     setNamed(doc?.audience.kind === "named" ? doc.audience.ids : myId ? [myId] : []);
     setTopic(doc?.topic ?? "");
+    setNote("");
     setAttempt(0);
     setShowErrors(false);
     setBox(null);
@@ -126,6 +132,9 @@ export function DocumentForm({
   const st = (l: Lang): LangState => byLang[l] ?? { title: "", file: null, fileError: null };
   const patch = (l: Lang, p: Partial<LangState>) => setByLang((s) => ({ ...s, [l]: { ...st(l), ...s[l], ...p } }));
   const current = (l: Lang) => doc?.languages.find((x) => x.lang === l && x.file)?.file ?? null;
+
+  /** A file that is there now is about to be replaced (never when adding a document): the one time "What changed?" is asked (R.11). */
+  const replacing = noteOn && !!doc && langs.some((l) => st(l).file && current(l));
 
   // ---------- what is wrong, by field ----------
   const titleErr = (l: Lang): string | null => {
@@ -223,7 +232,8 @@ export function DocumentForm({
     for (const l of langs) {
       const file = st(l).file;
       if (!file) continue;
-      const r = await putDocumentFile(doc.id, l, file, undefined, { signal });
+      // One line for the whole save: every file sent with it carries the same one.
+      const r = await putDocumentFile(doc.id, l, file, undefined, { signal, note: replacing ? note : undefined });
       if (r.ok) stored.current.langs.push(l);
       if (generation.current !== mine) return;
       if (!r.ok) {
@@ -403,6 +413,30 @@ export function DocumentForm({
               </Wrap>
             );
           })}
+
+          {replacing && (
+            <div className="grid gap-1">
+              <label className="label" htmlFor={`${ids}-note`}>
+                {f.noteLabel}
+              </label>
+              <p id={`${ids}-note-help`} className="text-meta text-ink-3">
+                {f.noteHelp}
+              </p>
+              <input
+                id={`${ids}-note`}
+                className="field w-full"
+                maxLength={DOCUMENT_NOTE_MAX}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                aria-describedby={`${ids}-note-help${note.length >= NOTE_COUNT_FROM ? ` ${ids}-note-count` : ""}`}
+              />
+              {note.length >= NOTE_COUNT_FROM && (
+                <p id={`${ids}-note-count`} className="text-meta text-ink-3">
+                  {f.noteCount(note.length)}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* The questions about the whole document, parted by a hairline from the last language's group (F.8). */}
           <div className="grid gap-6 border-t border-line pt-6">

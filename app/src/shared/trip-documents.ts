@@ -12,7 +12,8 @@
  *   GET    /api/trip/documents                                -> { documents: TripDocument[], seen: DocumentsSeen }  in the order set
  *   PUT    /api/trip/documents/seen                            JSON DocumentSeenChange -> { seen }   the reader's own marks
  *   POST   /api/trip/documents?<documentAddQuery>              raw PDF body -> TripDocument (201)   owners
- *   PUT    /api/trip/documents/:id/files/:lang[?title=]        raw PDF body -> TripDocument          owners
+ *   PUT    /api/trip/documents/:id/files/:lang[?title=&note=]  raw PDF body -> TripDocument          owners
+ *          `note` says what changed, for the document's readers (R.11). Each stored file sets it, so one without it clears the line.
  *   PATCH  /api/trip/documents/:id                             JSON DocumentChange -> TripDocument   owners
  *   PUT    /api/trip/documents/order                           JSON DocumentOrder -> { ids }         owners
  *   DELETE /api/trip/documents/:id                             -> { ok: true }                       owners (soft)
@@ -35,6 +36,8 @@ export const DOCUMENT_ACCEPT = "application/pdf,.pdf";
 export const DOCUMENT_MAX_BYTES = ATTACHMENT_MAX_BYTES;
 /** A title, in one language: 1 to 80 characters. */
 export const DOCUMENT_TITLE_MAX = 80;
+/** "What changed?", the one line said with a replaced file (R.11): at most this many characters, after trimming. */
+export const DOCUMENT_NOTE_MAX = 140;
 /** The most people a document may be for by name. */
 export const DOCUMENT_AUDIENCE_MAX = 50;
 /** The most documents one order may list. */
@@ -47,6 +50,8 @@ export const looksLikePdf = (bytes: Uint8Array): boolean => bytes.byteLength >= 
 
 /** A title as typed: trimmed, 1 to 80 characters, no control characters or angle brackets. */
 export const DocumentTitleSchema = z.string().trim().min(1, "required").max(DOCUMENT_TITLE_MAX, "too_long").regex(/^[^\p{Cc}<>]*$/u, "characters");
+/** The line about a replacement, as typed: trimmed, one line of at most 140 characters. Empty means no line. Shown as text, never as markup. */
+export const DocumentNoteSchema = z.string().trim().max(DOCUMENT_NOTE_MAX, "too_long").regex(/^[^\p{Cc}\p{Zl}\p{Zp}]*$/u, "characters");
 /** Titles by language. Which languages are required is the trip's (`missingTitles`), not this schema's. */
 export const DocumentTitlesSchema = z.partialRecord(z.enum(LANGS), DocumentTitleSchema);
 export type DocumentTitles = Partial<Record<Lang, string>>;
@@ -177,6 +182,8 @@ export interface TripDocument {
   createdAt: string;
   /** The latest change to it or to any of its files. */
   updatedAt: string;
+  /** What the last file stored after the first upload changed, in its owner's words (R.11). Left out when nothing was said. */
+  changeNote?: string;
 }
 
 /**
@@ -212,7 +219,7 @@ export const DocumentSeenSchema = z
 export type DocumentSeenChange = z.infer<typeof DocumentSeenSchema>;
 
 /** Why an upload was refused, as the Worker answers it (`code`), for the form to say in words. */
-export const DOCUMENT_REFUSALS = ["type", "not_pdf", "empty", "too_large", "length", "lang", "titles", "query", "audience"] as const;
+export const DOCUMENT_REFUSALS = ["type", "not_pdf", "empty", "too_large", "length", "lang", "titles", "query", "audience", "note"] as const;
 export type DocumentRefusal = (typeof DOCUMENT_REFUSALS)[number];
 
 /** Can this reader see this document? Owners see all; the person who added it sees it; otherwise every traveler or the named ones. */

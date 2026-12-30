@@ -10,6 +10,7 @@ import { Link } from "react-router";
 import { lang, t } from "@/i18n";
 import { documentFileFor, documentPath, documentTitle, type DocumentNews } from "@/lib/documents";
 import { iconOnly } from "@/components/ui/iconOnly";
+import { useSwitch } from "@/lib/switches";
 import { tripSettings } from "@/shared/trip-settings";
 import type { TripDocument } from "@/shared/trip-documents";
 import { formatSize, languageWords, whenWords } from "./words";
@@ -35,6 +36,7 @@ export function DocumentRow({
   end: RowEnd;
 }) {
   const id = useId();
+  const noteOn = useSwitch("document-change-note");
   const reader = lang();
   const title = documentTitle(doc, reader);
   const file = documentFileFor(doc, reader);
@@ -85,6 +87,8 @@ export function DocumentRow({
                 </span>
               ))}
             </span>
+            {/* What the owner said changed (R.11), only while this reader has the new version still to see. */}
+            {noteOn && news === "newVersion" && doc.changeNote && <span className="text-ink [overflow-wrap:anywhere]">{t.documents.changed(doc.changeNote)}</span>}
             {audience && (
               <span className="flex items-center gap-1">
                 <UsersRound size={14} className="shrink-0 text-ink-3" aria-hidden />

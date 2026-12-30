@@ -18,6 +18,7 @@ import {
   DOCUMENT_MAX_BYTES,
   DOCUMENT_TYPE,
   DocumentChangeSchema,
+  DocumentNoteSchema,
   DocumentOrderSchema,
   DocumentSeenSchema,
   DocumentTitleSchema,
@@ -51,9 +52,9 @@ const noStore = { "cache-control": "no-store" } as const;
 /** Uploads a minute, per account: the same counter as tickets' and resources' (`<account>:uploads`). */
 const UPLOADS_PER_MINUTE = 12;
 
-type DocRow = { id: string; audience: "travelers" | "named"; audience_ids: string | null; topic: string | null; position: number; added_by_id: string; created_at: string; updated_at: string };
+type DocRow = { id: string; audience: "travelers" | "named"; audience_ids: string | null; topic: string | null; position: number; added_by_id: string; created_at: string; updated_at: string; change_note: string | null };
 type FileRow = { document_id: string; lang: string; title: string; file_key: string | null; content_type: string | null; size: number | null; version: number; updated_at: string };
-const DOC_COLS = "id, audience, audience_ids, topic, position, added_by_id, created_at, updated_at";
+const DOC_COLS = "id, audience, audience_ids, topic, position, added_by_id, created_at, updated_at, change_note";
 const FILE_COLS = "document_id, lang, title, file_key, content_type, size, version, updated_at";
 
 const audienceOf = (r: Pick<DocRow, "audience" | "audience_ids">): DocumentAudience => {
@@ -91,6 +92,7 @@ function docOut(d: DocRow, files: FileRow[]): TripDocument {
     addedBy: d.added_by_id,
     createdAt: d.created_at,
     updatedAt,
+    ...(d.change_note ? { changeNote: d.change_note } : {}),
   };
 }
 
@@ -148,6 +150,7 @@ const refusalWords: Record<DocumentRefusal, string> = {
   titles: "A title is needed for each of the trip's languages, 1 to 80 characters",
   query: "The upload's details are not valid",
   audience: "A document can be for travelers on this trip only",
+  note: "What changed is one line of up to 140 characters",
 };
 function refuse(c: Ctx, code: DocumentRefusal, detail?: string): Response {
   log.info("trip.document_refused", { reason: code });
@@ -291,7 +294,7 @@ export function registerDocumentRoutes(app: App) {
       const key = fileKey(id, add.lang, 1);
       const staged = await stageObject(db, tripFiles(c.env), key, id, toBuffer(file), DOCUMENT_TYPE);
       const [audience, audienceIds] = audienceCols(add.audience);
-      const docRow: DocRow = { id, audience: audience as DocRow["audience"], audience_ids: audienceIds, topic: add.topic, position, added_by_id: by, created_at: at, updated_at: at };
+      const docRow: DocRow = { id, audience: audience as DocRow["audience"], audience_ids: audienceIds, topic: add.topic, position, added_by_id: by, created_at: at, updated_at: at, change_note: null };
       const files: FileRow[] = langs.map((l) => ({
         document_id: id,
         lang: l,
@@ -330,6 +333,7 @@ export function registerDocumentRoutes(app: App) {
 
   // Add or replace one language's file: the version goes up and the replaced object's deletion is queued in the same batch.
   // `title` (optional, required for a language's first title) sets that language's title at the same time.
+  // `note` (optional) says what changed (R.11); the document's line is what the latest stored file said, so none clears it.
   app.put("/trip/documents/:id/files/:lang", operation({ maxBytes: DOCUMENT_MAX_BYTES, tooLarge: refusalWords.too_large }), async (c) => {
     if (c.get("tripRole") !== "owner") return err(c, 403, OWNERS_ONLY);
     const blocked = await uploadAllowed(c);
@@ -339,6 +343,9 @@ export function registerDocumentRoutes(app: App) {
     const rawTitle = c.req.query("title");
     const title = rawTitle === undefined ? undefined : DocumentTitleSchema.safeParse(rawTitle);
     if (title && !title.success) return refuse(c, "titles");
+    const said = DocumentNoteSchema.safeParse(c.req.query("note") ?? "");
+    if (!said.success) return refuse(c, "note");
+    const note = said.data || null;
     const found = await visibleDocument(c, c.req.param("id"));
     if (!found) return err(c, 404, "Not found");
     const before = found.files.find((f) => f.lang === lang);
@@ -373,7 +380,7 @@ export function registerDocumentRoutes(app: App) {
                 .bind(before.file_key, id, at, id, lang, key),
             ]
           : []),
-        db.prepare(`UPDATE documents SET updated_at=? WHERE id=? AND ${isNamed}`).bind(at, id, id, lang, key),
+        db.prepare(`UPDATE documents SET updated_at=?, change_note=? WHERE id=? AND ${isNamed}`).bind(at, note, id, id, lang, key),
         // Last: takes the new object's deletion back. It changes a row only when the new file is the one named.
         db.prepare(`DELETE FROM pending_r2_deletions WHERE r2_key=? AND ${isNamed}`).bind(key, id, lang, key),
       ];
@@ -381,7 +388,7 @@ export function registerDocumentRoutes(app: App) {
         ...found.files.filter((f) => f.lang !== lang),
         { document_id: id, lang, title: newTitle, file_key: key, content_type: DOCUMENT_TYPE, size: file.byteLength, version, updated_at: at },
       ];
-      const answer = docOut({ ...found.row, updated_at: at }, files);
+      const answer = docOut({ ...found.row, updated_at: at, change_note: note }, files);
       const done = await commitIfChanged(c, statements, { status: 200, body: answer, headers: noStore }, { discard: staged.discard });
       if (done.kind === "unchanged") return err(c, 409, "The document changed meanwhile; reload it and try again");
       if (done.kind === "stored") log.info("trip.document_file_stored", { lang, version });

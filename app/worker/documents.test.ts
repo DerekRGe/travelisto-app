@@ -351,12 +351,51 @@ describe("/api/trip/documents", () => {
     expect(replay.text).toBe(fresh.text);
   });
 
+  it("keeps what changed with a replacement, for its readers; the next file without it clears it; a title or audience change leaves it (R.11)", async () => {
+    const doc = (await add({ audience: { kind: "named", ids: [h.id("Blair")] } })).json;
+    expect(doc).not.toHaveProperty("changeNote");
+    const said = async (as = BLAIR) => ((await list(as)) as unknown as { changeNote?: string }[]).map((d) => d.changeNote ?? null);
+    const note = (text: string) => `?${new URLSearchParams({ note: text })}`;
+
+    const r = await replace(doc.id, "en", ALEX, PDF("v2"), note("  New <north> entrance  "));
+    expect(r.json.changeNote).toBe("New <north> entrance");
+    expect(await said()).toEqual(["New <north> entrance"]);
+    // Not for them: no document, so no line either.
+    expect(await said(CASEY)).toEqual([]);
+    // The other language's file in the same save carries the same line.
+    expect((await replace(doc.id, "es-MX", ALEX, PDF("es"), note("New <north> entrance"))).json.changeNote).toBe("New <north> entrance");
+
+    const patched = await h.call("PATCH", `/api/trip/documents/${doc.id}`, { titles: { en: "Renamed" }, audience: { kind: "travelers" } }, { as: ALEX });
+    expect(patched.json.changeNote).toBe("New <north> entrance");
+    expect(await said()).toEqual(["New <north> entrance"]);
+
+    // An older app sends no line: the replacement works, and the old line does not stay.
+    const bare = await replace(doc.id, "en", ALEX, PDF("v3"));
+    expect(bare.status, bare.text).toBe(200);
+    expect(bare.json).not.toHaveProperty("changeNote");
+    expect(await said()).toEqual([null]);
+    await replace(doc.id, "en", ALEX, PDF("v4"), note("Back again"));
+    expect((await replace(doc.id, "en", ALEX, PDF("v5"), note("   "))).json).not.toHaveProperty("changeNote");
+  });
+
+  it("takes one line of 140 characters for what changed, and refuses more or a line break, storing nothing (R.11)", async () => {
+    const doc = (await add()).json;
+    for (const bad of ["x".repeat(141), "one\ntwo", "one\u2028two"]) {
+      const r = await replace(doc.id, "en", ALEX, PDF("no"), `?${new URLSearchParams({ note: bad })}`);
+      expect([r.status, r.json.code], JSON.stringify(bad)).toEqual([400, "note"]);
+    }
+    expect(await objects()).toHaveLength(1);
+    const ok = await replace(doc.id, "en", ALEX, PDF("yes"), `?note=${"x".repeat(140)}`);
+    expect(ok.json.changeNote).toBe("x".repeat(140));
+  });
+
   it("logs what happened, never a title or what the file says", async () => {
     const lines: string[] = [];
     setLogSink((l) => lines.push(JSON.stringify(l)));
     try {
       const doc = (await add({ titles: { en: "Secret walk-through", "es-MX": "Recorrido secreto" } }, ALEX, PDF("secret contents"))).json;
-      await replace(doc.id, "en", ALEX, PDF("secret again"));
+      await replace(doc.id, "en", ALEX, PDF("secret again"), "?note=secret+change");
+      await replace(doc.id, "en", ALEX, PDF("secret more"), `?note=${"secret".repeat(30)}`);
       await h.call("PATCH", `/api/trip/documents/${doc.id}`, { titles: { en: "Another secret title" } }, { as: ALEX });
       await add({ titles: { en: "Secret refused", "es-MX": "x" } }, ALEX, "secret, not a pdf");
     } finally {

@@ -49,7 +49,7 @@ async function run(argv: string[], as = ALEX) {
   return { code, text: lines.join("\n") };
 }
 const written = () => seen.filter((s) => s.method !== "GET");
-type Listed = { id: string; audience: unknown; topic: string | null; languages: { lang: string; title: string; file: { version: number; size: number } | null }[] };
+type Listed = { id: string; changeNote?: string; audience: unknown; topic: string | null; languages: { lang: string; title: string; file: { version: number; size: number } | null }[] };
 const listed = async () => (await h.call("GET", "/api/trip/documents", undefined, { as: ALEX })).json.documents as Listed[];
 
 function folder(): string {
@@ -106,7 +106,12 @@ describe("plan documents over the Trip API", () => {
     expect((await run(["replace", doc.id, "en", file, "--yes"])).code).toBe(0);
     expect(written().map((w) => `${w.method} ${w.path}`)).toEqual([`PUT /api/trip/documents/${doc.id}/files/en`]);
     expect((await run(["replace", doc.id, "es-MX", file, "--yes"])).text).toContain("es-MX is now version 1");
-    expect((await listed())[0].languages.map((l) => l.file?.version)).toEqual([2, 1]);
+    // --note says what changed, with the replacement only.
+    expect((await run(["replace", doc.id, "es-MX", file, "--note", "New map", "--yes"])).code).toBe(0);
+    expect((await listed())[0].changeNote).toBe("New map");
+    await expect(run(["replace", doc.id, "es-MX", file, "--note", "x".repeat(141), "--yes"])).rejects.toThrow(/--note/);
+    await expect(run(["remove", doc.id, "--note", "x"])).rejects.toThrow(/--note is only for replace/);
+    expect((await listed())[0].languages.map((l) => l.file?.version)).toEqual([2, 2]);
 
     // Adding, replacing and removing are for owners: a traveler gets the server's refusal.
     await expect(run(["remove", doc.id, "--yes"], BLAIR)).rejects.toThrow(/not saved \(HTTP 403\)/);

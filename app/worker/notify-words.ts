@@ -176,6 +176,8 @@ const en = {
       body: (title: string) => `${title ? `"${title}"` : "A document"} has a new version. Open it once with signal to keep it on your phone.`,
       digest: (title: string) => `Updated: ${title}`,
     },
+    /** The body of an updated one whose owner said what changed: their line, after the document's title. */
+    changed: (title: string, line: string) => (title ? `"${title}": ${line}` : line),
   },
   /**
    * Planning help found new options on the trip's own sites to search (worker/discovery.ts): one notification for a run, never one
@@ -332,6 +334,7 @@ const esMX: Words = {
       body: (title) => `${title ? `"${title}"` : "Un documento"} tiene una versión nueva. Ábrelo una vez con señal para tenerlo en tu celular.`,
       digest: (title) => `Actualizado: ${title}`,
     },
+    changed: (title, line) => (title ? `"${title}": ${line}` : line),
   },
   explore: {
     found: {

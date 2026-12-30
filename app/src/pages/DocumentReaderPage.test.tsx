@@ -52,6 +52,9 @@ vi.mock("@/components/documents/DocumentPages", async () => {
   };
 });
 
+const sw = vi.hoisted(() => ({ on: true }));
+vi.mock("@/lib/switches", () => ({ useSwitch: (name: string) => name === "document-change-note" && sw.on }));
+
 import DocumentReaderPage from "./DocumentReaderPage";
 import type { PeopleData, PeopleMock } from "@/test/typed-mocks";
 
@@ -87,6 +90,7 @@ beforeEach(() => {
   s.reload.mockReset().mockResolvedValue(undefined);
   s.opened.mockReset();
   s.saved = null;
+  sw.on = true;
   s.list = { documents: null, status: "loading" };
   localStorage.clear();
   resetDocumentsSeen();
@@ -115,6 +119,24 @@ describe("the document reader", () => {
     expect(screen.getByRole("radiogroup", { name: t.documents.reader.language })).toBeTruthy();
     expect(screen.getByRole("button", { name: t.documents.reader.download })).toBeTruthy();
     expect(screen.getByRole("link", { name: t.documents.title })).toBeTruthy();
+  });
+
+  it("says what changed above the pages, as text; nothing without a line or with the switch off (R.11)", async () => {
+    s.fetch.mockResolvedValue(pdf());
+    ready([{ ...both(2), changeNote: "New <b>gate</b>" }]);
+    view();
+    expect(await screen.findByText("What changed: New <b>gate</b>")).toBeTruthy();
+    cleanup();
+    sw.on = false;
+    view();
+    expect(await screen.findByTestId("pages")).toBeTruthy();
+    expect(screen.queryByText(/What changed/)).toBeNull();
+    cleanup();
+    sw.on = true;
+    ready([both(2)]);
+    view();
+    expect(await screen.findByTestId("pages")).toBeTruthy();
+    expect(screen.queryByText(/What changed/)).toBeNull();
   });
 
   it("failed: says so in words, with Retry and Download; Retry asks again", async () => {

@@ -34,6 +34,9 @@ vi.mock("@/lib/toast", () => ({
   toast: Object.assign((m: string) => void toasts.push(m), { success: (m: string) => void toasts.push(m), error: (m: string) => void toasts.push(m) }),
 }));
 
+const sw = vi.hoisted(() => ({ on: true }));
+vi.mock("@/lib/switches", () => ({ useSwitch: (name: string) => name === "document-change-note" && sw.on }));
+
 import { DocumentForm } from "./DocumentForm";
 import type { PeopleData, PeopleMock } from "@/test/typed-mocks";
 
@@ -68,6 +71,7 @@ const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { sta
 beforeEach(() => {
   who.owner = false;
   who.connection = "online";
+  sw.on = true;
   toasts.length = 0;
   sent = [];
   resetDocuments();
@@ -366,5 +370,53 @@ describe("editing", () => {
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(null));
     expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(["DELETE /api/trip/documents/d-pack"]);
     expect(toasts).toEqual([t.documents.form.removed]);
+  });
+});
+
+describe("what changed (R.11)", () => {
+  const field = () => screen.queryByLabelText(t.documents.form.noteLabel);
+  const both: TripDocument = { ...existing, languages: existing.languages.map((l) => ({ ...l, file: existing.languages[0].file })) };
+  const notes = () => sent.filter((x) => x.method === "PUT").map((x) => new URLSearchParams(x.search).get("note"));
+
+  it("is asked only while a file is being replaced: never when adding, for a title, or for a language's first file", async () => {
+    open();
+    await choose("English", pdf("a.pdf"));
+    expect(field()).toBeNull();
+    cleanup();
+    open(existing);
+    fireEvent.change(title("English"), { target: { value: "Another title" } });
+    await choose("Spanish", pdf("first-es.pdf"));
+    expect(field()).toBeNull();
+    await choose("English", pdf("v2.pdf"));
+    expect(field()).toHaveAttribute("maxlength", "140");
+    expect(field()).toHaveAccessibleDescription(t.documents.form.noteHelp);
+    fireEvent.click(screen.getByRole("button", { name: t.documents.form.keepCurrent }));
+    expect(field()).toBeNull();
+  });
+
+  it("sends one line, tidied, with every file of the save", async () => {
+    answer = () => json(both);
+    const onDone = open(both);
+    await choose("English", pdf("v2.pdf"));
+    await choose("Spanish", pdf("v2-es.pdf"));
+    fireEvent.change(field()!, { target: { value: "  New <north>\tentrance  " } });
+    submit();
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(notes()).toEqual(["New <north> entrance", "New <north> entrance"]);
+  });
+
+  it("left empty, sends none; and with the switch off there is no field", async () => {
+    answer = () => json(existing);
+    const onDone = open(existing);
+    await choose("English", pdf("v2.pdf"));
+    fireEvent.change(field()!, { target: { value: "   " } });
+    submit();
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(notes()).toEqual([null]);
+    cleanup();
+    sw.on = false;
+    open(existing);
+    await choose("English", pdf("v2.pdf"));
+    expect(field()).toBeNull();
   });
 });
