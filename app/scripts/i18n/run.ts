@@ -22,6 +22,13 @@ export const LANG = "es-MX";
 export const PROMPT_VERSION = "es-MX-1";
 /** Rows in the same cache that count failed answers per segment: text is the count. No translation is ever read from them. */
 export const FAILED_LANG = `${LANG}:failed`;
+/**
+ * Which checks refused those answers: raise it when the checks (src/shared/facts.ts, ./pipeline.ts) start to accept something they
+ * refused. A count made by earlier checks is no count, so a line left in English for a reason that is gone is sent again.
+ */
+const CHECKS_VERSION = "2";
+export const failureText = (count: number): string => `${CHECKS_VERSION}:${count}`;
+export const failureCount = (text: string): number => (text.startsWith(`${CHECKS_VERSION}:`) ? Number(text.slice(CHECKS_VERSION.length + 1)) || 0 : 0);
 export const BATCH_CHARS = 9000;
 
 export type ModelCall = (wires: Protected[]) => Promise<Record<string, string>>;
@@ -124,9 +131,13 @@ export function assistantCaller(assistant: Assistant, system: string, model?: st
   return assistant === "chatgpt" ? codexCaller(system, model) : claudeCaller(system, model);
 }
 
-/** `--assistant`, which must be a name we know, else the `ASSISTANT` variable as the Worker reads it (unset or misspelt: Claude). */
+/** `--assistant`, which must be a name we know, else the `ASSISTANT` variable as the Worker reads it (unset or misspelt: Claude; `none` is refused). */
 export function pickAssistant(flag: string | undefined, env: Record<string, string | undefined>): Assistant {
-  if (flag === undefined) return assistantOf(env.ASSISTANT);
+  if (flag === undefined) {
+    const set = assistantOf(env.ASSISTANT);
+    if (!set) throw new Error("ASSISTANT is none, so this deployment runs no assistant. Choose one for this run with --assistant claude or --assistant chatgpt.");
+    return set;
+  }
   const named = ASSISTANTS.find((a) => a === flag);
   if (!named) throw new Error(`--assistant must be one of ${ASSISTANTS.join(", ")}`);
   return named;

@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({ approvals: [] as Approval[], me: "Blair" as st
 
 vi.mock("@/lib/clock", () => ({ useNow: () => clock.now, useToday: () => "2026-12-05", onClock: () => () => {}, onWake: () => () => {} }));
 vi.mock("@/lib/people", () => ({
+  useOptionalPeople: () => null,
   usePeople: () => ({
     me: state.me ? { name: state.me, admin: state.admin } : null,
     isMe: (_id?: string, name?: string) => !!state.me && name === state.me,

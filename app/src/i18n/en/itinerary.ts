@@ -113,6 +113,7 @@ export const itinerary = {
       movedTo: (name: string, n: number, total: number) => `${name}: now ${n} of ${total}`,
       changedBy: (who: string) => `Order changed by ${who}`,
       changedBody: "Times and the way between moved stops are estimates until the plan is updated, usually within the hour.",
+      changedBodyLater: "Times and the way between moved stops are estimates until the plan is updated.",
       reset: "Back to the plan's order",
       ghosts: "Dropped or moved away",
       moved: "Moved",

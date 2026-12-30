@@ -8,6 +8,8 @@ import { type ReactNode, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "@/i18n";
 import { ASSISTANT_DISPLAY_NAME } from "@/lib/assistant";
+import { useOptionalPeople } from "@/lib/people";
+import { ASSISTANT_PRODUCTS } from "@/shared/assistants";
 import { ASSISTANT } from "@/shared/plan/people";
 import { Avatar } from "./Avatar";
 import { Dialog } from "./Dialog";
@@ -16,6 +18,8 @@ import { Dialog } from "./Dialog";
 export function AssistantName({ className, avatar = false }: { className?: string; avatar?: boolean }) {
   const [open, setOpen] = useState(false);
   const a = t.common.assistant;
+  // Unknown until the trip's state has loaded, or from an older Worker: the sheet then names no AI.
+  const assistant = useOptionalPeople()?.state?.triage?.assistant;
   return (
     <>
       <button
@@ -43,7 +47,7 @@ export function AssistantName({ className, avatar = false }: { className?: strin
           }
         >
           <div className="flex flex-col gap-3 pb-2 text-copy text-ink-2">
-            <p>{a.who(ASSISTANT_DISPLAY_NAME)}</p>
+            <p>{a.who(ASSISTANT_DISPLAY_NAME, assistant && ASSISTANT_PRODUCTS[assistant])}</p>
             <p>{a.what}</p>
             <p>{a.owner}</p>
           </div>

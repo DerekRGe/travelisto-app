@@ -13,17 +13,18 @@ import type { ContentData, ContentMock, ContentResult, ItemsMock, PeopleData, Pe
 const PUB = "2026-12-05T02:00:00.000Z";
 const H = 3_600_000;
 const clock = vi.hoisted(() => ({ now: 0 }));
-const state = vi.hoisted(() => ({ approvals: [] as Approval[], me: "Blair" as string | null, write: vi.fn(), approve: vi.fn(), changesets: [] as ContentData["changesets"], legacy: false }));
+const state = vi.hoisted(() => ({ approvals: [] as Approval[], me: "Blair" as string | null, write: vi.fn(), approve: vi.fn(), changesets: [] as ContentData["changesets"], legacy: false, triage: undefined as { enabled: boolean; scheduled?: boolean } | undefined }));
 
 vi.mock("@/lib/clock", () => ({ useNow: () => clock.now, useToday: () => "2026-12-05", onClock: () => () => {}, onWake: () => () => {} }));
 vi.mock("@/lib/people", () => ({
+  useOptionalPeople: () => null,
   usePeople: () => ({
     me: state.me ? { name: state.me } : null,
     isMe: (_id?: string, name?: string) => !!state.me && name === state.me,
     isTraveler: !!state.me,
     travelers: ["Alex", "Blair", "Casey"],
     readOnly: false,
-    state: { backlog: [], proposals: [] },
+    state: { backlog: [], proposals: [], triage: state.triage && { running: false, ...state.triage } },
     approvalsFor: (id: string) => state.approvals.filter((a) => a.changeset_id === id),
     commentsFor: () => [],
     approve: state.approve,
@@ -53,6 +54,8 @@ afterEach(() => {
   state.me = "Blair";
   state.write.mockReset();
   state.legacy = false;
+  state.approve.mockReset();
+  state.triage = undefined;
 });
 
 const cs = (over: Partial<Changeset> = {}): Changeset => ({ id: "2026-12-05-01", date: "2026-12-05", title: "Add a stop", backlog_ids: [], affects: [], html: "", published: PUB, ...over });
@@ -160,6 +163,18 @@ describe("ApprovalCard", () => {
     card(cs({ accepted_on: "2026-12-05" }));
     expect(screen.getAllByText("In the plan").length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: /Approve/ })).toBeNull();
+  });
+
+  it.each([
+    ["a change wakes the assistant", { enabled: true }, "That's everyone: Alpha. It goes into the draft shortly."],
+    ["only its schedule runs it", { enabled: false, scheduled: true }, "That's everyone: Alpha. Next, it goes into the draft."],
+  ])("the pick that matches everyone's says when it goes in: %s", (_how, triage, message) => {
+    clock.now = Date.parse(PUB) + H;
+    state.triage = triage;
+    state.approvals = [ans("Alex", "choose", "a"), ans("Casey", "choose", "a")];
+    card(cs({ options: [{ id: "a", title: "Alpha", affects: [] }, { id: "b", title: "Beta", affects: [] }] }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[0]);
+    expect(state.approve).toHaveBeenCalledWith("2026-12-05-01", "choose", undefined, "a", { toast: message });
   });
 
   it("lets me take my answer back while it's open", () => {

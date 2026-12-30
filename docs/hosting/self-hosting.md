@@ -14,7 +14,7 @@ If a step here is wrong, [open an issue](../../CONTRIBUTING.md#reporting-a-probl
 | A **domain** whose DNS is on that Cloudflare account | About US$10 a year, from any registrar or Cloudflare | The app is reached at hostnames you attach to the Worker, and the session cookie needs a parent domain. There is no workers.dev address. |
 | A [Resend](https://resend.com) account | Free for 3,000 emails a month and 100 a day (checked 2026-12-16) | Sends the sign-in codes and invitations. You verify a sending domain in it. |
 | A computer with Node.js and Git | Free | Runs the setup commands. Use the Node version in `app/.nvmrc`. |
-| Optional: a [Claude](https://claude.com) subscription | Your own plan | Runs the "routine" that triages ideas and drafts plans. The app works without it. |
+| Optional: a subscription for an AI assistant, such as [Claude](https://claude.com) | Your own plan | Runs the assistant that triages ideas and drafts plans. Claude works, with a wake-up. ChatGPT runs on a schedule only, and the trip skills there are still being shown. Gemini is untried. The app works without one. |
 | Optional: a Gemini or OpenAI API key | A few US cents per image | Makes a trip's icon. |
 | Optional: a GitHub account | Free | Receives "Send feedback" reports as issues. |
 
@@ -43,12 +43,12 @@ It checks the Node version, signs you in to Cloudflare (`wrangler login`) when y
 - the sender of the sign-in emails (default `Travelisto <signin@mail.example.com>`): it must be on the domain you verified in Resend, so type yours if that is a different one;
 - your email address and name, as the first owner;
 - the photo rule (`open` or `credited`, see [configuration.md](configuration.md));
-- whether you will run the routine;
+- which AI assistant you will run, if any: `no` (the default), `claude`, `chatgpt` or `gemini` (untried). The flag is `--assistant`;
 - your Resend API key, typed hidden. Press Enter to set it later.
 
 Then it creates the D1 database and the R2 bucket, writes your git-ignored `app/wrangler.deploy.jsonc`, applies the migrations, deploys, sets the secrets, and makes your account with the rights to run the platform and make trips. The questions all come at the start; the rest takes about five minutes and needs nothing from you.
 
-- The secrets that should be random (`BETTER_AUTH_SECRET`, `TRIAGE_TOKEN`, `ADMIN_TOKEN`, `LOG_ACTOR_KEY`, and `AGENT_TOKEN` when you use the routine) are made for you and never shown.
+- The secrets that should be random (`BETTER_AUTH_SECRET`, `TRIAGE_TOKEN`, `ADMIN_TOKEN`, `LOG_ACTOR_KEY`, and `AGENT_TOKEN` when you choose an assistant) are made for you and never shown.
 - Your copy of the operator tokens goes to the git-ignored `app/.triage.env`, readable by you only.
 - Tokens are never shared between two deployments. Running setup from the same clone for a second copy (another account or name) makes fresh tokens and sets the first copy's aside in `app/.setup/operator/` until you run setup for that one again.
 - Your answers (never a secret) are kept in the git-ignored `app/.setup/state.json`.
@@ -232,7 +232,7 @@ Backups and exports contain a trip's data, not who may sign in. Memberships, inv
 | **Booking emails**: forward a confirmation and it lands in the trip | Cloudflare Email Routing on a subdomain, one rule to the Worker, the `BOOKINGS_EMAIL` secret | The app says nothing about it |
 | **Notifications**: push, with an email fallback | Web Push keys (`VAPID_*`), and for the fallback Cloudflare Email Sending and `NOTIFY_FROM` | No notifications |
 | **The sign-in check** (Cloudflare Turnstile) | A Turnstile widget; `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET`. Recommended for a public address | No check beyond the code limits |
-| **The routine**: a Claude Code routine that triages ideas, reads booking emails and drafts the plan, through the same checked write path people use | A Claude subscription that can run routines, the routine pointed at your clone and [routine-prompt.md](../development/routine-prompt.md), your `AGENT_TOKEN` (and `ROUTINE_FIRE_URL`, `ROUTINE_FIRE_TOKEN` to wake it after a change; `ASSISTANT` says which AI it is, and is Claude when unset). The Worker holds no Claude key and makes no AI calls. See [trip-skills.md](../development/trip-skills.md) | You plan by hand; everything else works |
+| **The assistant**: it triages ideas, reads booking emails and drafts the plan, through the same checked write path people use | A subscription for the AI you chose, its scheduled task pointed at your clone and [routine-prompt.md](../development/routine-prompt.md), and your `AGENT_TOKEN`. `ASSISTANT` says which AI it is, is Claude when unset, and is `none` for no assistant (setup writes that when you answer `no`; delete `AGENT_TOKEN` too to keep an earlier assistant out). Claude is proven: a Claude Code routine, woken after a change with `ROUTINE_FIRE_URL` and `ROUTINE_FIRE_TOKEN`. ChatGPT runs on a schedule with no wake-up, and running the trip skills there is still being shown. Its task's environment needs `ASSISTANT=chatgpt`, and `AGENT_TOKEN` as an HTTP secret allowed for the portal's hostname only, never pasted in a chat: [routine-prompt.md, "On ChatGPT"](../development/routine-prompt.md#on-chatgpt). Gemini is untried. The Worker holds no AI key and makes no AI calls. See [trip-skills.md](../development/trip-skills.md) | You plan by hand; everything else works |
 | **The trip skills on your computer** | `app/.triage.env` ([below](#run-the-trip-skills-on-your-computer)) | The cloud routine only |
 | **Image keys**: an icon for each trip, made by an image model | `GEMINI_API_KEY`, or `OPENAI_API_KEY` with `IMAGE_PROVIDER=openai`, in the routine's environment only ([configuration.md](configuration.md#the-routines-environment)) | Trips keep a plain seal tile |
 | **Place photos** | `PHOTO_RULE`: `open` (the default) stores uploads and openly licensed photos; `credited` also stores photos found online with credit, source page and date, which is a legal choice you take on | `open` |

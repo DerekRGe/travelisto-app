@@ -7,6 +7,7 @@ import type { BacklogType } from "@/shared/api";
 import { AutoTextarea } from "@/components/AutoTextarea";
 import { Disclosure } from "@/components/Disclosure";
 import { tripSettings } from "@/shared/trip-settings";
+import { ASSISTANT_DISPLAY_NAME, assistantRuns } from "@/lib/assistant";
 import { useDraft } from "@/lib/drafts";
 import { useItineraryCities } from "@/lib/items";
 import { isImeComposing } from "@/lib/keys";
@@ -131,7 +132,9 @@ export function BacklogComposer({ onAdded, bare, initialText, autoFocus, heading
         ...(titleDerived ? { title_derived: true } : {}),
         ...(preview ? { preview_title: preview.title, preview_description: preview.description, preview_image: preview.image, preview_site: preview.site } : {}),
       });
-      toast.success(people.state?.triage?.enabled ? c.addedAuto : c.addedManual);
+      const triage = people.state?.triage;
+      const runs = assistantRuns(triage);
+      toast.success(!triage ? c.addedOnly : runs === "woken" ? c.addedAuto : runs === "scheduled" ? c.addedScheduled(ASSISTANT_DISPLAY_NAME) : c.addedManual);
       reset();
       onAdded?.();
     } catch {

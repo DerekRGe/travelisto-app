@@ -9,7 +9,7 @@
  *   1. node       the Node version in .nvmrc; installs the packages when node_modules is missing
  *   2. login      Wrangler is signed in (`wrangler whoami`), else runs `wrangler login`; picks the account when there are several
  *   3. answers    the few answers it cannot guess: the portal's hostname, the sign-in email sender, the first owner, the photo rule,
- *                 and whether the routine is used. Kept (no secrets) in the git-ignored .setup/state.json for the next run
+ *                 and which assistant is used, if any. Kept (no secrets) in the git-ignored .setup/state.json for the next run
  *   4. config     writes the git-ignored wrangler.deploy.jsonc from wrangler.example.jsonc (or updates the one there)
  *   5. resources  the D1 database and the R2 bucket, named from a prefix; an existing one of that name is reused
  *   6. migrate    `npm run db:migrate:remote` with WRANGLER_CONFIG (applies only what is new); its long tables are shown only when it fails
@@ -32,7 +32,8 @@
  *   --owner-email <email>    [ownerEmail]   SETUP_OWNER_EMAIL   the first owner
  *   --owner-name <name>      [ownerName]    SETUP_OWNER_NAME    default: the address's local part
  *   --photo-rule open|credited [photoRule]  SETUP_PHOTO_RULE    default open (docs/hosting/configuration.md)
- *   --routine / --no-routine [routine]      SETUP_ROUTINE=yes|no  make the routine's AGENT_TOKEN (default no)
+ *   --assistant <name>       [assistant]    SETUP_ASSISTANT     no|claude|chatgpt|gemini (default no; gemini is untried). One that is
+ *                            chosen gets its AGENT_TOKEN. --routine, SETUP_ROUTINE=yes and [routine] still mean claude; --no-routine means no
  *   --account-id <id>        [accountId]    CLOUDFLARE_ACCOUNT_ID  the Cloudflare account, when the login sees several
  *   --wrangler-config <file>                WRANGLER_CONFIG     default wrangler.deploy.jsonc
  *   --redeploy               deploy even when this commit is already deployed
@@ -40,7 +41,7 @@
  *   --yes, -y                ask nothing: a missing answer stops with the flag that gives it
  *   --allow-tracked-config   write a configuration git tracks (the upstream maintainer's wrangler.jsonc is refused without it)
  * Secrets come from the environment or a hidden prompt, never from a flag or the --config file: RESEND_API_KEY, and optionally
- * GEMINI_API_KEY or OPENAI_API_KEY (the routine's image key: written to app/.triage.env only, never to the Worker).
+ * GEMINI_API_KEY or OPENAI_API_KEY (the assistant's image key: written to app/.triage.env only, never to the Worker).
  *
  * Every command is started without a shell, and a secret only ever travels on a child's standard input. Every effect goes through
  * `Deps`, so scripts/setup.test.ts runs the whole thing against a stand-in Wrangler and touches no account.
@@ -53,6 +54,7 @@ import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { applyEdits, findNodeAtLocation, type JSONPath, type Node as JsonNode, modify, type ParseError, parseTree, printParseErrorCode } from "jsonc-parser";
+import { type Assistant, ASSISTANTS, NO_ASSISTANT } from "../src/shared/assistants";
 
 // ---- answers --------------------------------------------------------------------------------------------------------------------
 
@@ -77,7 +79,8 @@ export interface Answers {
   ownerEmail: string;
   ownerName: string;
   photoRule: "open" | "credited";
-  routine: boolean;
+  /** Which AI runs the assistant, or none. */
+  assistant: Assistant | "no";
   accountId?: string;
 }
 type Key = keyof Answers;
@@ -95,6 +98,8 @@ interface Question {
   /** An error message, or null when the value is good. */
   check: (v: string, a: Partial<Answers>) => string | null;
 }
+
+const CHOICES = ["no", ...ASSISTANTS] as const;
 
 export const QUESTIONS: Question[] = [
   {
@@ -165,16 +170,18 @@ export const QUESTIONS: Question[] = [
     check: (v) => (v === "open" || v === "credited" ? null : "open or credited"),
   },
   {
-    key: "routine",
-    flag: "--routine",
-    env: "SETUP_ROUTINE",
-    ask: "Will you run the Claude Code routine (a Claude subscription)? yes or no",
+    key: "assistant",
+    flag: "--assistant",
+    env: "SETUP_ASSISTANT",
+    ask: "Which AI assistant will you run, if any? no, claude (a Claude subscription), chatgpt, or gemini (untried)",
     guess: () => "no",
-    check: (v) => (/^(yes|no)$/.test(v) ? null : "yes or no"),
+    check: (v) => ((CHOICES as readonly string[]).includes(v) ? null : `one of ${CHOICES.join(", ")}`),
   },
 ];
 
-const ANSWER_KEYS = new Set<string>([...QUESTIONS.map((q) => q.key), "accountId"]);
+/** `routine` (yes or no) is the older way to say `assistant` (claude or no): scripts, answers files and saved answers still use it. */
+type GivenKey = Key | "routine";
+const ANSWER_KEYS = new Set<string>([...QUESTIONS.map((q) => q.key), "accountId", "routine"]);
 
 // ---- arguments ----------------------------------------------------------------------------------------------------------------
 
@@ -186,12 +193,12 @@ export interface Options {
   redeploy: boolean;
   skipChecks: boolean;
   help: boolean;
-  given: Partial<Record<Key, string>>;
+  given: Partial<Record<GivenKey, string>>;
 }
 
 export function parseArgs(argv: string[]): Options {
   const o: Options = { yes: false, allowTrackedConfig: false, redeploy: false, skipChecks: false, help: false, given: {} };
-  const byFlag = new Map(QUESTIONS.filter((q) => q.key !== "routine").map((q) => [q.flag, q.key]));
+  const byFlag = new Map(QUESTIONS.map((q) => [q.flag, q.key]));
   byFlag.set("--account-id", "accountId");
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -217,12 +224,12 @@ export function parseArgs(argv: string[]): Options {
 }
 
 /** The answers in a --config file: JSON, the answer names only. A secret there is refused: it belongs in the environment. */
-export function readAnswersFile(text: string): Partial<Record<Key, string>> {
+export function readAnswersFile(text: string): Partial<Record<GivenKey, string>> {
   const data = JSON.parse(text) as Record<string, unknown>;
-  const out: Partial<Record<Key, string>> = {};
+  const out: Partial<Record<GivenKey, string>> = {};
   for (const [k, v] of Object.entries(data)) {
     if (!ANSWER_KEYS.has(k)) throw new Error(`--config: unknown answer "${k}" (known: ${[...ANSWER_KEYS].join(", ")}). Secrets come from the environment, never from this file.`);
-    out[k as Key] = typeof v === "boolean" ? (v ? "yes" : "no") : String(v);
+    out[k as GivenKey] = typeof v === "boolean" ? (v ? "yes" : "no") : String(v);
   }
   return out;
 }
@@ -266,7 +273,8 @@ export class SetupError extends Error {}
 // ---- files -------------------------------------------------------------------------------------------------------------------
 
 export interface State {
-  answers: Partial<Answers>;
+  /** `routine` is what a run before `assistant` saved. */
+  answers: Partial<Answers> & { routine?: boolean };
   d1Id?: string;
   /** `<commit>:<configuration hash>` of the last deploy that finished. */
   deployed?: string;
@@ -386,7 +394,7 @@ export const GENERATED: { name: string; bytes: number; local?: string; when?: (a
   { name: "TRIAGE_TOKEN", bytes: 32, local: "TRIAGE_TOKEN" },
   { name: "ADMIN_TOKEN", bytes: 32, local: "TRIP_ADMIN_TOKEN" },
   { name: "LOG_ACTOR_KEY", bytes: 32 },
-  { name: "AGENT_TOKEN", bytes: 32, local: "AGENT_TOKEN", when: (a) => a.routine },
+  { name: "AGENT_TOKEN", bytes: 32, local: "AGENT_TOKEN", when: (a) => a.assistant !== "no" },
 ];
 
 // ---- the steps --------------------------------------------------------------------------------------------------------------------
@@ -400,6 +408,8 @@ export interface Ctx {
   configFile: string;
   /** For every wrangler and npm child: the chosen account, no metrics. */
   childEnv: Record<string, string>;
+  /** "No assistant" was never chosen, only assumed, and the configuration says nothing: it is left so, or a Claude wired by hand would stop. */
+  assistantAssumed: boolean;
 }
 
 const wrangler = (deps: Deps) => join(deps.appDir, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
@@ -464,16 +474,59 @@ export async function stepLogin(deps: Deps, opts: Options): Promise<{ id: string
   return who.accounts ?? [];
 }
 
+const OF_ROUTINE: Record<string, string> = { yes: "claude", no: "no" };
+
+/**
+ * The assistant named on this run (flag, then environment, then --config file), under its own name or the older `routine` one; undefined
+ * when neither is given. The two names saying different things is refused: setup cannot tell which one is meant.
+ */
+function givenAssistant(deps: Deps, opts: Options, file: Partial<Record<GivenKey, string>>): string | undefined {
+  const sources = [
+    { newer: ["--assistant", opts.given.assistant], older: [opts.given.routine === "no" ? "--no-routine" : "--routine", opts.given.routine] },
+    { newer: ["SETUP_ASSISTANT", deps.env.SETUP_ASSISTANT], older: ["SETUP_ROUTINE", deps.env.SETUP_ROUTINE] },
+    { newer: ['"assistant" in the --config file', file.assistant], older: ['"routine" in the --config file', file.routine] },
+  ].map(({ newer: [newName, newValue], older: [oldName, oldValue] }) => {
+    const older = oldValue?.trim() || undefined;
+    if (older && !OF_ROUTINE[older]) throw new SetupError(`${oldName} ${older}: yes or no.`);
+    return { newName, newer: newValue?.trim().toLowerCase() || undefined, oldName, older: older ? OF_ROUTINE[older] : undefined };
+  });
+  for (const a of sources)
+    for (const b of sources)
+      if (a.newer && b.older && a.newer !== b.older) throw new SetupError(`${b.oldName} means ${b.older}, but ${a.newName} says ${a.newer}: they disagree. Leave one of them out.`);
+  for (const s of sources) if (s.newer ?? s.older) return s.newer ?? s.older;
+  return undefined;
+}
+
+/**
+ * The assistant already chosen: what the deployment's configuration says (a host may have set `ASSISTANT` there by hand), else the last
+ * run's answer.
+ */
+function priorAssistant(state: State, configured: string | undefined): string | undefined {
+  const set = configured?.trim().toLowerCase();
+  const inFile = set === NO_ASSISTANT ? "no" : ASSISTANTS.find((a) => a === set);
+  return inFile ?? state.answers.assistant ?? (state.answers.routine === undefined ? undefined : state.answers.routine ? "claude" : "no");
+}
+
 /** Every answer: flag, then environment, then --config file, then the last run's, then a question (or the default with --yes). */
-export async function stepAnswers(deps: Deps, opts: Options, state: State, file: Partial<Record<Key, string>>, accounts: { id: string; name: string }[]): Promise<Answers> {
+export async function stepAnswers(
+  deps: Deps,
+  opts: Options,
+  state: State,
+  file: Partial<Record<GivenKey, string>>,
+  accounts: { id: string; name: string }[],
+  configured?: string,
+): Promise<Answers> {
   const a: Partial<Answers> = {};
   const setAnswer = (k: Key, v: string) => {
-    (a as Record<string, unknown>)[k] = k === "routine" ? v === "yes" : v.trim();
+    (a as Record<string, unknown>)[k] = v.trim();
   };
   const ask = !opts.yes && deps.io.interactive;
   for (const q of QUESTIONS) {
     const prior = state.answers[q.key];
-    const given = opts.given[q.key] ?? (deps.env[q.env]?.trim() || undefined) ?? file[q.key] ?? (prior === undefined ? undefined : typeof prior === "boolean" ? (prior ? "yes" : "no") : String(prior));
+    const given =
+      q.key === "assistant"
+        ? (givenAssistant(deps, opts, file) ?? priorAssistant(state, configured))
+        : (opts.given[q.key] ?? (deps.env[q.env]?.trim() || undefined) ?? file[q.key] ?? (prior === undefined ? undefined : String(prior)));
     let v = given === undefined ? undefined : q.key === "portalHost" || q.key === "cookieDomain" || q.key === "ownerEmail" ? given.toLowerCase() : given;
     if (v === undefined) {
       const guess = q.guess?.(a);
@@ -481,9 +534,10 @@ export async function stepAnswers(deps: Deps, opts: Options, state: State, file:
         for (;;) {
           const typed = (await deps.io.ask(`${q.ask}${guess ? ` [${guess}]` : ""}: `)).trim();
           const candidate = typed || guess || "";
-          const err = candidate ? q.check(q.key === "routine" ? candidate.toLowerCase().replace(/^y$/, "yes").replace(/^n$/, "no") : candidate, a) : "an answer is needed";
+          const answer = q.key === "assistant" ? candidate.toLowerCase().replace(/^n$/, "no") : candidate;
+          const err = answer ? q.check(answer, a) : "an answer is needed";
           if (!err) {
-            v = q.key === "routine" ? candidate.toLowerCase().replace(/^y$/, "yes").replace(/^n$/, "no") : candidate;
+            v = answer;
             break;
           }
           deps.io.log(`  ${err}`);
@@ -516,7 +570,22 @@ export async function stepAnswers(deps: Deps, opts: Options, state: State, file:
 export const names = (a: Answers) => ({ workerName: a.prefix, dbName: `${a.prefix}-db`, bucketName: `${a.prefix}-files` });
 
 export function configVars(a: Answers): Record<string, string> {
-  return { COOKIE_DOMAIN: a.cookieDomain, PORTAL_HOST: a.portalHost, SIGN_IN_FROM: a.signInFrom, PHOTO_RULE: a.photoRule, D1_QUERY_LIMIT: "1000" };
+  // Claude is what an unset ASSISTANT means, so it is not written. "No assistant" is written, or it would read as Claude.
+  const assistant: Record<string, string> = a.assistant === "claude" ? {} : { ASSISTANT: a.assistant === "no" ? NO_ASSISTANT : a.assistant };
+  return { COOKIE_DOMAIN: a.cookieDomain, PORTAL_HOST: a.portalHost, SIGN_IN_FROM: a.signInFrom, PHOTO_RULE: a.photoRule, D1_QUERY_LIMIT: "1000", ...assistant };
+}
+
+/** The `ASSISTANT` variable a configuration sets, if any. */
+export function configAssistant(text: string): string | undefined {
+  const node = findNodeAtLocation(parseConfig(text), ["vars", "ASSISTANT"]);
+  return node && typeof node.value === "string" ? node.value : undefined;
+}
+
+/** `text` without its `ASSISTANT` variable, unless that already says Claude. */
+function withoutOtherAssistant(text: string): string {
+  const set = configAssistant(text);
+  if (set === undefined || set === "claude") return text;
+  return applyEdits(text, modify(text, ["vars", "ASSISTANT"], undefined, { formattingOptions: { insertSpaces: true, tabSize: 2, eol: "\n" } }));
 }
 
 /** Writes the configuration with what is known now (a made-up database id until the database exists). */
@@ -530,7 +599,9 @@ export function stepConfig(c: Ctx): void {
     throw new SetupError(
       `${c.configFile} names account_id ${fileAccount}, but setup is working on account ${c.answers.accountId}, and Wrangler would use the file's. Remove that account_id line (or set it to ${c.answers.accountId}), or run setup with --account-id ${fileAccount}, then run setup again.`,
     );
-  const text = renderConfig(base, { ...names(c.answers), dbId: c.state.d1Id ?? EXAMPLE_D1_ID, region: PLACEMENT[c.answers.location], vars: configVars(c.answers) });
+  const { ASSISTANT, ...rest } = configVars(c.answers);
+  const vars: Record<string, string> = ASSISTANT && !c.assistantAssumed ? { ...rest, ASSISTANT } : rest;
+  const text = renderConfig(ASSISTANT ? base : withoutOtherAssistant(base), { ...names(c.answers), dbId: c.state.d1Id ?? EXAMPLE_D1_ID, region: PLACEMENT[c.answers.location], vars });
   if (!existsSync(file) || readFileSync(file, "utf8") !== text) writeFileSync(file, text);
   c.deps.io.log(`  config: ${c.configFile}`);
 }
@@ -666,7 +737,8 @@ export async function stepResendKey(c: Ctx): Promise<string | undefined> {
   return (await c.deps.io.ask("Resend API key (sending only; nothing shows as you type, Enter to set it later): ", { secret: true })).trim() || undefined;
 }
 
-export async function stepSecrets(c: Ctx, resendKey?: string): Promise<void> {
+/** Returns the names of the secrets the Worker already had. */
+export async function stepSecrets(c: Ctx, resendKey?: string): Promise<Set<string>> {
   const listed = cf(c, ["secret", "list", "--format", "json"]);
   if (listed.status !== 0) throw new SetupError(`wrangler secret list failed: ${listed.stderr.trim().slice(0, 400)}`);
   const have = new Set((wranglerJson(listed.stdout) as { name: string }[]).map((s) => s.name));
@@ -697,7 +769,7 @@ export async function stepSecrets(c: Ctx, resendKey?: string): Promise<void> {
     if (resendKey) put.RESEND_API_KEY = resendKey;
     else c.deps.io.log("  RESEND_API_KEY: not set. Sign-in cannot send codes until it is: run `npm run setup` again and type it when asked (with --yes, put RESEND_API_KEY in the environment).");
   }
-  // The routine's image key lives in the routine's environment only, never in the Worker (docs/hosting/self-hosting.md, optional extras).
+  // The assistant's image key lives in its own environment only, never in the Worker (docs/hosting/self-hosting.md, optional extras).
   for (const k of ["GEMINI_API_KEY", "OPENAI_API_KEY"]) {
     const v = c.deps.env[k]?.trim();
     if (v && local.get(k) !== v) toLocal[k] = v;
@@ -725,11 +797,12 @@ export async function stepSecrets(c: Ctx, resendKey?: string): Promise<void> {
   }
   if (!setting.length) {
     c.deps.io.log("  secrets: all set already");
-    return;
+    return have;
   }
   c.deps.io.log(`  secrets: set ${setting.join(", ")}${have.size ? `; already there: ${[...have].sort().join(", ")}` : ""}`);
   const copied = Object.keys(toLocal).filter((k) => GENERATED.some((g) => g.local === k));
   if (copied.length) c.deps.io.log(`  your copy of ${copied.join(", ")} is in app/${OPERATOR_ENV} (git-ignored, readable by you only); keep it in a password manager too`);
+  return have;
 }
 
 /** What the owner step's done-mark names: the database it wrote to and the address, so a new prefix or a recreated database makes the owner again. */
@@ -747,7 +820,33 @@ export function stepOwner(c: Ctx): void {
   saveState(c);
 }
 
-export function nextSteps(a: Answers, workerName: string): string[] {
+const ASSISTANT_STEP: Record<Assistant, (a: Answers) => string> = {
+  claude: () => "The Claude Code routine: put AGENT_TOKEN and PORTAL_URL from app/.triage.env in the routine's environment (docs/development/routine-prompt.md).",
+  chatgpt: (a) =>
+    `ChatGPT: in its scheduled task's environment, set ASSISTANT=chatgpt and PORTAL_URL (from app/.triage.env), and add AGENT_TOKEN as an HTTP secret allowed for ${a.portalHost} only. Never paste the token in a chat (docs/development/routine-prompt.md, "On ChatGPT"). Nothing wakes it: it runs on its own schedule. Running the trip skills there is still being shown.`,
+  gemini: () => "Gemini: untried. AGENT_TOKEN and PORTAL_URL are in app/.triage.env. Nothing wakes it: it would run on its own schedule.",
+};
+
+/** The secrets that let an assistant in: its token, and what wakes Claude. Setup never deletes one by itself. */
+const ASSISTANT_SECRETS = ["AGENT_TOKEN", "ROUTINE_FIRE_URL", "ROUTINE_FIRE_TOKEN"];
+
+/** `value` as one word of a POSIX shell command. */
+const shellWord = (value: string): string => (/^[A-Za-z0-9_./-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`);
+
+/** What to say when no assistant was chosen but the Worker still holds an earlier one's secrets. */
+function leftoverSteps(a: Answers, secrets: ReadonlySet<string>, configFile: string, assumed: boolean): string[] {
+  // The account is named as setup's own commands name it (childEnv).
+  const account = a.accountId ? `CLOUDFLARE_ACCOUNT_ID=${shellWord(a.accountId)} ` : "";
+  const left = a.assistant === "no" ? ASSISTANT_SECRETS.filter((n) => secrets.has(n)) : [];
+  if (!left.length) return [];
+  if (assumed) return ["Setup was never told which assistant you run, and the Worker holds an assistant's secrets, so it was left as it is: Claude, if you set that up by hand. Say which with `npm run setup -- --assistant claude`, or turn it off with `--assistant no`."];
+  return [
+    "You chose no assistant, so nothing wakes one. The Worker keeps the secrets of one set up earlier, and with AGENT_TOKEN it can still work on your trips. To stop that, run from app/:",
+    ...left.map((n) => `  ${account}npx wrangler secret delete ${n} --config ${shellWord(configFile)}`),
+  ];
+}
+
+export function nextSteps(a: Answers, workerName: string, secrets: ReadonlySet<string>, configFile: string, assistantAssumed = false): string[] {
   const mailDomain = (a.signInFrom.match(/<([^>]+)>\s*$/)?.[1] ?? a.signInFrom).split("@")[1];
   return [
     "",
@@ -757,7 +856,8 @@ export function nextSteps(a: Answers, workerName: string): string[] {
     `  2. In Resend, add and verify the sending domain ${mailDomain}: "Sign in to Cloudflare" there adds the DNS records for you, or add them by hand. Wait for "verified".`,
     `  3. Check it: https://${a.portalHost}/api/health answers once the address is attached. A certificate or "unsupported protocol" error in the first minutes is Cloudflare still issuing the certificate: wait and reload.`,
     `  4. Sign in at https://${a.portalHost} as ${a.ownerEmail} with the emailed code, and make your first trip there (New trip).`,
-    ...(a.routine ? ["  5. The routine: put AGENT_TOKEN and PORTAL_URL from app/.triage.env in the routine's environment (docs/development/routine-prompt.md)."] : []),
+    ...(a.assistant === "no" ? [] : [`  5. ${ASSISTANT_STEP[a.assistant](a)}`]),
+    ...leftoverSteps(a, secrets, configFile, assistantAssumed),
     "Run `npm run setup` again at any time: it skips what is done. Optional extras (notifications, booking emails, the sign-in check): docs/hosting/self-hosting.md, \"Optional extras\".",
   ];
 }
@@ -822,10 +922,14 @@ async function runSteps(opts: Options, configFile: string, deps: Deps): Promise<
   const accounts = await stepLogin(deps, opts);
   deps.io.log("3. Answers");
   const state = loadState(deps.appDir);
-  const answers = await stepAnswers(deps, opts, state, file, accounts);
+  const configPath = join(deps.appDir, configFile);
+  const configured = existsSync(configPath) ? configAssistant(readFileSync(configPath, "utf8")) : undefined;
+  const chosenNow = givenAssistant(deps, opts, file) !== undefined || (!opts.yes && deps.io.interactive && priorAssistant(state, configured) === undefined);
+  const answers = await stepAnswers(deps, opts, state, file, accounts, configured);
+  const assistantAssumed = answers.assistant === "no" && !chosenNow && existsSync(configPath) && configured?.trim().toLowerCase() !== NO_ASSISTANT;
   state.answers = answers;
   const childEnv: Record<string, string> = { WRANGLER_SEND_METRICS: "false", ...(answers.accountId ? { CLOUDFLARE_ACCOUNT_ID: answers.accountId } : {}) };
-  const c: Ctx = { deps, opts, state, answers, configFile, childEnv };
+  const c: Ctx = { deps, opts, state, answers, configFile, childEnv, assistantAssumed };
   saveState(c);
   deps.io.log("4. Configuration");
   stepConfig(c);
@@ -837,10 +941,10 @@ async function runSteps(opts: Options, configFile: string, deps: Deps): Promise<
   deps.io.log("7. Deploy");
   stepDeploy(c);
   deps.io.log("8. Secrets");
-  await stepSecrets(c, resendKey);
+  const secrets = await stepSecrets(c, resendKey);
   deps.io.log("9. First owner");
   stepOwner(c);
-  for (const line of nextSteps(answers, names(answers).workerName)) deps.io.log(line);
+  for (const line of nextSteps(answers, names(answers).workerName, secrets, configFile, assistantAssumed)) deps.io.log(line);
   return 0;
 }
 

@@ -2,7 +2,7 @@
  * Roadmap 5.2: the trip skills (.claude/skills/trip-*) name no money amount and stay short, and trip-neutral reads them. Issue 83:
  * the size limit is per file, and every reference file can be reached from its SKILL.md. A failure lists each problem with how to fix it.
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, lstatSync, mkdtempSync, readdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -22,7 +22,9 @@ describe("trip skills", () => {
     expect(skills).not.toHaveLength(0);
     for (const s of skills) {
       expect(existsSync(join(links, s, "SKILL.md")), fix(s)).toBe(true);
-      expect(realpathSync(join(links, s)), fix(s)).toBe(realpathSync(join(REPO_ROOT, SKILLS_DIR, s)));
+      expect(lstatSync(join(links, s)).isSymbolicLink(), fix(s)).toBe(true);
+      // The text of the link: an absolute one works only on the machine that made it.
+      expect(readlinkSync(join(links, s)), fix(s)).toBe(`../../${SKILLS_DIR}/${s}`);
     }
     expect(readdirSync(links).filter((f) => f !== ".DS_Store").sort(), "a skill was removed or renamed: delete its link in .agents/skills too").toEqual(skills);
   });

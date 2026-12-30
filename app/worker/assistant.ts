@@ -6,15 +6,17 @@
  *   chatgpt  a schedule in Codex Cloud. No web request can start it, so the Worker sends none: its schedule does the work alone
  *   gemini   an Antigravity cloud automation. No documented web request starts it, so none is sent either
  *
+ *   none     no assistant: nothing is sent, and the app says the owner adds new ideas. Only the exact word means this
+ *
  * Why each is so: docs/development/architecture.md → "Which agent can run the assistant". A misspelt name is Claude rather than no
  * wake-up, so a typo never quietly stops the wake-ups of a copy that had them. A Claude address and token left behind after a change
  * of assistant are not used.
  *
  *   wakeRequest(env, "New work is waiting in the queue.")   // { url, init } for fetch, or null: nothing to send
  */
-export const ASSISTANTS = ["claude", "chatgpt", "gemini"] as const;
-export type Assistant = (typeof ASSISTANTS)[number];
-export const DEFAULT_ASSISTANT: Assistant = "claude";
+import { type Assistant, assistantOf } from "../src/shared/assistants";
+
+export { ASSISTANTS, type Assistant, assistantOf } from "../src/shared/assistants";
 
 /** The settings read here (worker/env.ts). Its own shape, not `Env`, so the command-line tools can import this file too. */
 export interface WakeEnv {
@@ -26,12 +28,6 @@ export interface WakeRequest {
   url: string;
   init: { method: "POST"; headers: Record<string, string>; body: string };
 }
-
-/** The setting as the Worker reads it. */
-export const assistantOf = (raw: unknown): Assistant => {
-  const name = typeof raw === "string" ? raw.trim().toLowerCase() : "";
-  return ASSISTANTS.find((a) => a === name) ?? DEFAULT_ASSISTANT;
-};
 
 /** The request that starts each assistant with `text`, or null when it has none or its settings are missing. */
 const WAKE: Record<Assistant, (env: WakeEnv, text: string) => WakeRequest | null> = {
@@ -55,6 +51,9 @@ const WAKE: Record<Assistant, (env: WakeEnv, text: string) => WakeRequest | null
   gemini: () => null,
 };
 
-export const wakeRequest = (env: WakeEnv, text: string): WakeRequest | null => WAKE[assistantOf(env.ASSISTANT)](env, text);
+export const wakeRequest = (env: WakeEnv, text: string): WakeRequest | null => {
+  const assistant = assistantOf(env.ASSISTANT);
+  return assistant ? WAKE[assistant](env, text) : null;
+};
 /** Whether a change can wake the assistant here. False: it runs on its own schedule only, or not at all. */
 export const canWake = (env: WakeEnv): boolean => wakeRequest(env, "") !== null;

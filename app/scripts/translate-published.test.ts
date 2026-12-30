@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FIXTURE_ROOT } from "./content-root";
 import { hashOf } from "./i18n/segments";
 import { collect } from "./i18n/segments";
-import { PROMPT_VERSION, type ModelCall } from "./i18n/run";
+import { FAILED_LANG, failureText, PROMPT_VERSION, type ModelCall } from "./i18n/run";
 import { NO_TRIP_TERMS, starterGlossary } from "./i18n/glossary";
 import { writeClaim } from "./run-claim";
 import { parseArgs, run } from "./translate-published";
@@ -195,6 +195,46 @@ describe("translate-published", () => {
     const family = engine.state.stored.get("3/es-MX/family")!;
     expect(JSON.parse(family.text)).toEqual(english("family"));
     expect(Number(family.untranslated)).toBeGreaterThan(0);
+  });
+
+  it("a line refused twice is left in English, unless earlier checks refused it: then it is sent again", async () => {
+    const line = collect([english("content")], PROMPT_VERSION)[0];
+    const sent = async (count: string) => {
+      const engine = fakeEngine();
+      engine.state.cache.set(`${FAILED_LANG}|${line.hash}`, count);
+      const wires: string[][] = [];
+      const r = await cli([], engine, marking(wires));
+      return { left: /(\d+) left in English: their answers failed/.exec(r.text)?.[1], translated: engine.state.cache.has(`es-MX|${line.hash}`) };
+    };
+    expect(await sent(failureText(2))).toEqual({ left: "1", translated: false });
+    expect(await sent("2")).toEqual({ left: undefined, translated: true }); // written before the counts said which checks they were from
+  });
+
+  it("refuses ASSISTANT=none without --assistant before anything is asked or sent", async () => {
+    const engine = fakeEngine();
+    const sent: string[][] = [];
+    await expect(cli([], engine, marking(sent), { env: { ASSISTANT: "none" } })).rejects.toThrow(/--assistant/);
+    expect(engine.state.calls).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it("counts each refused answer in the cache, and after two does not send the line again", async () => {
+    const engine = fakeEngine();
+    const sent: string[] = [];
+    // Answers nothing, so every line sent is refused.
+    const silent: (s: string, m?: string) => ModelCall = () => async (wires) => {
+      sent.push(...wires.map((w) => w.wire));
+      return {};
+    };
+    const once = () => cli(["--limit", "1"], engine, silent);
+    await once();
+    expect([...engine.state.cache.values()]).toEqual([failureText(1)]);
+    await once();
+    expect([...engine.state.cache.values()]).toEqual([failureText(2)]);
+    await once();
+    expect(sent).toHaveLength(3);
+    expect(sent[1]).toBe(sent[0]);
+    expect(sent[2]).not.toBe(sent[0]);
   });
 
   it("--limit translates at most that many segments", async () => {

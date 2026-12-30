@@ -158,7 +158,7 @@ describe("which assistant is woken (ASSISTANT, roadmap G.2)", () => {
     expect(JSON.parse(String(askedFor()[0][1]?.body))).toEqual({ text: "Retry: some items have been stuck in triage for over 2 hours." });
   });
 
-  it.each(["chatgpt", "gemini"])("%s: no wake-up is set and nothing is sent, even with Claude's address and token still there", async (assistant) => {
+  it.each(["chatgpt", "gemini", "none", " NONE "])("%j: no wake-up is set and nothing is sent, even with Claude's address and token still there", async (assistant) => {
     h.env.ASSISTANT = assistant;
     expect((await h.call("POST", "/api/backlog", { type: "idea", title: "Tram museum" })).status).toBe(201);
     expect(nudges).toBe(0);

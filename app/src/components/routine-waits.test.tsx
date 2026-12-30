@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({ now: 0, bookings: [] as NonNullable<PeopleData
 vi.mock("@/lib/clock", () => ({ useNow: () => state.now, onClock: () => () => {}, onWake: () => () => {} }));
 vi.mock("@/lib/items", () => ({ useItemIndex: () => new Map([["hotel-1", { name_en: "Harbour Hotel" }]]) } satisfies ItemsMock));
 vi.mock("@/lib/people", () => ({
+  useOptionalPeople: () => null,
   usePeople: () => ({
     isFamily: false,
     emails: state.emails,

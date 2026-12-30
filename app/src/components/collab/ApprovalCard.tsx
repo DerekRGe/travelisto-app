@@ -14,7 +14,7 @@ import { Disclosure } from "@/components/Disclosure";
 import { DocContent } from "@/components/DocContent";
 import { Seal } from "@/components/StatusBadge";
 import { fmtDate, timeAgo } from "@/lib/dates";
-import { ASSISTANT_DISPLAY_NAME } from "@/lib/assistant";
+import { ASSISTANT_DISPLAY_NAME, assistantRuns } from "@/lib/assistant";
 import { KIND_META, useItemIndex } from "@/lib/items";
 import { useNow } from "@/lib/clock";
 import { usePeople } from "@/lib/people";
@@ -186,7 +186,7 @@ export function ApprovalCard({ cs }: { cs: Changeset }) {
     const sameAsMe = others.filter((name) => st.picks?.get(optionId)?.includes(name));
     const notYet = others.filter((name) => !st.approved.includes(name));
     const title = cs.options.find((o) => o.id === optionId)?.title ?? "";
-    const message = sameAsMe.length === others.length ? a.pickedAll(title) : notYet.length ? a.pickedWaiting(listNames(notYet)) : a.pickedSplit;
+    const message = sameAsMe.length === others.length ? (assistantRuns(people.state?.triage) === "woken" ? a.pickedAll : a.pickedAllLater)(title) : notYet.length ? a.pickedWaiting(listNames(notYet)) : a.pickedSplit;
     try {
       await people.approve(cs.id, "choose", undefined, optionId, { toast: message });
     } catch {

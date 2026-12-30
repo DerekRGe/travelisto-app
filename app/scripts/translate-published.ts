@@ -28,7 +28,7 @@ import { fileURLToPath } from "node:url";
 import { withClaim } from "./run-claim";
 import { applyOverrides, toTranslate, usableCached } from "./i18n/pipeline";
 import { type ApiConfig, ApiError, headersFor } from "./import/api";
-import { assistantCaller, FAILED_LANG, LANG, type ModelCall, pickAssistant, PROMPT_VERSION, runBatches, systemPrompt } from "./i18n/run";
+import { assistantCaller, FAILED_LANG, failureCount, failureText, LANG, type ModelCall, pickAssistant, PROMPT_VERSION, runBatches, systemPrompt } from "./i18n/run";
 import { applyTranslations, collect } from "./i18n/segments";
 import { glossaryFor, tripGlossaryPath } from "./i18n/glossary";
 
@@ -173,7 +173,7 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
   let failures = new Map<string, number>();
   try {
     cache = new Map((await api.cache(args.lang)).map((r) => [r.hash, r.text]));
-    failures = new Map((await api.cache(FAILED_LANG)).map((r) => [r.hash, Number(r.text) || 0]));
+    failures = new Map((await api.cache(FAILED_LANG)).map((r) => [r.hash, failureCount(r.text)]));
   } catch (e) {
     say(`cache not available, starting empty: ${(e as Error).message.split("\n")[0]}`);
   }
@@ -197,7 +197,7 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
   try {
     for (const [lang, rows] of [
       [args.lang, [...fresh].map(([hash, text]) => ({ hash, text }))],
-      [FAILED_LANG, [...freshFailures].map(([hash, n]) => ({ hash, text: String(n) }))],
+      [FAILED_LANG, [...freshFailures].map(([hash, n]) => ({ hash, text: failureText(n) }))],
     ] as const)
       for (let i = 0; i < rows.length; i += CACHE_CHUNK) await api.saveCache(lang, rows.slice(i, i + CACHE_CHUNK));
     if (fresh.size) say(`cached ${fresh.size} new segments`);

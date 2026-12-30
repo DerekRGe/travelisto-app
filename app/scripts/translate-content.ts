@@ -28,7 +28,7 @@ import os from "node:os";
 import path from "node:path";
 import { applyTranslations, collect } from "./i18n/segments";
 import { applyOverrides, toTranslate, usableCached } from "./i18n/pipeline";
-import { assistantCaller, FAILED_LANG, LANG, pickAssistant, PROMPT_VERSION, runBatches, systemPrompt } from "./i18n/run";
+import { assistantCaller, FAILED_LANG, failureCount, failureText, LANG, pickAssistant, PROMPT_VERSION, runBatches, systemPrompt } from "./i18n/run";
 import { glossaryFor, tripGlossaryPath } from "./i18n/glossary";
 import { FIXTURE_ROOT } from "./content-root";
 
@@ -74,14 +74,14 @@ function loadCache(): { cache: Map<string, string>; failures: Map<string, number
   try {
     if (CACHE === "file") {
       for (const [h, text] of Object.entries(JSON.parse(fs.readFileSync(CACHE_FILE, "utf8")) as Record<string, string>)) cache.set(h, text);
-      if (fs.existsSync(FAILED_FILE)) for (const [h, n] of Object.entries(JSON.parse(fs.readFileSync(FAILED_FILE, "utf8")) as Record<string, number>)) failures.set(h, Number(n) || 0);
+      if (fs.existsSync(FAILED_FILE)) for (const [h, n] of Object.entries(JSON.parse(fs.readFileSync(FAILED_FILE, "utf8")) as Record<string, unknown>)) failures.set(h, failureCount(String(n)));
     }
     if (CACHE === "d1") {
       const out = wrangler(["d1", "execute", "DB", "--remote", "--json", "--command", `SELECT hash, lang, text FROM content_translations WHERE lang IN ('${LANG}','${FAILED_LANG}')`]);
       const rows = (JSON.parse(out) as { results: { hash: string; lang: string; text: string }[] }[])[0]?.results ?? [];
       for (const r of rows) {
         if (r.lang === LANG) cache.set(r.hash, r.text);
-        else failures.set(r.hash, Number(r.text) || 0);
+        else failures.set(r.hash, failureCount(r.text));
       }
     }
   } catch (e) {
@@ -97,11 +97,11 @@ function saveFailures(failures: Map<string, number>, failed: string[]) {
   try {
     if (CACHE === "file") {
       fs.mkdirSync(path.dirname(FAILED_FILE), { recursive: true });
-      fs.writeFileSync(FAILED_FILE, JSON.stringify(Object.fromEntries(failures)));
+      fs.writeFileSync(FAILED_FILE, JSON.stringify(Object.fromEntries([...failures].map(([h, n]) => [h, failureText(n)]))));
     } else if (CACHE === "d1") {
       const at = new Date().toISOString();
       const file = path.join(os.tmpdir(), `translation-failures-${process.pid}.sql`);
-      fs.writeFileSync(file, [...new Set(failed)].map((h) => `INSERT OR REPLACE INTO content_translations (hash,lang,text,created_at) VALUES (${sql(h)},${sql(FAILED_LANG)},${sql(String(failures.get(h)))},${sql(at)});`).join("\n"));
+      fs.writeFileSync(file, [...new Set(failed)].map((h) => `INSERT OR REPLACE INTO content_translations (hash,lang,text,created_at) VALUES (${sql(h)},${sql(FAILED_LANG)},${sql(failureText(failures.get(h) ?? 0))},${sql(at)});`).join("\n"));
       wrangler(["d1", "execute", "DB", "--remote", "--yes", "--file", file]);
       fs.rmSync(file);
     }

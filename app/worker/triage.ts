@@ -1,7 +1,7 @@
 /** Triage automation (docs/automation.md) and the /api/triage routes the routine uses. */
 import { z } from "zod";
 import { type Approval, type Attachment, BACKLOG_STATUSES, BACKLOG_TYPES, type BacklogItem, type Comment, type TriageStatus, type Vote } from "../src/shared/api";
-import { canWake, wakeRequest } from "./assistant";
+import { assistantOf, canWake, wakeRequest } from "./assistant";
 import { ATTACHMENT_COLS } from "./attachments";
 import { commentRows } from "./backlog";
 import { QUESTION_FOR } from "../src/shared/idea-questions";
@@ -72,11 +72,14 @@ async function tripBookingAddress(env: Env): Promise<string | null> {
 const kickoffWaiting = (setup: string | null, doneAt: string | null, stage: string | null) => !!setup && !doneAt && stage !== "research";
 
 export async function triageStatus(env: Env): Promise<TriageStatus> {
+  const assistant = assistantOf(env.ASSISTANT);
   const lock = parseLock(await getMeta(tripData(), "triage_lock"));
   const [setup, kickoffDone, kickoffStage] = await Promise.all(["setup", "kickoff_done_at", "kickoff_stage"].map((k) => getMeta(tripData(), k)));
   return {
     kickoff_waiting: kickoffWaiting(setup, kickoffDone, kickoffStage),
     enabled: canWake(env),
+    assistant: assistant ?? undefined,
+    scheduled: !!assistant && !canWake(env) && !!env.AGENT_TOKEN,
     running: lockLive(lock),
     last_started_at: (lockLive(lock) ? lock!.at : await getMeta(tripData(), "triage_started_at")) ?? null,
     last_finished_at: await getMeta(tripData(), "triage_finished_at"),

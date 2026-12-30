@@ -15,7 +15,7 @@ vi.mock("@/lib/plan-draft", async (orig) => ({
   ...(await orig<typeof import("@/lib/plan-draft")>()),
   useDraft: () => ({ data: { version: draft.version, source: draft.source, budgetIds: [], stamps: undefined }, changes: 0, onPhone: 0, parked: 0, status: "ready", reload: () => {} }),
 }));
-vi.mock("@/lib/people", () => ({ usePeople: () => ({ viewer: { admin: true }, readOnly: false, online: true, me: { name: "Alex", admin: true }, state: { triage: { kickoff_waiting: draft.kickoffWaiting } } } satisfies PeopleData) } satisfies PeopleMock));
+vi.mock("@/lib/people", () => ({ useOptionalPeople: () => null, usePeople: () => ({ viewer: { admin: true }, readOnly: false, online: true, me: { name: "Alex", admin: true }, state: { triage: { kickoff_waiting: draft.kickoffWaiting } } } satisfies PeopleData) } satisfies PeopleMock));
 vi.mock("@/components/FeatureScaffold", () => ({ FeatureScaffold: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/planedit/DraftBar", () => ({ DraftBar: () => null }));
 vi.mock("@/components/planedit/PeopleNamesCard", () => ({ PeopleNamesCard: () => null }));

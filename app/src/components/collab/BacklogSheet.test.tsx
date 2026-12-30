@@ -3,7 +3,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { BacklogItem } from "@/shared/api";
+import { t } from "@/i18n";
+import type { BacklogItem, TriageStatus } from "@/shared/api";
 import { expectSentenceCase } from "@/test/sentence-case";
 import { BacklogSheet } from "./BacklogSheet";
 import type { ContentMock, ContentResult, ItemsMock, PeopleData, PeopleMock } from "@/test/typed-mocks";
@@ -12,12 +13,13 @@ vi.mock("@/lib/people", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/people")>()),
   usePeople: () => ({
     readOnly: false,
-    isMe: () => false,
-    state: { people: { "u-blair": { name: "Blair" } } },
-    commentsFor: () => [],
+    isMe: () => assistant.mine,
+    state: { people: { "u-blair": { name: "Blair" } }, triage: assistant.triage as TriageStatus | undefined },
+    commentsFor: () => assistant.comments,
     deleteBacklog: vi.fn(),
   } satisfies PeopleData),
 } satisfies PeopleMock));
+const assistant = vi.hoisted(() => ({ triage: undefined as unknown, comments: [] as { user: string; created_at: string }[], mine: false }));
 const clock = vi.hoisted(() => ({ now: 0 }));
 vi.mock("@/lib/clock", () => ({ useNow: () => clock.now, onClock: () => () => {}, onWake: () => () => {} }));
 vi.mock("@/lib/content", () => ({ useContent: () => ({ data: { changesets: [] } } satisfies ContentResult) } satisfies ContentMock));
@@ -99,5 +101,61 @@ describe("a new idea nobody has read (roadmap O.10g)", () => {
     clock.now = Date.parse("2026-12-13T00:00:00Z");
     sheet(fresh({ status: "triaging" }));
     expect(screen.queryByTestId("idea-waiting")).toBeNull();
+  });
+});
+
+describe("a time is promised only where a change wakes the assistant (roadmap G.5)", () => {
+  afterEach(() => {
+    assistant.triage = undefined;
+    assistant.comments = [];
+    assistant.mine = false;
+  });
+  const shown = (triage: Partial<TriageStatus>, over: Partial<BacklogItem>) => {
+    assistant.triage = triage;
+    sheet({ resolution_note: null, ...over });
+    return document.querySelector("dialog")?.textContent ?? "";
+  };
+  const question: Partial<BacklogItem> = { status: "question" };
+  const video: Partial<BacklogItem> = { status: "new", type: "tiktok", url: "https://video.example.com/1" };
+
+  it("woken: says when the plan updates and when a video is read", () => {
+    expect(shown({ enabled: true }, question)).toContain("The plan updates about 15 minutes later.");
+    cleanup();
+    expect(shown({ enabled: true }, video)).toContain("Videos are usually read within a day.");
+  });
+
+  it("on a schedule: the next time it runs, and no time", () => {
+    const text = shown({ enabled: false, scheduled: true }, question);
+    expect(text).toContain("Anyone can answer in the comments below. Once someone answers, the plan updates the next time Robotita checks the trip.");
+    expect(text).not.toMatch(/minutes/);
+    cleanup();
+    expect(shown({ enabled: false, scheduled: true }, video)).not.toMatch(/within a day/);
+  });
+
+  it("on a schedule, a video waiting for a computer with no note says no time either", () => {
+    const text = shown({ enabled: false, scheduled: true }, { ...video, status: "needs-local" });
+    expect(text).toContain(t.collab.card.tiktokBlockedLater);
+    expect(text).not.toMatch(/within a day/);
+  });
+
+  it("on a schedule, an answered question says when, with no condition", () => {
+    assistant.comments = [{ user: "Blair", created_at: "2026-11-26T00:00:00.000Z" }];
+    const text = shown({ enabled: false, scheduled: true }, question);
+    expect(text).toContain("Answered by Blair. The plan updates the next time Robotita checks the trip.");
+    expect(text).not.toContain("Once someone answers");
+  });
+
+  it("on a schedule, the author of a question asked of them is promised no time", () => {
+    assistant.mine = true;
+    const text = shown({ enabled: false, scheduled: true }, { ...question, question_for: "sharer" });
+    expect(text).toContain("This question is for whoever added the idea.");
+    expect(text).toContain("Once someone answers, the plan updates the next time Robotita checks the trip.");
+    expect(text).not.toMatch(/minutes/);
+  });
+
+  it("neither: says nothing about when", () => {
+    const text = shown({ enabled: false, scheduled: false }, question);
+    expect(text).toContain("Anyone can answer in the comments below.");
+    expect(text).not.toMatch(/minutes|plan updates/);
   });
 });
