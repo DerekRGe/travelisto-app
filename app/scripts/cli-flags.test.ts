@@ -12,8 +12,7 @@ describe("unknownFlag", () => {
     [["-remove"], "-remove"], // one dash short
     [["--remove", "-r"], "-r"],
     [["--file", "x.md", "-x"], "-x"],
-    [["--file", "-x"], "-x"], // a value flag with its value missing does not hide the next one
-    [["--file", "--fiel", "x.md"], "--fiel"],
+    [["--file", "--fiel", "x.md"], "--fiel"], // a value flag with its value missing does not hide the next one
     [["--remove=yes"], "--remove=yes"],
   ])("%j: refuses %s by name", (args, bad) => {
     expect(unknownFlag(args, flags)).toBe(bad);
@@ -23,6 +22,7 @@ describe("unknownFlag", () => {
     [[]],
     [["a", "--file", "x.md", "--remove"]],
     [["--lat", "-36.8"]],
+    [["note", "--file", "-draft.md", "--remove"]], // a value may begin with a dash
     [["move", "-1"]],
     [["-"]],
     [["- bring a coat", "-maybe later"]],

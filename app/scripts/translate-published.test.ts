@@ -26,6 +26,7 @@ function fakeEngine(opts: { version?: number | null; languages?: string[]; overr
     cache: new Map<string, string>(),
     stored: new Map<string, { text: string; untranslated: string | null }>(),
     calls: [] as string[],
+    origins: new Set<string>(),
     headers: [] as Headers[],
     cacheWrites: 0,
   };
@@ -37,6 +38,7 @@ function fakeEngine(opts: { version?: number | null; languages?: string[]; overr
   const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     const method = init?.method ?? "GET";
+    state.origins.add(url.origin);
     state.calls.push(`${method} ${url.pathname}${url.search}`);
     state.headers.push(new Headers(init?.headers));
     const p = url.pathname.replace("/api/triage/plan", "");
@@ -233,8 +235,18 @@ describe("translate-published", () => {
     await expect(cli([], engine, marking([]), { trip: ["--trip", "some-trip"] })).rejects.toThrow(/address of the trip "some-trip" is missing: add --url/);
     expect(engine.state.calls).toEqual([]);
     for (const [trip, env] of [[["--trip", "some-trip", "--url", "https://trip.test"], {}], [["--trip", "some-trip"], { TRIP_API_URL: "https://trip.test" }]] as [string[], Record<string, string>][]) {
-      expect((await cli(["--limit", "1"], fakeEngine(), marking([]), { trip, env })).code).toBe(0);
+      const named = fakeEngine();
+      expect((await cli(["--limit", "1"], named, marking([]), { trip, env })).code).toBe(0);
+      expect([...named.state.origins]).toEqual(["https://trip.test"]);
     }
+  });
+
+  it("a saved claim is not the address of a trip named by its id: it may be another trip's", async () => {
+    const env = { TRIP_CLAIM_FILE: claimFile() };
+    writeClaim({ api_url: "https://other.test", run: "run-1", token: "run-tok", expires_at: "2099-01-01T00:00:00Z" }, env);
+    const engine = fakeEngine();
+    await expect(cli([], engine, marking([]), { env, trip: ["--trip", "some-trip"] })).rejects.toThrow(/address of the trip "some-trip" is missing/);
+    expect(engine.state.calls).toEqual([]);
   });
 
   it("translates a trip that has no glossary note (one made with the setup form) with the engine's starter glossary, and says so", async () => {
