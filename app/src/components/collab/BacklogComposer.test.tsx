@@ -49,6 +49,8 @@ describe("what adding an idea says", () => {
     ["neither", "en", { enabled: false, scheduled: false }, "Added. The trip owner will work it into the plan."],
     ["neither", "es-MX", { enabled: false, scheduled: false }, "Listo. Quien organiza el viaje la va a integrar al plan."],
     ["an older saved answer", "en", { enabled: false }, "Added. The trip owner will work it into the plan."],
+    ["the trip's state has not loaded", "en", undefined, "Added."],
+    ["the trip's state has not loaded", "es-MX", undefined, "Listo."],
   ] as const)("when %s (%s)", async (_how, lang, triage, message) => {
     expect(await add(lang, triage)).toBe(message);
   });

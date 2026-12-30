@@ -51,6 +51,7 @@ export const collab: typeof en = {
     count: (n, max) => `${n} de ${max} caracteres`,
     atLimit: (max) => `Ese es el límite de ${max} caracteres. Agrega el resto como otra idea.`,
     dateError: `Elige un día entre el ${dates.day(tripSettings().dates.windowStart)} y el ${dates.day(tripSettings().dates.end)}.`,
+    addedOnly: "Listo.",
     addedAuto: "Listo. Se integra al plan en una media hora.",
     addedScheduled: (assistant) => `Listo. Se integra al plan la próxima vez que ${assistant} revise el viaje.`,
     addedManual: "Listo. Quien organiza el viaje la va a integrar al plan.",

@@ -132,8 +132,9 @@ export function BacklogComposer({ onAdded, bare, initialText, autoFocus, heading
         ...(titleDerived ? { title_derived: true } : {}),
         ...(preview ? { preview_title: preview.title, preview_description: preview.description, preview_image: preview.image, preview_site: preview.site } : {}),
       });
-      const runs = assistantRuns(people.state?.triage);
-      toast.success(runs === "woken" ? c.addedAuto : runs === "scheduled" ? c.addedScheduled(ASSISTANT_DISPLAY_NAME) : c.addedManual);
+      const triage = people.state?.triage;
+      const runs = assistantRuns(triage);
+      toast.success(!triage ? c.addedOnly : runs === "woken" ? c.addedAuto : runs === "scheduled" ? c.addedScheduled(ASSISTANT_DISPLAY_NAME) : c.addedManual);
       reset();
       onAdded?.();
     } catch {

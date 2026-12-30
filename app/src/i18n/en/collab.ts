@@ -71,6 +71,8 @@ export const collab = {
     count: (n: number, max: number) => `${n} of ${max} characters`,
     atLimit: (max: number) => `That is the limit of ${max} characters. Add the rest as a second idea.`,
     dateError: `Pick a day from ${dates.day(tripSettings().dates.windowStart)} to ${dates.day(tripSettings().dates.end)}.`,
+    /** The trip's state has not loaded: nothing is known about who does the work, so nothing is said. */
+    addedOnly: "Added.",
     addedAuto: "Added. It'll be worked into the plan within about half an hour.",
     addedScheduled: (assistant: string) => `Added. It'll be worked into the plan the next time ${assistant} checks the trip.`,
     addedManual: "Added. The trip owner will work it into the plan.",
