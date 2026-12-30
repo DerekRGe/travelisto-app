@@ -75,6 +75,12 @@ export const newtrip = {
   hoursYes: "Yes, some of us will",
   hoursNo: "No, we're all free",
   reviewHours: "Hours someone can't join",
+  /** Whether this trip uses the assistant (roadmap G.11): asked only where the host has one. */
+  assistantQuestion: (assistant: string) => `Should ${assistant} help plan this trip?`,
+  assistantHelp: "Without it, you add ideas, forwarded emails and bookings to the plan by hand. You can change this later in Settings.",
+  assistantYes: (assistant: string) => `Yes, with ${assistant}`,
+  assistantNo: "No, we'll plan it by hand",
+  reviewAssistant: "Planning help",
   languages: "Languages the app is offered in",
   languagesHelp: "Pick at least one. People choose between them in Settings.",
   /** A language is always named in itself. */

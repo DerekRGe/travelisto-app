@@ -294,6 +294,8 @@ export interface InboundEmail {
   received_at: string; synced_at?: string | null; result?: string | null;
   /** The item the email became a booking for (migration 0039): the Emails tab links to it. */
   target_id?: string | null;
+  /** 1 when a trip owner marked it dealt with by hand (roadmap G.10, migration 0107); an assistant's acknowledgement stores `result`. */
+  finished_by_hand?: number | null;
 }
 /** A ticket or booking file in the private R2 bucket. Open it at /api/attachments/:id (travelers only). */
 export interface Attachment {
@@ -315,8 +317,13 @@ export interface TriageStatus {
   kickoff_waiting?: boolean;
   /** Which AI runs the assistant (the Worker's `ASSISTANT`). Missing in an older saved answer. */
   assistant?: Assistant;
-  /** True when the host runs no assistant (`ASSISTANT=none`): people do its work by hand, and the app says so (roadmap G.9). */
+  /**
+   * True when no assistant runs for this trip, because the host runs none (`ASSISTANT=none`, roadmap G.9) or an owner turned it
+   * off (G.11): people do its work by hand, and the app says so.
+   */
   by_hand?: boolean;
+  /** True when the host has an assistant at all, whatever this trip chose (roadmap G.11). Missing from an older Worker. */
+  assistant_offered?: boolean;
   /** True when an assistant can claim trips but no change wakes it: it runs on its own schedule only. */
   scheduled?: boolean;
 }

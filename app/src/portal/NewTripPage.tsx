@@ -19,6 +19,8 @@ export function NewTripPage() {
   const allowed = state.status === "ready" && canCreate(state.data);
   const [setup, setSetup] = useState<NewTripSetup | "failed" | null>(null);
   const [done, setDone] = useState<CreatedTrip | null>(null);
+  /** The trip just made has no assistant, the host's doing or its owner's choice. */
+  const [byHand, setByHand] = useState(false);
 
   useEffect(() => {
     if (!allowed) return;
@@ -51,7 +53,7 @@ export function NewTripPage() {
     return (
       <Created
         trip={done}
-        byHand={!!setup && setup !== "failed" && setup.by_hand === true}
+        byHand={byHand}
         onChanged={(c) => {
           setDone(c);
           refresh();
@@ -83,7 +85,8 @@ export function NewTripPage() {
         <SetupForm
           setup={setup}
           looksFailed={false}
-          onCreated={(c) => {
+          onCreated={(c, hand) => {
+            setByHand(hand);
             setDone(c);
             refresh();
           }}

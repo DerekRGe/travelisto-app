@@ -1,7 +1,7 @@
 /** Triage automation (docs/automation.md) and the /api/triage routes the routine uses. */
 import { z } from "zod";
 import { type Approval, type Attachment, BACKLOG_STATUSES, BACKLOG_TYPES, type BacklogItem, type Comment, type TriageStatus, type Vote } from "../src/shared/api";
-import { assistantOf, canWake, wakeRequest } from "./assistant";
+import { assistantOf, canWake, tripAssistant, wakeRequest } from "./assistant";
 import { ATTACHMENT_COLS } from "./attachments";
 import { commentRows } from "./backlog";
 import { QUESTION_FOR } from "../src/shared/idea-questions";
@@ -72,15 +72,17 @@ async function tripBookingAddress(env: Env): Promise<string | null> {
 const kickoffWaiting = (setup: string | null, doneAt: string | null, stage: string | null) => !!setup && !doneAt && stage !== "research";
 
 export async function triageStatus(env: Env): Promise<TriageStatus> {
-  const assistant = assistantOf(env.ASSISTANT);
+  const assistant = tripAssistant(env);
   const lock = parseLock(await getMeta(tripData(), "triage_lock"));
   const [setup, kickoffDone, kickoffStage] = await Promise.all(["setup", "kickoff_done_at", "kickoff_stage"].map((k) => getMeta(tripData(), k)));
   return {
-    // No outline is coming where no assistant runs.
+    // No outline is coming where no assistant runs, on this copy or this trip.
     kickoff_waiting: !!assistant && kickoffWaiting(setup, kickoffDone, kickoffStage),
-    enabled: canWake(env),
+    enabled: !!assistant && canWake(env),
     assistant: assistant ?? undefined,
     by_hand: !assistant,
+    // Whether the host has an assistant at all, so Settings can offer the trip's own switch for it (roadmap G.11).
+    assistant_offered: assistantOf(env.ASSISTANT) !== null,
     scheduled: !!assistant && !canWake(env) && !!env.AGENT_TOKEN,
     running: lockLive(lock),
     last_started_at: (lockLive(lock) ? lock!.at : await getMeta(tripData(), "triage_started_at")) ?? null,
@@ -107,7 +109,7 @@ export type TripTriageState = "off" | "locked" | "quiet-period" | "idle" | "due"
  * trip's answer and `fireRoutine` wakes the routine ONCE for all of them (roadmap 5.0), which then claims one trip at a time.
  */
 export async function tripTriageState(env: Env, t = Date.now()): Promise<TripTriageState> {
-  if (!canWake(env)) return "off";
+  if (!canWake(env) || !tripAssistant(env)) return "off";
   const w = await waitingWork(t);
   if (w.locked) return "locked";
   if (w.stuck) return "stuck";

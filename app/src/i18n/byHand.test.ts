@@ -21,6 +21,7 @@ const PAIRS: Record<string, string> = {
   "collab.approvalsPage.noProposalsBody": "approvals.none",
   "collab.approvalsPage.noProposalsBodyOwner": "approvals.noneOwner",
   "planEdit.firstStep.profile": "firstStep",
+  "settings.assistant.label": "said only where the host has an assistant: the trip's own switch for it",
   "planEdit.firstStep.waiting": "said only while an outline is on its way (kickoff_waiting), which the Worker never says there",
 };
 

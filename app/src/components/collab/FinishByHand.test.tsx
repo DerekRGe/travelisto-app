@@ -172,6 +172,19 @@ describe("being done with a forwarded email", () => {
     expect(screen.queryByRole("button", { name: t.byHand.finish.email })).toBeNull();
   });
 
+  it.each<[Lang, string]>([["en", "Dealt with"], ["es-MX", "Atendido"]])("stays dealt with once the assistant is turned back on (%s)", (lang, words) => {
+    inLanguage(lang);
+    as({ byHand: false, emails: [{ ...email, synced_at: "2026-12-20T09:30:00.000Z", finished_by_hand: 1 }] });
+    show(<ForwardedEmailList />);
+    expect(screen.getByText(words)).not.toBeNull();
+  });
+
+  it.each([true, false])("says logged of an old one with neither a result nor the mark (by hand: %s)", (byHand) => {
+    as({ byHand, emails: [{ ...email, synced_at: "2026-12-20T09:30:00.000Z" }] });
+    show(<ForwardedEmailList />);
+    expect(screen.getByText("Logged")).not.toBeNull();
+  });
+
   it.each<[Lang, string]>([["en", "Logged"], ["es-MX", "Registrado"]])("is not what an email says where an assistant runs (%s)", (lang, words) => {
     inLanguage(lang);
     as({ byHand: false, emails: [{ ...email, synced_at: "2026-12-20T09:30:00.000Z" }] });

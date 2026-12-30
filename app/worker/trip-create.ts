@@ -25,6 +25,7 @@ import { setupFieldErrors, answersOf, profileFromSetup, settingsFromSetup, TripS
 import { checkTripRecord } from "../src/shared/trip-record";
 import { PROFILE_KEY, storedProfile } from "../src/shared/trip-profile";
 import { linkStmt } from "./resources";
+import { offersAssistantChoice } from "./switches";
 import { parseTheme, type Theme } from "../src/shared/theme";
 import { NEUTRAL_THEME } from "../src/shared/theme-presets";
 import type { Lang } from "../src/shared/api";
@@ -136,6 +137,8 @@ export async function createTrip(env: Env, by: UserRow, input: unknown, opts: Cr
   const setup = parsed.data;
   const grant = (await grantsOf(env, by.id)).find((g) => g.grant === "trips.create");
   if (!grant) return { ok: false, status: 403, code: "forbidden" };
+  // The form asks only where the choice is offered; anything else that sends it is refused rather than quietly dropped.
+  if (setup.assistantOff && !(await offersAssistantChoice(env, new URL(opts.req.url)))) return refuse("invalid", { status: 400, code: "invalid", fields: { assistantOff: "invalid" } });
   if (!(await withinRateLimit(env.DB, `trip-create:${by.id}`, CREATE_LIMIT_PER_HOUR, now.getTime(), HOUR))) return refuse("rate_limited", { status: 429, code: "rate_limited" });
   const hostname = hostnameFor(env, setup.address);
   if (!hostname) return refuse("no_domain", { status: 503, code: "no_domain" });
@@ -269,7 +272,7 @@ async function settle(env: Env, by: UserRow, row: TripRow, opts: CreateOptions, 
     if ("ok" in result) {
       await env.DB.prepare("UPDATE trips SET status='live', address_note=NULL, updated_at=? WHERE id=?").bind(now, row.id).run();
       status = "live";
-      await wakeForKickoff(env, row.id, now);
+      await wakeForKickoff(env, row, now);
     } else {
       await env.DB.prepare("UPDATE trips SET address_note=?, updated_at=? WHERE id=?").bind(result.error, now, row.id).run();
     }
@@ -285,9 +288,9 @@ async function settle(env: Env, by: UserRow, row: TripRow, opts: CreateOptions, 
  * and wake the routine, so the kickoff starts minutes after the form and not at the routine's next daily run. Only at the moment it
  * goes live: the routine works on live trips only. Never fails the caller: the trip is live either way, and the daily run still finds it.
  */
-async function wakeForKickoff(env: Env, tripId: string, at: string): Promise<void> {
+async function wakeForKickoff(env: Env, row: TripRow, at: string): Promise<void> {
   try {
-    await tripDb(env, tripId)
+    await tripDb(env, row.id)
       .prepare("INSERT INTO meta (key,value,updated_at) VALUES ('triage_dirty_at',?1,?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at")
       .bind(at)
       .run();
@@ -295,6 +298,8 @@ async function wakeForKickoff(env: Env, tripId: string, at: string): Promise<voi
     log.error("db.write_failed", e, { part: "triage_dirty" });
     return;
   }
+  // Made with the assistant off (roadmap G.11): the mark stays, so turned on later the outline is picked up, but nothing is woken.
+  if ((JSON.parse(row.settings) as { assistantOff?: boolean }).assistantOff) return;
   await wakeSoon(env);
 }
 

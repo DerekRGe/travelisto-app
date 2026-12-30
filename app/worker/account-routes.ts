@@ -10,6 +10,7 @@
  * Errors name no address, token or trip the caller has no right to know about.
  */
 import { assistantOf } from "../src/shared/assistants";
+import { offersAssistantChoice } from "./switches";
 import { z } from "zod";
 import { LANGS, type Lang } from "../src/shared/api";
 import {
@@ -199,7 +200,7 @@ export function registerSignInRoutes(app: App) {
     if (!(await hasGrant(c.env, who.user.id, "trips.create"))) return c.json({ error: "Forbidden" }, 403, noStore);
     if (!onPortalHost(c)) return c.json({ error: "Not found" }, 404, noStore);
     const looks = (await listThemes(c.env)).map((t) => galleryLookOf(t, who.user.id));
-    return c.json({ parent: parentDomain(c.env), looks, rateCurrencies: await ecbCurrencies(), by_hand: assistantOf(c.env.ASSISTANT) === null }, 200, noStore);
+    return c.json({ parent: parentDomain(c.env), looks, rateCurrencies: await ecbCurrencies(), by_hand: assistantOf(c.env.ASSISTANT) === null, assistant_choice: await offersAssistantChoice(c.env, new URL(c.req.url)) }, 200, noStore);
   });
 
   // Save a look to the shared gallery (roadmap 4.2): an account with `trips.create` or `platform.admin`. A new entry each time, holding only the

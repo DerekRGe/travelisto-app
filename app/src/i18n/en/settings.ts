@@ -40,6 +40,14 @@ export const settings = {
     profile: "Interests, style and limits",
     history: "Changes to the plan",
   },
+  /** An owner's switch for the assistant on this trip (roadmap G.11), shown only where the host has one. */
+  assistant: {
+    title: "Planning help",
+    label: (assistant: string) => `${assistant} helps with this trip`,
+    footer: "Turned off, a trip owner finishes ideas, forwarded emails and bookings by hand. Nothing already done is lost.",
+    saved: "Saved. The app is reloading.",
+    failed: "That could not be saved. Try again when you are online.",
+  },
   tripLanguages: "Languages for this trip",
   tripLanguagesFooter: "Everyone chooses their own language from these. Keep at least one.",
   tripLanguagesSave: "Save languages",

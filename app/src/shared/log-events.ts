@@ -389,7 +389,7 @@ export const LOG_EVENTS = {
   "trip.settings_refused": {
     service: "api",
     level: "info",
-    fields: { reason: ["invalid", "languages", "currency_locked", "conflict"] },
+    fields: { reason: ["invalid", "languages", "currency_locked", "conflict", "assistant_unavailable", "owner_only"] },
     doc: "A trip owner's change of settings was refused: by the settings schema, because the trip holds money so its own currency is fixed (Q.3), or because the settings changed meanwhile. Nothing was written.",
   },
   "trip.languages_refused": {
@@ -617,7 +617,7 @@ export const LOG_EVENTS = {
   "video.credits_spent": { service: "triage", level: "info", fields: { service: ["scrapecreators", "supadata"], credits: "num" }, doc: "A run spent a video service's credits for one trip (recorded in that trip's video_credits); the services' accounts are shared by every trip." },
   "discover.reported": { service: "triage", level: "info", fields: { looked: "num", added: "num" }, doc: "A run reported what it read on the trip's sites to search and how many options it added from them (worker/discovery.ts). Counts only: never an address, a page or an option's name." },
   "discover.refused": { service: "triage", level: "info", fields: { reason: ["unknown_source", "wrong_site", "kind_not_wanted", "duplicate", "outside_dates", "source_cap", "run_cap", "not_an_option", "invalid_row", "page_cap", "changed"] }, doc: "A run's report of found options was refused by a rule (the first one that failed; changed: the plan or the sites kept changing under it): nothing was recorded and no option was added, and the answer says which option and why." },
-  "agent.run_refused": { service: "triage", level: "warn", fields: { reason: ["locked", "not_live", "claim_failed", "release_failed"] }, doc: "A claim was refused: another run holds the trip, no live trip has that id, or a step after taking the lock failed (claim_failed: the lock was let go again; release_failed: that let-go failed too, so the lock waits out its hour)." },
+  "agent.run_refused": { service: "triage", level: "warn", fields: { reason: ["locked", "not_live", "claim_failed", "release_failed", "assistant_off"] }, doc: "A claim was refused: another run holds the trip, no live trip has that id, no assistant runs for it (assistant_off: the copy has none, or its owner turned it off), or a step after taking the lock failed (claim_failed: the lock was let go again; release_failed: that let-go failed too, so the lock waits out its hour)." },
 
   // ---------- client (src/lib/log.ts → POST /api/logs) ----------
   "client.uncaught": { service: "client", level: "error", fields: { ...ON, source: ["error", "rejection"] }, doc: "window.onerror or an unhandled promise rejection (deduplicated, capped per session)." },

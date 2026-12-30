@@ -132,6 +132,12 @@ export const TripSettingsSchema = z
      * hours are kept, and come back when it is turned on again.
      */
     unavailableHours: z.boolean().optional(),
+    /**
+     * An owner turned the assistant off for this trip (roadmap G.11): off means for this trip what `ASSISTANT=none` means for a
+     * copy (worker/assistant.ts `tripAssistant`). Stored only when off, so a trip that never chose and one turned back on read the
+     * same. Changed only by an owner (PATCH /api/trip/settings), never by a platform admin's route.
+     */
+    assistantOff: z.boolean().optional(),
     /** The group rules' defaults; the group changes them in the app (D1 `meta` key `group_rules`), and every reader uses the stored value. */
     groupRules: z.object({
       /** How a proposal passes once its window closes (src/shared/proposals.ts): "no-objection", "majority" or "everyone". */

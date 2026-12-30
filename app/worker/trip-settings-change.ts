@@ -108,13 +108,15 @@ export const SettingsChangeSchema = z
     languages: z.unknown().optional(),
     /** Unavailable hours on or off (issue 73). Turning them off keeps every stored block. */
     unavailableHours: z.boolean().optional(),
+    /** The assistant turned off, or back on, for this trip (roadmap G.11). Only the owner's route lets it through. */
+    assistantOff: z.boolean().optional(),
   })
   .strict()
   .refine((b) => Object.values(b).some((v) => v !== undefined), "nothing to change");
 export type SettingsChange = z.infer<typeof SettingsChangeSchema>;
 
 /** The names of the settings a change may name: what the admin log records (never a value). */
-export const SETTINGS_FIELDS = ["name", "shortName", "dates", "timeZone", "currency", "languages", "unavailableHours"] as const;
+export const SETTINGS_FIELDS = ["name", "shortName", "dates", "timeZone", "currency", "languages", "unavailableHours", "assistantOff"] as const;
 export type SettingsField = (typeof SETTINGS_FIELDS)[number];
 
 export type SettingsChangeResult =
@@ -156,6 +158,8 @@ function merged(old: TripSettings, c: SettingsChange): Record<string, unknown> {
   // Off is the field left out, so a trip that never had it and one turned off read the same.
   if (c.unavailableHours === true) next.unavailableHours = true;
   else if (c.unavailableHours === false) delete next.unavailableHours;
+  if (c.assistantOff === true) next.assistantOff = true;
+  else if (c.assistantOff === false) delete next.assistantOff;
   return next;
 }
 
