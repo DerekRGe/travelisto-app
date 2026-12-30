@@ -76,6 +76,7 @@
   // Secrets (wrangler secret put …): RESERVED_LABELS (optional, docs/hosting/configuration.md), BETTER_AUTH_SECRET, RESEND_API_KEY, TRIAGE_TOKEN, ADMIN_TOKEN (the command line's way in), AGENT_TOKEN (the routine's way in, worker/agent.ts).
   // LOG_ACTOR_KEY (optional): the secret behind each log line's pseudonymous `actor` id (the header of worker/log.ts).
   // Unset = no actor on any line, never the email. Optional var LOG_LEVEL=debug writes debug lines too.
+  // Optional var ASSISTANT: which AI runs the assistant, "claude" (unset is the same), "chatgpt" or "gemini" (worker/assistant.ts).
   // Optional var D1_QUERY_LIMIT: D1 queries a cron tick may make. Unset = 50 (Workers Free); 1000 on Workers Paid (worker/d1-budget.ts).
   // Local dev: .dev.vars with DEV_USER_EMAIL, BETTER_AUTH_SECRET, TRIAGE_TOKEN (.dev.vars.example)
 }

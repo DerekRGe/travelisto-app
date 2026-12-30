@@ -232,7 +232,7 @@ Backups and exports contain a trip's data, not who may sign in. Memberships, inv
 | **Booking emails**: forward a confirmation and it lands in the trip | Cloudflare Email Routing on a subdomain, one rule to the Worker, the `BOOKINGS_EMAIL` secret | The app says nothing about it |
 | **Notifications**: push, with an email fallback | Web Push keys (`VAPID_*`), and for the fallback Cloudflare Email Sending and `NOTIFY_FROM` | No notifications |
 | **The sign-in check** (Cloudflare Turnstile) | A Turnstile widget; `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET`. Recommended for a public address | No check beyond the code limits |
-| **The routine**: a Claude Code routine that triages ideas, reads booking emails and drafts the plan, through the same checked write path people use | A Claude subscription that can run routines, the routine pointed at your clone and [routine-prompt.md](../development/routine-prompt.md), your `AGENT_TOKEN` (and `ROUTINE_FIRE_URL`, `ROUTINE_FIRE_TOKEN` to wake it after a change). The Worker holds no Claude key and makes no AI calls. See [trip-skills.md](../development/trip-skills.md) | You plan by hand; everything else works |
+| **The routine**: a Claude Code routine that triages ideas, reads booking emails and drafts the plan, through the same checked write path people use | A Claude subscription that can run routines, the routine pointed at your clone and [routine-prompt.md](../development/routine-prompt.md), your `AGENT_TOKEN` (and `ROUTINE_FIRE_URL`, `ROUTINE_FIRE_TOKEN` to wake it after a change; `ASSISTANT` says which AI it is, and is Claude when unset). The Worker holds no Claude key and makes no AI calls. See [trip-skills.md](../development/trip-skills.md) | You plan by hand; everything else works |
 | **The trip skills on your computer** | `app/.triage.env` ([below](#run-the-trip-skills-on-your-computer)) | The cloud routine only |
 | **Image keys**: an icon for each trip, made by an image model | `GEMINI_API_KEY`, or `OPENAI_API_KEY` with `IMAGE_PROVIDER=openai`, in the routine's environment only ([configuration.md](configuration.md#the-routines-environment)) | Trips keep a plain seal tile |
 | **Place photos** | `PHOTO_RULE`: `open` (the default) stores uploads and openly licensed photos; `credited` also stores photos found online with credit, source page and date, which is a legal choice you take on | `open` |
@@ -296,7 +296,7 @@ To turn it off: `npx wrangler secret delete TURNSTILE_SECRET --config wrangler.d
 
 ### The test review
 
-Only for a copy that takes pull requests on its GitHub repository. It is off until you set `TEST_REVIEW_PROVIDER`. What it does: [testing.md](../development/testing.md#the-second-opinion). Its benchmark has run against live models through Copilot, but no review has run on GitHub yet, and `gemini` has not been tried, so treat your first review as a trial.
+Only for a copy that takes pull requests on its GitHub repository. It is off until you set `TEST_REVIEW_PROVIDER`. What it does: [testing.md](../development/testing.md#the-second-opinion). Reviews have run on GitHub through Copilot since 2026-12-30, at about $0.09 to $0.13 each. `gemini` has not been tried, so treat a first review through it as a trial.
 
 The workflows run from your repository's default branch, so that branch must hold them, and Actions must be enabled (a fork's Actions tab). In each command, put your repository in place of `you/your-copy`, or `gh` may act on the original.
 

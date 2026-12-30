@@ -78,7 +78,12 @@ export interface Env extends TripDbEnv {
   ADMIN_TOKEN?: string;
   /** "off" stops the daily backup of every trip's database to R2 (worker/backup.ts). Unset = on whenever the bucket is bound. */
   BACKUPS?: string;
-  /** Automated triage (docs/automation.md): the Claude Code routine's API trigger. Unset = off. */
+  /**
+   * Which AI runs the assistant (worker/assistant.ts, roadmap G.2). A variable: `claude` (the default, also when unset or misspelt),
+   * `chatgpt` or `gemini`. Only Claude's scheduled task can be woken by a request; for the others the Worker sends none.
+   */
+  ASSISTANT?: string;
+  /** Automated triage (docs/automation.md): the Claude Code routine's API trigger, used when ASSISTANT is Claude. Unset = off. */
   ROUTINE_FIRE_URL?: string;
   ROUTINE_FIRE_TOKEN?: string;
   /** The one object that wakes the routine shortly after a write (worker/routine-waker.ts, roadmap 5.15). Unbound = only the timer wakes it. */

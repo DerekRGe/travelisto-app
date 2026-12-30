@@ -10,6 +10,7 @@
  * The behaviour is in `nudge` and `wakeCheck`, which need no Durable Object, so the Node test harness runs the same code.
  */
 import { DurableObject } from "cloudflare:workers";
+import { canWake } from "./assistant";
 import { metered } from "./d1-budget";
 import type { Env } from "./env";
 import { log, newScope, newTrace, persistScope, runScope } from "./log";
@@ -65,7 +66,7 @@ export async function wakeCheck(env: Env, t = Date.now()): Promise<{ result: str
 
 /** After a request or email that gave its trip waiting work: nudge the waker. Never fails the caller; the timer is the fallback. */
 export async function wakeSoon(env: Env): Promise<void> {
-  if (!env.ROUTINE_WAKER || !env.ROUTINE_FIRE_URL || !env.ROUTINE_FIRE_TOKEN || isPreview(env)) return;
+  if (!env.ROUTINE_WAKER || !canWake(env) || isPreview(env)) return;
   try {
     await env.ROUTINE_WAKER.get(env.ROUTINE_WAKER.idFromName(WAKER_NAME)).nudge();
   } catch (e) {
