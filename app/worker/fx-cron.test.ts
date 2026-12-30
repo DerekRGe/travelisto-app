@@ -333,9 +333,11 @@ describe("a day stored before its publication", () => {
     await spend("ex-new", null);
     at("2027-01-14T12:00:00Z");
     await h.scheduled();
-    const got = (await db.prepare("SELECT id, fx FROM expenses ORDER BY id").all<{ id: string; fx: string }>()).results;
-    expect(JSON.parse(got[0].fx)).toMatchObject({ rate_date: DAY });
-    expect(got[1].fx).toBe(locked);
+    const got = (await db.prepare("SELECT id, fx, amount_local FROM expenses ORDER BY id").all<{ id: string; fx: string; amount_local: number }>()).results;
+    expect(rate(DAY)).not.toBe(rate(BEFORE));
+    expect(JSON.parse(got[0].fx)).toMatchObject({ rate_date: DAY, rates: { AUD: rate(DAY) } });
+    expect(got[0].amount_local).toBeCloseTo(100 * rate(DAY), 2);
+    expect(got[1]).toEqual({ id: "ex-old", fx: locked, amount_local: 100 * rate(BEFORE) });
   });
 
   it("is corrected as soon as it is read, except on an archived trip", async () => {
