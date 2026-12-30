@@ -28,7 +28,7 @@ import { appliedStopEditStatements, READ_COLS, stopEditOut } from "./stop-edits"
 import { BOOKINGS_HELD, type BookingPlan, type BookingRow, bookingKey, bookingsHeld, bookingsSql, planBookings, plausible } from "./timer-bookings";
 import { editStatements, type OpenDraft, openDraft, passes, publishRun, withEdits } from "./timer-plan";
 import { closeProposals, type Outcome, OUTCOMES_SQL, proposalCloses } from "./timer-proposals";
-import { planStops, readHorizon, retiredOutcomesStatement, STOP_EDITS_HELD, routineDaysSql, settledEdits, type StopPlan, stopEditsSql } from "./timer-stops";
+import { ACTIVE_DAYS_SQL, DAYS_SETTLED, planStops, readHorizon, retiredOutcomesStatement, STOP_EDITS_HELD, routineDaysSql, settleCutoff, settledEdits, type StopPlan, stopEditsSql } from "./timer-stops";
 import { timerWord } from "./timer-words";
 import { acquireLock, bookingSyncedStatement, releaseLock } from "./triage";
 import { tripData } from "./trip-context";
@@ -66,12 +66,13 @@ const list = (v: unknown): string[] => {
 };
 async function readWork(db: D1Database, today: string): Promise<Work> {
   // What the timer left for the routine is filtered out in SQL, before each read's limit: it never takes the places of work it can do.
-  const [outcomes, bookings, left, edits, orders] = await db.batch([
+  const [outcomes, bookings, left, edits, orders, active] = await db.batch([
     db.prepare(OUTCOMES_SQL),
     db.prepare(bookingsSql(LEFT_BOOKINGS)),
     db.prepare("SELECT key, value FROM meta WHERE key IN (?, ?)").bind(LEFT_BOOKINGS, LEFT_STOPS),
     db.prepare(stopEditsSql(READ_COLS, LEFT_STOPS)).bind(today, today),
     db.prepare(routineDaysSql(LEFT_STOPS)),
+    db.prepare(ACTIVE_DAYS_SQL).bind(settleCutoff(shiftNow())),
   ]);
   const meta = new Map((left.results as { key: string; value: string }[]).map((r) => [r.key, r.value]));
   const waiting = bookings.results as unknown as BookingRow[];
@@ -81,7 +82,7 @@ async function readWork(db: D1Database, today: string): Promise<Work> {
     bookings: waiting.filter(plausible),
     implausible: waiting.filter((b) => !plausible(b)).map(bookingKey),
     leftBookings: list(meta.get(LEFT_BOOKINGS)),
-    stops: settledEdits(stops, shiftNow()),
+    stops: settledEdits(stops, new Set((active.results as { date: string }[]).map((r) => r.date))),
     stopsHorizon: readHorizon(stops),
     leftStops: list(meta.get(LEFT_STOPS)),
     routineDays: new Set((orders.results as { date: string }[]).map((r) => r.date)),
@@ -118,7 +119,7 @@ async function holdingLock<T>(fn: (run: string) => Promise<T>): Promise<T | null
  * Stores the plan jobs' work in ONE batch: the plan changes (as the assistant, under the timer's run), the stop edits marked applied, the
  * Went / Skip marks the fold leaves with no stop let go and the rest carried to the keys that changed, and the bookings marked done. It is
  * fenced, so it is stored only if, when it runs, the draft is still at the generation the jobs read, every booking is still the one read
- * (active, not done, the same version) and every edit still waits (not undone, not applied). Anything that moved after the read (a booking
+ * (active, not done, the same version), every edit still waits (not undone, not applied) and nobody has touched the folded days. Anything that moved after the read (a booking
  * cancelled, an edit undone, a person's edit of the draft) stores nothing at all: the next tick reads it again and does what is right then.
  *
  * "changed": nothing stored, for the next tick. "failed": nothing stored, and it never will be (a row refused, a mark that cannot move):
@@ -136,9 +137,9 @@ async function commitPlanJobs(env: Env, run: string, open: OpenDraft, bookings: 
     ...appliedStopEditStatements(db, [], stops.renames, at),
     ...bookings.rows.map((b) => bookingSyncedStatement(db, b.id, b.version, at)),
   ];
-  const held = `${DRAFT_GENERATION} = ? AND ${BOOKINGS_HELD} AND ${STOP_EDITS_HELD}`;
+  const held = `${DRAFT_GENERATION} = ? AND ${BOOKINGS_HELD} AND ${STOP_EDITS_HELD} AND ${DAYS_SETTLED}`;
   try {
-    await db.batch(fenced(db, held, [open.generation, bookingsHeld(bookings.rows), JSON.stringify(ids)], [...plan.statements, ...settles]));
+    await db.batch(fenced(db, held, [open.generation, bookingsHeld(bookings.rows), JSON.stringify(ids), settleCutoff(shiftNow()), JSON.stringify(stops.dates)], [...plan.statements, ...settles]));
     return plan.rows;
   } catch (e) {
     if (isFenceRefusal(e)) return "changed";

@@ -228,6 +228,11 @@ describe("triage hand-off", () => {
     await h.call("PUT", "/api/stops/outcome", { stop_key: `${TODAY}~n2`, outcome: "done" }, BLAIR);
     // Not while the day is on.
     expect((await h.call("GET", "/api/triage/pending", undefined, TRIAGE)).json.stop_edits).toEqual([]);
+    // Nor for a day after the last change: someone may still be putting it right (02-10T21:00Z is when these were made).
+    for (const at of ["2027-02-11T12:00:00Z", "2027-02-11T20:59:00Z"]) {
+      vi.setSystemTime(new Date(at));
+      expect((await h.call("GET", "/api/triage/pending", undefined, TRIAGE)).json.stop_edits, at).toEqual([]);
+    }
     vi.setSystemTime(new Date("2027-02-11T21:00:00Z"));
     const pending = (await h.call("GET", "/api/triage/pending", undefined, TRIAGE)).json.stop_edits as { id: string }[];
     expect(pending.map((e) => e.id)).toEqual([drop]);
@@ -513,6 +518,27 @@ describe("past days open (switch past-days-open, decided 2026-12-31)", () => {
       expect((await post({ id: id(), date: PASSED, action: "drop", stop_key: `${PASSED}~n0` }, BLAIR)).status).toBe(201);
       expect((await post({ id: id(), date: "2027-02-08", action: "add", title: "Before the trip" }, ALEX)).status).toBe(422);
     });
+
+  it("the lock counts by the clock now: a change the phone says was made before midnight is refused all the same", async () => {
+    const TOLD = { ...BLAIR, headers: { "x-action-at": "2027-02-10T10:30:00Z" } }; // 23:30 on the day itself
+    vi.setSystemTime(new Date("2027-02-10T10:30:00Z"));
+    const a = id();
+    expect((await post({ id: a, date: PASSED, action: "add", title: "Corner cafe", time: "12:30" }, BLAIR)).status).toBe(201);
+    vi.setSystemTime(new Date("2027-02-10T12:00:00Z")); // 01:00 the next day
+    const answers = async () => {
+      const said = [
+        await post({ id: id(), date: PASSED, action: "add", title: "Late cafe", time: "13:30" }, TOLD),
+        await post({ id: id(), date: "2027-02-11", action: "move", stop_key: "2027-02-11~n0", to_date: PASSED }, TOLD),
+        await h.call("POST", `/api/stops/edits/${a}/revert`, undefined, TOLD),
+        await h.call("PUT", "/api/stops/order", { date: PASSED, order: [`${PASSED}~n1`, `${PASSED}~n0`] }, TOLD),
+      ];
+      return said.map((r) => `${r.status} ${r.json.code ?? ""}`);
+    };
+    await lock("locked");
+    expect(await answers()).toEqual(Array(4).fill("422 past_days_locked"));
+    await lock("admin");
+    expect(await answers()).toEqual(["201 ", "201 ", "200 ", "200 "]);
+  });
 });
 
 describe("marking a stop optional (migration 0047)", () => {

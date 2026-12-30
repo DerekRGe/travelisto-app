@@ -73,6 +73,8 @@ interface OptionDraft {
 /** A proposal's options as its form holds them. */
 const optionsIn = (data: Doc | undefined): OptionDraft[] =>
   Array.isArray(data?.options) ? (data.options as Doc[]).map((o) => ({ id: asText(o.id), title: asText(o.title), summary: asText(o.summary), affects: asText(o.affects) })) : [];
+/** A day's stops as the conflict panel lists them. */
+const stopLines = (stops: readonly { time?: string; title: string }[]) => stops.map((s) => [s.time, s.title].filter(Boolean).join(" ")).join("\n");
 const STOP_FORM = stopFields();
 const stopText = (s: object | undefined): Values => Object.fromEntries(Object.entries(s ?? {}).map(([k, v]) => [k, asText(v)]));
 
@@ -99,6 +101,8 @@ function DocForm({ kind, docKey, found, source }: { kind: DocKind; docKey: strin
   const [stops, dispatch] = useReducer(stopsReducer, found ? stopsOf(found.data) : []);
   const [options, setOptions] = useState<OptionDraft[]>(() => optionsIn(found?.data));
   const [base, setBase] = useState(found?.stamp);
+  // The record a save is written over: what the form does not ask for is kept from it, so after a conflict it is the one that won.
+  const [under, setUnder] = useState<Doc>(found?.data ?? {});
   const [problems, setProblems] = useState<{ byField: Record<string, string>; general: string[] }>({ byField: {}, general: [] });
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -110,11 +114,11 @@ function DocForm({ kind, docKey, found, source }: { kind: DocKind; docKey: strin
   const keyNow = kind === "days" ? values.date : kind === "changesets" ? values.id : path;
 
   /** The front matter as the file keeps it: what is empty is left out, lists are lists, a number is a number. */
-  const dataOf = (): Doc => {
-    const out: Doc = { ...(found?.data ?? {}) };
+  const dataOf = (over: Doc): Doc => {
+    const out: Doc = { ...over };
     for (const f of flat) {
       const typed = (values[f.key] ?? "").trim();
-      const v = f.control === "city" && typed !== found?.data[f.key] ? cityWord(typed, source) : typed;
+      const v = f.control === "city" && typed !== over[f.key] ? cityWord(typed, source) : typed;
       if (v === "") delete out[f.key];
       else if (f.control === "lines") out[f.key] = asList(values[f.key]);
       else if (f.key === "order" && kind === "pages") out[f.key] = Number(v);
@@ -131,10 +135,10 @@ function DocForm({ kind, docKey, found, source }: { kind: DocKind; docKey: strin
     return out;
   };
 
-  const opFor = (baseStamp: string | undefined): PlanOp => {
+  const opFor = (baseStamp: string | undefined, over: Doc): PlanOp => {
     const b = isNew ? {} : baseStamp ? { base: baseStamp } : {};
-    if (kind === "days" || kind === "changesets") return { type: "put-doc", coll: kind, key: keyNow, data: dataOf(), body, ...b };
-    if (kind === "pages") return { type: "put-page", key: keyNow, data: dataOf(), body, ...b };
+    if (kind === "days" || kind === "changesets") return { type: "put-doc", coll: kind, key: keyNow, data: dataOf(over), body, ...b };
+    if (kind === "pages") return { type: "put-page", key: keyNow, data: dataOf(over), body, ...b };
     return { type: "put-note", key: keyNow, body, ...b };
   };
 
@@ -160,7 +164,7 @@ function DocForm({ kind, docKey, found, source }: { kind: DocKind; docKey: strin
     return out;
   };
 
-  const save = async (baseStamp = base) => {
+  const save = async (baseStamp = base, over = under) => {
     const early = local();
     if (Object.keys(early).length) {
       setProblems({ byField: early, general: [] });
@@ -170,7 +174,7 @@ function DocForm({ kind, docKey, found, source }: { kind: DocKind; docKey: strin
     setBusy(true);
     setProblems({ byField: {}, general: [] });
     try {
-      const done = await write(opFor(baseStamp));
+      const done = await write(opFor(baseStamp, over));
       toast.success(done.queued ? t.planEdit.form.savedOnPhone : t.planEdit.form.saved);
       navigate(editHref(kind));
     } catch (e) {
@@ -208,6 +212,7 @@ function DocForm({ kind, docKey, found, source }: { kind: DocKind; docKey: strin
   const differences = conflict?.current
     ? [
         ...flat.filter((f) => asText(theirs[f.key]) !== (values[f.key] ?? "")).map((f) => ({ label: fieldLabel(f.key, kind === "pages" ? "page" : undefined), now: asText(theirs[f.key]), mine: values[f.key] ?? "" })),
+        ...(kind === "days" && JSON.stringify(stopsOf(theirs).map(cleanStop)) !== JSON.stringify(stops.map(cleanStop)) ? [{ label: t.planEdit.stops.title, now: stopLines(stopsOf(theirs)), mine: stopLines(stops) }] : []),
         ...(kind === "changesets" && JSON.stringify(optionsIn(theirs)) !== JSON.stringify(options) ? [{ label: t.planEdit.changeset.optionsTitle, now: optionsIn(theirs).map((o) => o.title).join("\n"), mine: options.map((o) => o.title).join("\n") }] : []),
         ...((conflict.current.body ?? "") !== body ? [{ label: t.planEdit.form.body, now: conflict.current.body ?? "", mine: body }] : []),
       ]
@@ -270,13 +275,17 @@ function DocForm({ kind, docKey, found, source }: { kind: DocKind; docKey: strin
             const next = conflict.current?.updated_at;
             setConflict(null);
             setBase(next);
-            void save(next);
+            // Deleted meanwhile: mine is written whole again.
+            const over = conflict.current ? theirs : under;
+            setUnder(over);
+            void save(next, over);
           }}
           onTakeTheirs={() => {
             const cur = conflict.current;
             setConflict(null);
             setBase(cur?.updated_at);
-            const d = (cur?.data ?? {}) as Doc;
+            const d = theirs;
+            setUnder(d);
             setValues(Object.fromEntries(flat.map((f) => [f.key, asText(d[f.key])])));
             setBody(cur?.body ?? "");
             dispatch({ type: "reset", stops: stopsOf(d) });

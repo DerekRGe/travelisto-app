@@ -88,7 +88,7 @@ test("a pasted link shows its title and a picture that loads", async ({ page }) 
 
 test("Event on a day opens from Add, lists the days that can change now and fits the screen", { tag: "@layout" }, async ({ page }) => {
   // On the trip (the fixture trip's 10 Feb), when today to the last trip day can change straight away whichever group
-  // rule is set: past days are not offered. Where the two rules differ (before the trip) is the unit test's (EventForm.test.tsx).
+  // rule is set: past days are not offered (this server runs with the switch past-days-open off; on is the unit test's). Where the two rules differ (before the trip) is the unit test's (EventForm.test.tsx).
   await page.clock.setFixedTime(new Date("2027-02-10T08:30:00+13:00"));
   await page.goto("/itinerary/2027-02-11");
   await page.getByRole("button", { name: "Add to the trip" }).locator("visible=true").click();

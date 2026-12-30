@@ -70,9 +70,18 @@ export function components(edits: readonly StopEdit[]): { dates: string[]; edits
 /** How long a finished day is left alone after its last change before it is written into the plan: Undo works until then. */
 export const SETTLE_MS = 24 * 3_600_000;
 
-/** The edits of the groups nobody has changed for `SETTLE_MS`: someone may still be correcting the others, and an edit in the plan cannot be undone. */
-export function settledEdits(edits: readonly StopEdit[], now: number): StopEdit[] {
-  const fresh = new Set(components(edits).flatMap((g) => (g.edits.some((e) => Date.parse(e.set_at) > now - SETTLE_MS) ? g.edits.map((e) => e.id) : [])));
+/** The time (bound to `ACTIVE_DAYS_SQL` and `DAYS_SETTLED`) after which a change means someone may still be working on its day. */
+export const settleCutoff = (now: number): string => new Date(now - SETTLE_MS).toISOString();
+/** When someone last touched an edit: made it, undid it, or put it back (SQL on `stop_edits s`). */
+const LAST_TOUCHED = "max(s.set_at, COALESCE(s.reverted_at, s.set_at), COALESCE(s.restored_at, s.set_at))";
+/** The days of every edit touched after the cutoff (one bind), undone ones too: an Undo is someone correcting the day. */
+export const ACTIVE_DAYS_SQL = `SELECT DISTINCT d.value AS date FROM stop_edits s, json_each(json_array(s.date, s.to_date)) d WHERE d.value IS NOT NULL AND ${LAST_TOUCHED} > ?`;
+/** The fence condition (SQL, two binds: the cutoff, then the days as JSON) that nobody has touched any of these days since the cutoff. */
+export const DAYS_SETTLED = `NOT EXISTS (SELECT 1 FROM stop_edits s WHERE ${LAST_TOUCHED} > ? AND EXISTS (SELECT 1 FROM json_each(?) d WHERE d.value IN (s.date, s.to_date)))`;
+
+/** The edits of the groups none of whose days is in `active` (`ACTIVE_DAYS_SQL`): someone may still be correcting the others, and an edit in the plan cannot be undone. */
+export function settledEdits(edits: readonly StopEdit[], active: ReadonlySet<string>): StopEdit[] {
+  const fresh = new Set(components(edits).flatMap((g) => (g.dates.some((d) => active.has(d)) ? g.edits.map((e) => e.id) : [])));
   return edits.filter((e) => !fresh.has(e.id));
 }
 

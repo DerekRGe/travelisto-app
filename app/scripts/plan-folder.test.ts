@@ -57,7 +57,24 @@ describe("readPlanFolder", () => {
     expect(lines.some((l) => l.includes("a stop checks in at"))).toBe(true);
   });
 
-  it("a day moved to another city moves the destination's dates with it: nothing else has to be changed to publish", () => {
+  it("a night moved to the next place moves both places' published dates and nights", () => {
+    const dates = (s: typeof source) => Object.fromEntries((JSON.parse(buildPlan(s, { generatedAt: GENERATED_AT }).files!.content) as { destinations: { id: string; status: string; order?: number; arrive?: string; depart?: string; nights?: number }[] }).destinations.filter((d) => d.status === "chosen").map((d) => [d.id, d]));
+    const was = dates(source);
+    const [a, b] = Object.values(was).sort((x, y) => x.order! - y.order!);
+    const moved = structuredClone(source);
+    const eve = new Date(Date.parse(`${b.arrive}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    const day = (d: string) => moved.days.find((x) => x.name === `${d}.md`)!.data;
+    // The night before is spent in the next place already: that day ends there, at that place's hotel.
+    Object.assign(day(eve), { city: day(b.arrive!).city, overnight: day(b.arrive!).overnight, stops: [] });
+    // A page that counts the nights in words is a claim of its own, and is checked: it follows by hand.
+    for (const p of moved.pages) p.body = p.body.replace("Two nights in Lisbon, then Sintra (2 nights)", "Lisbon, then Sintra");
+    expect(buildPlan(moved, { generatedAt: GENERATED_AT }).errors).toEqual([]);
+    const now = dates(moved);
+    expect([now[b.id].arrive, now[b.id].nights]).toEqual([eve, b.nights! + 1]);
+    expect(now[a.id].nights).toBe(a.nights! - 1);
+  });
+
+  it("what a destination's row still says of its order, dates and nights is not read", () => {
     const moved = structuredClone(source);
     for (const r of moved.items.destinations.rows) if (r.status === "chosen") Object.assign(r, { order: "9", arrive: "2020-01-01", depart: "2020-01-02", nights: "7" });
     const kept = buildPlan(source, { generatedAt: GENERATED_AT });

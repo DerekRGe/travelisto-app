@@ -320,7 +320,7 @@ export const DAY_FIELDS: FieldSpec[] = [
   f("status", true),
   f("summary", true),
   f("overnight", true, { control: "itemref", refs: ["hotels"] }),
-  hide("hero", { control: "itemref", refs: [...ITEM_COLLECTIONS] }),
+  f("hero", true, { control: "itemref", refs: [...ITEM_COLLECTIONS] }),
   hide("weather"),
   f("stops", undefined, { control: "stops" }),
 ];

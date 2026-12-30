@@ -17,7 +17,7 @@ import { tripSettings } from "../src/shared/trip-settings";
 import { isAdmin } from "./auth";
 import { pastDaysFor } from "../src/shared/group-rules";
 import { ADDED_STOP_KINDS, addDays, editableNow, editWindowEnd, needsReview, STOP_EDIT_ACTIONS, STOP_EDIT_ID, STOP_TIME, type StopEdit } from "../src/shared/stop-edits";
-import { settledEdits } from "./timer-stops";
+import { ACTIVE_DAYS_SQL, settleCutoff, settledEdits } from "./timer-stops";
 import { STOP_KEY } from "../src/shared/stops";
 import { requireKnownTarget } from "./catalog";
 import { all, markDirty, now, type Row } from "./db";
@@ -166,21 +166,30 @@ const byId = async (db: D1Database, id: string) => db.prepare(`SELECT ${READ_COL
 
 const PAST_LOCKED = "The trip owner has locked past days.";
 
+/**
+ * Whether one of these days has passed and is locked for this person. By the clock now, never the time the phone says the person acted:
+ * a change that arrives after the lock is refused whenever it was made, or a phone's clock would open what the owner closed.
+ */
+async function lockedNow(c: Ctx, dates: (string | null | undefined)[], afterTrip: string): Promise<boolean> {
+  const today = tripToday(shiftNow());
+  return afterTrip === "locked" && !isAdmin(c) && dates.some((d) => d && d < today) && (await switchOnForTrip(c, "past-days-open"));
+}
+
 /** A saved order for a day that has passed, while past days are locked and this person is not an owner: the refusal, else nothing. */
 export async function pastDayLocked(c: Ctx, date: string): Promise<Response | undefined> {
-  if (isAdmin(c) || date >= tripToday(shiftNow(actionTime(c).at))) return undefined;
-  if ((await readGroupRules(tripData())).after_trip !== "locked" || !(await switchOnForTrip(c, "past-days-open"))) return undefined;
+  if (!(await lockedNow(c, [date], (await readGroupRules(tripData())).after_trip))) return undefined;
   return c.json({ error: PAST_LOCKED, code: "past_days_locked" }, 422);
 }
 
 /**
  * Judged at the moment the person acted (`x-action-at`, plausible only), so an edit made offline today still counts
- * after midnight, by the group's stored rule for which days can be changed straight away.
+ * after midnight, by the group's stored rule for which days can be changed straight away. A lock on past days is the exception (`lockedNow`).
  */
 const outsideWindow = async (c: Ctx, dates: (string | null | undefined)[]) => {
   const today = tripToday(shiftNow(actionTime(c).at));
   const rules = await readGroupRules(tripData());
   const scope = rules.stop_edits;
+  if (await lockedNow(c, dates, rules.after_trip)) return c.json({ error: PAST_LOCKED, code: "past_days_locked" }, 422);
   if (dates.every((d) => !d || editableNow(d, today, scope))) return undefined;
   // A day that has passed: whoever the group rule lets correct it. The switch is read only for these.
   const open = await switchOnForTrip(c, "past-days-open");
@@ -236,7 +245,8 @@ export async function pendingStopEdits(db: D1Database, t = shiftNow()): Promise<
       today,
       today,
     );
-    return settledEdits(rows.map(out), t);
+    const active = await all<{ date: string }>(db, ACTIVE_DAYS_SQL, settleCutoff(t));
+    return settledEdits(rows.map(out), new Set(active.map((r) => r.date)));
   } catch (e) {
     log.warn("db.read_degraded", { part: "stop_edits" }, { err: e });
     return [];
@@ -398,7 +408,7 @@ export function registerStopEditRoutes(app: App) {
       // Already so: nothing changes, and a retry works that out again.
       if (Boolean(row.reverted_at) === reverted) return c.json(out(row));
       const next = { ...row, reverted_at: reverted ? now() : null, reverted_by_id: reverted ? c.get("userId") : null };
-      const update = db.prepare("UPDATE stop_edits SET reverted_at=?, reverted_by_id=? WHERE id=?").bind(next.reverted_at, next.reverted_by_id, id);
+      const update = db.prepare("UPDATE stop_edits SET reverted_at=?, reverted_by_id=?, restored_at=COALESCE(?, restored_at) WHERE id=?").bind(next.reverted_at, next.reverted_by_id, reverted ? null : now(), id);
       const done = await commit(c, [update], { status: 200, body: out(next) });
       if (done.kind === "stored") await markDirty(db);
       return done.response;

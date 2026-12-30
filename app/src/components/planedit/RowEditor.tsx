@@ -92,6 +92,8 @@ function RowForm({ c, rowKey, row, stamp, data }: { c: Collection; rowKey: strin
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState<Refusal | null>(null);
   const [base, setBase] = useState(stamp);
+  // The row a save is written over: what the form does not ask for is kept from it, so after a conflict it is the one that won.
+  const [under, setUnder] = useState(row);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const idTouched = useRef(false);
   const taken = useMemo(() => takenIds(data.source), [data.source]);
@@ -108,7 +110,9 @@ function RowForm({ c, rowKey, row, stamp, data }: { c: Collection; rowKey: strin
 
   // Once the days visit a destination they say when, and in which order: it is asked only for a place no day is at yet.
   const visited = useMemo(() => c.id === "destinations" && row?.status === "chosen" && data.source.days.length > 0 && !!withDayStays(data.source).items.destinations.rows.find((r) => r.id === rowKey)?.arrive, [c.id, data.source, row, rowKey]);
-  const unasked = (f: Field) => !!f.hidden || (visited && FROM_DAYS.has(f.key));
+  // One that no day is at yet has no dates either (`withDayStays`), so only its place in the order is worth asking.
+  const planned = c.id === "destinations" && values.status === "chosen" && data.source.days.length > 0;
+  const unasked = (f: Field) => !!f.hidden || (FROM_DAYS.has(f.key) && (visited || (planned && f.key !== "order")));
 
   const fieldIds = (key: string) => `${formId}-${key}`;
   const known = (path: string) => fields.some((f) => f.key === path && !unasked(f));
@@ -131,7 +135,7 @@ function RowForm({ c, rowKey, row, stamp, data }: { c: Collection; rowKey: strin
     return { type: "put", coll: c.id, key: keyOf(c, next), row: next, ...(!isNew && baseStamp ? { base: baseStamp } : {}) };
   };
 
-  const save = async (typed: Values = values, baseStamp = base) => {
+  const save = async (typed: Values = values, baseStamp = base, over = under) => {
     // A city typed by its name is stored as the word the rows use; one that was already there stays as it is.
     const v = typed.city && typed.city !== row?.city ? { ...typed, city: cityWord(typed.city, data.source) } : typed;
     const local = localProblems(v);
@@ -143,7 +147,7 @@ function RowForm({ c, rowKey, row, stamp, data }: { c: Collection; rowKey: strin
     setBusy(true);
     setProblems({ byField: {}, general: [] });
     try {
-      const next = rowFromValues(fields, v, row);
+      const next = rowFromValues(fields, v, over);
       const done = await write(opFor(next, baseStamp));
       toast.success(done.queued ? t.planEdit.form.savedOnPhone : t.planEdit.form.saved);
       navigate(editHref(c.id));
@@ -162,7 +166,7 @@ function RowForm({ c, rowKey, row, stamp, data }: { c: Collection; rowKey: strin
 
   const act = (action: StatusAction, reason?: string) => {
     const today = tripToday();
-    const current = rowFromValues(fields, values, row);
+    const current = rowFromValues(fields, values, under);
     const r = changeStatus(current, action, today, reason, options);
     if (!r.ok) return;
     const next = valuesFromRow(fields, r.row);
@@ -247,14 +251,22 @@ function RowForm({ c, rowKey, row, stamp, data }: { c: Collection; rowKey: strin
           gone={!conflict.current}
           onKeepMine={() => {
             const next = conflict.current?.updated_at;
+            // Deleted meanwhile: mine is written whole again.
+            const theirs = (conflict.current?.data as Row | undefined) ?? under;
+            // What this form does not ask for, and did not set itself (a decision's date), was not changed here: theirs stands.
+            const [now, before] = [valuesFromRow(fields, theirs), valuesFromRow(fields, under)];
+            const mine = { ...values, ...Object.fromEntries(fields.filter((f) => unasked(f) && values[f.key] === before[f.key]).map((f) => [f.key, now[f.key]])) };
             setConflict(null);
             setBase(next);
-            void save(values, next);
+            setUnder(theirs);
+            setValues(mine);
+            void save(mine, next, theirs);
           }}
           onTakeTheirs={() => {
             const cur = conflict.current;
             setConflict(null);
             setBase(cur?.updated_at);
+            setUnder((cur?.data ?? {}) as Row);
             setValues(valuesFromRow(fields, (cur?.data ?? {}) as Row));
           }}
         />

@@ -106,6 +106,38 @@ describe("a form asks for each fact once (roadmap E.9)", () => {
     expect(asks("arrive")).toBe(true);
   });
 
+  it("a chosen destination no day is at yet is asked only its place in the order: dates typed here would be dropped", () => {
+    const row = { ...source.items.destinations.rows.find((r) => r.status === "chosen")!, id: "dest-nowhere", name_en: "Nowhere", arrive: "", depart: "", nights: "" };
+    m.data = { ...(m.data as object), source: { ...source, items: { ...source.items, destinations: { ...source.items.destinations, rows: [...source.items.destinations.rows, row] } } } };
+    form("destinations", row.id);
+    openMore();
+    expect(["order", "arrive", "depart", "nights"].filter(asks)).toEqual(["order"]);
+  });
+
+  it("after a conflict, Keep mine keeps what someone else changed in a field the form does not ask for", async () => {
+    const row = source.items.restaurants.rows[0];
+    form("restaurants", row.id);
+    m.write.mockRejectedValueOnce({ status: 409, problems: [], message: "", current: { data: { ...row, source: "their-source" }, updated_at: "2027-01-01T00:00:00Z" } });
+    save();
+    fireEvent.click(await screen.findByRole("button", { name: /^Save mine over theirs/ }));
+    await vi.waitFor(() => expect(m.write).toHaveBeenCalledTimes(2));
+    expect(m.write.mock.lastCall![0]).toMatchObject({ base: "2027-01-01T00:00:00Z", row: { source: "their-source", name_en: row.name_en } });
+  });
+
+  it.each(["Save mine over theirs", "Use theirs"])("a day's conflict, %s: the weather someone else wrote stays, and the stops are compared", async (choice) => {
+    const day = { name: "2027-02-10.md", data: { ...source.days.find((d) => d.name === "2027-02-10.md")!.data, weather: "Mild" }, body: "" };
+    m.data = { ...(m.data as object), source: { ...source, days: [day] } };
+    m.write.mockRejectedValueOnce({ status: 409, problems: [], message: "", current: { data: { ...day.data, weather: "Storms", stops: [{ title: "Their stop", time: "09:00" }] }, body: "", updated_at: "x" } });
+    render(<MemoryRouter><DocEditor kind="days" docKey="2027-02-10" /></MemoryRouter>);
+    save();
+    fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${choice}`) }));
+    if (choice === "Use theirs") save();
+    await vi.waitFor(() => expect(m.write).toHaveBeenCalledTimes(2));
+    const { data } = m.write.mock.lastCall![0] as { data: { weather: string; stops: { title: string }[] } };
+    expect(data.weather).toBe("Storms");
+    expect(data.stops.map((s) => s.title).includes("Their stop")).toBe(choice === "Use theirs");
+  });
+
   it("who added a row and when is still stored for a new one, and not asked", async () => {
     form("restaurants", "");
     openMore();
@@ -117,10 +149,11 @@ describe("a form asks for each fact once (roadmap E.9)", () => {
     m.data = { ...(m.data as object), source: { ...source, days: [day] } };
     render(<MemoryRouter><DocEditor kind="days" docKey="2027-02-10" /></MemoryRouter>);
     expect(["title", "city"].every(asks)).toBe(true);
-    for (const k of ["summary", "status", "overnight", "body"]) expect(asks(k), k).toBe(false);
+    // The photo heads the day's page, so it can be taken away here.
+    for (const k of ["summary", "status", "overnight", "hero", "body"]) expect(asks(k), k).toBe(false);
     openMore();
-    for (const k of ["summary", "status", "overnight", "body"]) expect(asks(k), k).toBe(true);
-    for (const k of ["weather", "hero"]) expect(asks(k), k).toBe(false);
+    for (const k of ["summary", "status", "overnight", "hero", "body"]) expect(asks(k), k).toBe(true);
+    expect(asks("weather")).toBe(false);
     expect(screen.queryByText(/may still say the old plan/)).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: /^Remove/ })[0]);
     expect(screen.getByText(/may still say the old plan/)).toBeTruthy();
