@@ -44,7 +44,7 @@ export const settings = {
   assistant: {
     title: "Planning help",
     label: (assistant: string) => `${assistant} helps with this trip`,
-    footer: "Turned off, a trip owner finishes ideas, forwarded emails and bookings by hand. Nothing already done is lost.",
+    footer: "When it's off, ideas, forwarded emails and bookings are added to the plan by hand. Nothing already done is lost.",
     saved: "Saved. The app is reloading.",
     failed: "That could not be saved. Try again when you are online.",
   },

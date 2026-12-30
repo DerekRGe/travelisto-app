@@ -36,7 +36,7 @@ export const settings: typeof en = {
   assistant: {
     title: "Ayuda para planear",
     label: (assistant) => `${assistant} ayuda con este viaje`,
-    footer: "Si está apagado, un organizador del viaje termina a mano las ideas, los correos reenviados y las reservaciones. No se pierde nada de lo ya hecho.",
+    footer: "Si está apagado, las ideas, los correos reenviados y las reservaciones se agregan al plan a mano. No se pierde nada de lo ya hecho.",
     saved: "Guardado. La app se está recargando.",
     failed: "No se pudo guardar. Inténtalo de nuevo cuando tengas conexión.",
   },

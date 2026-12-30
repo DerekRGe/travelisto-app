@@ -77,8 +77,8 @@ describe("the assistant's switch in Settings", () => {
   });
 
   it.each<[Lang, string]>([
-    ["en", "Turned off, a trip owner finishes ideas, forwarded emails and bookings by hand. Nothing already done is lost."],
-    ["es-MX", "Si está apagado, un organizador del viaje termina a mano las ideas, los correos reenviados y las reservaciones. No se pierde nada de lo ya hecho."],
+    ["en", "When it's off, ideas, forwarded emails and bookings are added to the plan by hand. Nothing already done is lost."],
+    ["es-MX", "Si está apagado, las ideas, los correos reenviados y las reservaciones se agregan al plan a mano. No se pierde nada de lo ya hecho."],
   ])("is on until turned off, and says what off means (%s)", (lang, footer) => {
     inLanguage(lang);
     as();
