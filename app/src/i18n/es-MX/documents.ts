@@ -115,6 +115,8 @@ export const documents: typeof en = {
     failed: "No se pudo subir. Inténtalo de nuevo en un momento.",
     changed: "Alguien cambió este documento mientras lo editabas, así que esto no se guardó. Ciérralo y vuelve a abrirlo.",
     noteNotSaved: "El archivo nuevo se guardó, pero lo que cambió no. Vuelve a tocar Guardar.",
+    noteOffline: "El archivo nuevo se guardó, pero no tienes conexión, así que lo que cambió no. Vuelve a tocar Guardar cuando tengas señal.",
+    noteChanged: "El archivo nuevo se guardó, pero alguien más cambió este documento en ese momento, así que lo que cambió no. Vuelve a tocar Guardar.",
   },
   reader: {
     language: "Idioma del documento",

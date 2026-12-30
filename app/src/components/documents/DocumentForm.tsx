@@ -38,7 +38,7 @@ interface LangState {
   fileError: string | null;
 }
 /** A refusal said at the top of the sheet. */
-type BoxProblem = "offline" | "tooMany" | "notSetUp" | "failed" | "changed" | "noPeople" | "noteNotSaved";
+type BoxProblem = "offline" | "tooMany" | "notSetUp" | "failed" | "changed" | "noPeople" | "noteNotSaved" | "noteOffline" | "noteChanged";
 
 /** The trip's languages, the reader's own first (form.md: "the reader's own interface language first"). */
 const formLangs = (): Lang[] => {
@@ -175,11 +175,14 @@ export function DocumentForm({
     setBox(key === "noPeople" ? "noPeople" : key === "offline" || key === "tooMany" || key === "notSetUp" || key === "changed" ? key : "failed");
   };
 
-  /**
-   * The "what changed" line was refused after its file was stored. Only a plain failure is said in those words: offline, too many, or
-   * changed meanwhile keep their own, since pressing Save again is not the answer to them.
-   */
-  const sayLineProblem = (p: DocumentProblem) => (problemWordKey(p) === "failed" ? setBox("noteNotSaved") : sayProblem(p));
+  /** The "what changed" line was refused after its file was stored: says why, and that the file is saved (the general words say nothing is). */
+  const sayLineProblem = (p: DocumentProblem) => {
+    const key = problemWordKey(p);
+    if (key === "offline") setBox("noteOffline");
+    else if (key === "changed") setBox("noteChanged");
+    else if (key === "failed") setBox("noteNotSaved");
+    else sayProblem(p);
+  };
 
   const audience = (): DocumentAudience => (who === "some" ? { kind: "named", ids: named } : { kind: "travelers" });
 
@@ -195,7 +198,7 @@ export function DocumentForm({
     }
     setShowErrors(false);
     if (offlineNow) {
-      setBox("offline");
+      setBox(noteOwed && note.trim() && !langs.some((l) => st(l).file) ? "noteOffline" : "offline");
       return;
     }
     const mine = ++generation.current;

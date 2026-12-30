@@ -427,11 +427,11 @@ describe("what changed (R.11)", () => {
     expect(sent[0].body).toEqual({ changeNote: "New gate" });
   });
 
-  // Its own words, not "Press Save again", both when the line follows its file and when it is sent alone afterwards.
-  it.each<["offline" | "changed", () => Response]>([
-    ["offline", () => { throw new TypeError("Failed to fetch"); }],
-    ["changed", () => json({ error: "x" }, 409)],
-  ])("when the line is refused because of %s, says that", async (problem, refuse) => {
+  // Both when the line follows its file and when it is sent alone afterwards. The file is stored, so never "this wasn't saved".
+  it.each<["noteOffline" | "noteChanged", () => Response]>([
+    ["noteOffline", () => { throw new TypeError("Failed to fetch"); }],
+    ["noteChanged", () => json({ error: "x" }, 409)],
+  ])("when only the line is refused, says why and that the file is saved, and keeps the line (%s)", async (problem, refuse) => {
     answer = (x) => (x.method === "PATCH" ? refuse() : json(both));
     const onDone = open(both);
     await choose("English", pdf("v2.pdf"));
@@ -444,7 +444,23 @@ describe("what changed (R.11)", () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(await screen.findByRole("alert")).toHaveTextContent(t.documents.problem[problem]);
     expect(calls()).toEqual(["PATCH "]);
+    expect(field()).toHaveValue("New gate");
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("pressing Save with no signal and only the line left says the file is saved, and sends nothing", async () => {
+    answer = (x) => (x.method === "PATCH" ? json({ error: "x" }, 500) : json(both));
+    open(both);
+    await choose("English", pdf("v2.pdf"));
+    fireEvent.change(field()!, { target: { value: "New gate" } });
+    submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent(t.documents.problem.noteNotSaved);
+    who.connection = "offline";
+    fireEvent.change(field()!, { target: { value: "New north gate" } });
+    sent = [];
+    submit();
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(t.documents.problem.noteOffline));
+    expect(sent).toEqual([]);
   });
 
   it("when the second file fails, Save again sends it alone, then the line", async () => {
