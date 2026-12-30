@@ -180,7 +180,7 @@ export function DocumentForm({
     const key = problemWordKey(p);
     if (key === "offline") setBox("noteOffline");
     else if (key === "changed") setBox("noteChanged");
-    else if (key === "failed") setBox("noteNotSaved");
+    else if (key === "failed" || key === "tooMany" || key === "notSetUp") setBox("noteNotSaved");
     else sayProblem(p);
   };
 

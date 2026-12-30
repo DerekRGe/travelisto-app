@@ -1,8 +1,10 @@
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { bumpPackageJson, compareVersions, gatherNotes, groupPulls, migrationNames, parseVersion, previousTag, publish, release, renderNotes, replaceSection, type Pull, type Run, switchesTurnedOn } from "./release";
+import { bumpPackageJson, compareVersions, gatherNotes, groupPulls, MIGRATIONS_PATH, migrationNames, parseVersion, previousTag, publish, release, renderNotes, replaceSection, type Pull, type Run, switchesTurnedOn } from "./release";
 
 const pull = (number: number, title: string, labels: string[] = []): Pull => ({ number, title, labels, mergedAt: "2026-12-03T00:00:00Z" });
 
@@ -26,6 +28,12 @@ describe("the notes", () => {
     expect(g.features.map((p) => p.number)).toEqual([3, 5]);
     expect(g.fixes.map((p) => p.number)).toEqual([9]);
     expect(g.other.map((p) => p.number)).toEqual([4]);
+  });
+
+  it("asks git for a path that finds them from app/, where the script runs", () => {
+    const here = fileURLToPath(new URL("..", import.meta.url));
+    const found = execFileSync("git", ["ls-files", "--full-name", "--", MIGRATIONS_PATH], { cwd: here, encoding: "utf8" });
+    expect(migrationNames(found.split("\n"))).toContain("0106_document_change_note.sql");
   });
 
   it("keeps only migration files, in order", () => {
@@ -97,7 +105,7 @@ describe("gatherNotes", () => {
     expect(notes.groups.other).toEqual([]);
     expect(notes.migrations).toEqual(["0105_x.sql"]);
     expect(notes.switches).toEqual([{ name: "s", what: "A switch" }]);
-    expect(calls).toContain("git diff --name-only --diff-filter=A v1.1.0 HEAD -- app/migrations");
+    expect(calls).toContain("git diff --name-only --diff-filter=A v1.1.0 HEAD -- :/app/migrations");
   });
 
   it("with no tag, starts from the beginning; --since overrides the tag; an existing tag is refused", () => {
@@ -175,7 +183,7 @@ describe("release and publish", () => {
     const live = fake({ tags: ["v1.1.0", "v1.2.0"], merged: [{ number: 30, body: drafted, mergeCommit: { oid: "cafe" } }], added: ["app/migrations/0107_late.sql"] });
     const sw = { two: { release: "1.2", what: "Two" }, three: { release: "1.3", what: "Three" } };
     publish({ dryRun: false, run: live.run, dir, log: () => {}, switches: sw });
-    expect(live.calls).toContain("git diff --name-only --diff-filter=A v1.2.0 cafe -- app/migrations");
+    expect(live.calls).toContain("git diff --name-only --diff-filter=A v1.2.0 cafe -- :/app/migrations");
     const notes = /--notes ([\s\S]*)$/.exec(live.calls.find((c) => c.startsWith("gh release create v1.3.0 --target cafe")) ?? "")?.[1] ?? "";
     expect(notes).toContain("## Turned on in this release\n\n- `three`: Three\n\n## Features");
     expect(notes).not.toContain("`two`");

@@ -139,9 +139,12 @@ function versionAt(ref: string | null, run: Run): Version | null {
   }
 }
 
+/** From the repository's root (`:/`): this script runs in `app/`, where a plain `app/migrations` names nothing and git says so to nobody. */
+export const MIGRATIONS_PATH = ":/app/migrations";
+
 /** The migration files added between `from` (null: the beginning) and `to`. */
 function addedMigrations(from: string | null, to: string, run: Run): string[] {
-  return migrationNames(run("git", ["diff", "--name-only", "--diff-filter=A", from ?? EMPTY_TREE, to, "--", "app/migrations"]).split("\n").filter(Boolean));
+  return migrationNames(run("git", ["diff", "--name-only", "--diff-filter=A", from ?? EMPTY_TREE, to, "--", MIGRATIONS_PATH]).split("\n").filter(Boolean));
 }
 
 /** Gather everything the notes need, through `run`. `since` overrides the previous tag. */

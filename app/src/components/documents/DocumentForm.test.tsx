@@ -428,9 +428,11 @@ describe("what changed (R.11)", () => {
   });
 
   // Both when the line follows its file and when it is sent alone afterwards. The file is stored, so never "this wasn't saved".
-  it.each<["noteOffline" | "noteChanged", () => Response]>([
+  it.each<["noteOffline" | "noteChanged" | "noteNotSaved", () => Response]>([
     ["noteOffline", () => { throw new TypeError("Failed to fetch"); }],
     ["noteChanged", () => json({ error: "x" }, 409)],
+    ["noteNotSaved", () => json({ error: "x" }, 429)],
+    ["noteNotSaved", () => json({ error: "x" }, 503)],
   ])("when only the line is refused, says why and that the file is saved, and keeps the line (%s)", async (problem, refuse) => {
     answer = (x) => (x.method === "PATCH" ? refuse() : json(both));
     const onDone = open(both);
@@ -438,6 +440,7 @@ describe("what changed (R.11)", () => {
     fireEvent.change(field()!, { target: { value: "New gate" } });
     submit();
     expect(await screen.findByRole("alert")).toHaveTextContent(t.documents.problem[problem]);
+    expect(screen.getByRole("alert")).toHaveTextContent(/^The new file is saved, but .*what changed isn't\./);
     expect(calls()).toEqual(["PUT /files/en", "PATCH "]);
     sent = [];
     submit();
@@ -446,6 +449,17 @@ describe("what changed (R.11)", () => {
     expect(calls()).toEqual(["PATCH "]);
     expect(field()).toHaveValue("New gate");
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it.each<["tooMany" | "notSetUp", number]>([["tooMany", 429], ["notSetUp", 503]])("when the file itself is refused, never says it is saved, keeps it and sends no line (%s)", async (problem, status) => {
+    answer = (x) => (x.method === "PUT" ? json({ error: "x" }, status) : json(both));
+    open(both);
+    await choose("English", pdf("v2.pdf"));
+    fireEvent.change(field()!, { target: { value: "New gate" } });
+    submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent(t.documents.problem[problem]);
+    expect(group("English")).toHaveTextContent("v2.pdf");
+    expect(calls()).toEqual(["PUT /files/en"]);
   });
 
   it("pressing Save with no signal and only the line left says the file is saved, and sends nothing", async () => {
