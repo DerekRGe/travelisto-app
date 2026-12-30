@@ -20,7 +20,7 @@ const fixtureNote = (file: string) => readFileSync(path.join(FIXTURE_ROOT, "i18n
 const settings = { ...JSON.parse(readFileSync(path.join(FIXTURE_ROOT, "trip.json"), "utf8")), languages: ["en", "es-MX"] };
 
 /** What the Worker's routes would answer, in memory. */
-function fakeEngine(opts: { version?: number | null; overrides?: Record<string, string>; glossary?: boolean; staleAfterFetch?: boolean } = {}) {
+function fakeEngine(opts: { version?: number | null; languages?: string[]; overrides?: Record<string, string>; glossary?: boolean; staleAfterFetch?: boolean } = {}) {
   const state = {
     version: opts.version === undefined ? 3 : opts.version,
     cache: new Map<string, string>(),
@@ -42,7 +42,7 @@ function fakeEngine(opts: { version?: number | null; overrides?: Record<string, 
     const p = url.pathname.replace("/api/triage/plan", "");
     if (state.version === null && p === "/published") return json({ error: "Nothing is published yet" }, 404);
     if (p === "/published") return json({ version: state.version, generatedAt: english("content").generatedAt, langs: { "es-MX": { complete: false } } });
-    if (p === "/published/settings") return json(settings);
+    if (p === "/published/settings") return json(opts.languages ? { ...settings, languages: opts.languages } : settings);
     if (p.startsWith("/published/files/")) return json(english(p.split("/").pop()!));
     if (p === "/draft") return json({ source: { notes } });
     if (p === "/translations" && method === "GET") {
@@ -212,10 +212,29 @@ describe("translate-published", () => {
     expect(engine.state.cache.size).toBeGreaterThan(0); // the work is kept for the next run
   });
 
-  it("does nothing, and says so, with nothing published or a language the trip does not offer", async () => {
+  it("does nothing, and says so, with nothing published", async () => {
     const none = await cli([], fakeEngine({ version: null }), marking([]));
     expect(none.code).toBe(1);
     expect(none.text).toMatch(/nothing is published/);
+  });
+
+  it("does nothing, and says so, for a trip that does not offer the language: no model call, nothing stored", async () => {
+    const engine = fakeEngine({ languages: ["en"] });
+    const sent: string[][] = [];
+    const r = await cli([], engine, marking(sent));
+    expect(r.code).toBe(0);
+    expect(r.text).toMatch(/es-MX is not one of the trip's languages: nothing to translate/);
+    expect(sent).toEqual([]);
+    expect(engine.state.calls.filter((c) => !c.startsWith("GET "))).toEqual([]);
+  });
+
+  it("refuses a trip's id with no address anywhere, naming what is missing, and asks no server", async () => {
+    const engine = fakeEngine();
+    await expect(cli([], engine, marking([]), { trip: ["--trip", "some-trip"] })).rejects.toThrow(/address of the trip "some-trip" is missing: add --url/);
+    expect(engine.state.calls).toEqual([]);
+    for (const [trip, env] of [[["--trip", "some-trip", "--url", "https://trip.test"], {}], [["--trip", "some-trip"], { TRIP_API_URL: "https://trip.test" }]] as [string[], Record<string, string>][]) {
+      expect((await cli(["--limit", "1"], fakeEngine(), marking([]), { trip, env })).code).toBe(0);
+    }
   });
 
   it("translates a trip that has no glossary note (one made with the setup form) with the engine's starter glossary, and says so", async () => {
