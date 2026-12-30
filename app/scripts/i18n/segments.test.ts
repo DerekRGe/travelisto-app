@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { factsIn, sameFacts } from "../../src/shared/facts";
+import { factsDiff, factsIn, sameFacts } from "../../src/shared/facts";
 import { applyOverrides, MAX_TRIES, toTranslate, translateBatch, usableCached } from "./pipeline";
 import { systemPrompt } from "./run";
 import { applyTranslations, collect, hashOf, mapBundle, problem, splitHtml, translatable } from "./segments";
@@ -532,5 +532,32 @@ describe("contract gates (fail if a gate is removed)", () => {
 
   it("refuses markup added to a plain-text segment", () => {
     expect(problem("Pack layers", "<img src=x onerror=alert(1)>Empaca", false)).toBe("added markup");
+  });
+});
+
+describe("a Spanish Tuesday is not March (roadmap G.6)", () => {
+  it.each([
+    ["5 nights, Tue 9 – Sun 14 February 2027.", "5 noches, mar 9 – dom 14 de febrero de 2027."],
+    ["Tue 9 Feb", "mar 9 feb"],
+    ["Tue 9 Feb", "Mar. 9 de febrero"],
+    ["Tue 9–11 Feb", "mar 9–11 de febrero"],
+    ["Tue 9 March", "mar 9 de marzo"],
+  ])("%s → %s", (en, es) => {
+    expect(factsDiff(en, es)).toBe("");
+    expect(sameFacts(en, es)).toBe(true);
+  });
+
+  it.each([
+    ["Tue 9 Feb", "mar 9 de marzo"], // the month changed
+    ["Tue 9 Feb", "mar 10 de febrero"], // the day changed
+    ["Feb 9", "mar 9"], // nothing says it is a weekday
+    ["Mar 9", "9 de febrero"],
+    ["Mar 9 – Sun 14", "9 de febrero – dom 14"],
+  ])("still refuses %s → %s", (en, es) => {
+    expect(sameFacts(en, es)).toBe(false);
+  });
+
+  it.each(["Mar 9", "Mar 9–11, 2027", "mar 9, 14:30", "Mar 9 and 10", "Mar 9, Apr 3", "Mar 9 – Apr 3", "Mar 30 – Sun Apr 4"])("%s stays a date in March", (text) => {
+    expect(factsIn(text)[0]).toMatch(/^mar /i);
   });
 });

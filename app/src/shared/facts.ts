@@ -33,11 +33,13 @@ const AFTER_DAY = ci("and|or|to|through|at|in|on|for|from|with|by|if|when|only|i
 const NOT_COUNTED = `(?!\\s+(?!(?:${AFTER_DAY})${R})\\p{Ll})`;
 /** The days after "Nov 8": a range as it is, a list only while each number can be a day. */
 const LIST_TAIL = `(?:(?:\\s?${DASH}\\s?|\\s+(?:al|a|to|through)\\s+)${NEXT_DAY}${NOT_QUANTITY}|(?:\\s*[,&]\\s*|\\s+(?:and|y)\\s+)${NEXT_DAY}${NOT_QUANTITY}${NOT_COUNTED})*`;
+const WEEKDAY = `(?:${ci("mon|tue|wed|thu|fri|sat|sun|lun|mar|mi[eé]|jue|vie|s[aá]b|dom|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo")})`;
+/** Spanish "mar" is also Tuesday. It is when a month follows its day: "mar 9 de febrero", "mar 9 – dom 14 de febrero". */
+const NOT_TUESDAY = `(?!${ci("mar")}\\.?\\s${DAY}${DAY_TAIL}(?:\\s?${DASH}\\s?${WEEKDAY}\\.?\\s${DAY})?\\s+(?:de\\s+)?${MONTH}${R})`;
 const YEAR = `(?:\\.?,?\\s*(?:de\\s+)?${D}{4})?`;
-const MONTH_FIRST = `${MONTH}\\.?\\s?${DAY}${LIST_TAIL}${YEAR}`; // Nov 8, Nov 8–18, Nov 15th, Nov 8, 2026
+const MONTH_FIRST = `${NOT_TUESDAY}${MONTH}\\.?\\s?${DAY}${LIST_TAIL}${YEAR}`; // Nov 8, Nov 8–18, Nov 15th, Nov 8, 2026
 const DAY_FIRST = `${DAY}${DAY_TAIL}\\s*(?:(?:de|of)\\s+)?${MONTH}${YEAR}`; // 9 Nov, 8–11 de noviembre
 
-const WEEKDAY = `(?:${ci("mon|tue|wed|thu|fri|sat|sun|lun|mar|mi[eé]|jue|vie|s[aá]b|dom|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo")})`;
 const CUR = "(?:US\\$|CA?\\$|A\\$|NZ\\$|MX\\$|\\$|¥|￥|€|£)";
 // Every ISO currency code the runtime knows (src/shared/currencies.ts), and RMB, the common name for one of them.
 const CODE = `(?:${[...isoCurrencies(), "RMB"].join("|")})`;
