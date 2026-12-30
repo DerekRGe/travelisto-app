@@ -296,7 +296,7 @@ To turn it off: `npx wrangler secret delete TURNSTILE_SECRET --config wrangler.d
 
 ### The test review
 
-Only for a copy that takes pull requests on its GitHub repository. It is off until you set `TEST_REVIEW_PROVIDER`. What it does: [testing.md](../development/testing.md#the-second-opinion). Reviews have run on GitHub through Copilot since 2026-12-30, at about $0.09 to $0.17 each. `gemini` has not been tried, so treat a first review through it as a trial.
+Only for a copy that takes pull requests on its GitHub repository. It is off until you set `TEST_REVIEW_PROVIDER`. What it does: [testing.md](../development/testing.md#the-second-opinion). Reviews have run on GitHub through Copilot since 2026-12-30, at about $0.02 to $0.17 each. `gemini` has not been tried, so treat a first review through it as a trial.
 
 The workflows run from your repository's default branch, so that branch must hold them, and Actions must be enabled (a fork's Actions tab). In each command, put your repository in place of `you/your-copy`, or `gh` may act on the original.
 
