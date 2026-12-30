@@ -12,8 +12,9 @@
  *   GET    /api/trip/documents                                -> { documents: TripDocument[], seen: DocumentsSeen }  in the order set
  *   PUT    /api/trip/documents/seen                            JSON DocumentSeenChange -> { seen }   the reader's own marks
  *   POST   /api/trip/documents?<documentAddQuery>              raw PDF body -> TripDocument (201)   owners
- *   PUT    /api/trip/documents/:id/files/:lang[?title=&note=]  raw PDF body -> TripDocument          owners
- *          `note` says what changed, for the document's readers (R.11). Each stored file sets it, so one without it clears the line.
+ *   PUT    /api/trip/documents/:id/files/:lang[?title=]        raw PDF body -> TripDocument          owners
+ *          Each stored file clears the document's "what changed" line (R.11); the line is sent afterwards as `changeNote` in a
+ *          PATCH, never in an address, because request logs keep addresses.
  *   PATCH  /api/trip/documents/:id                             JSON DocumentChange -> TripDocument   owners
  *   PUT    /api/trip/documents/order                           JSON DocumentOrder -> { ids }         owners
  *   DELETE /api/trip/documents/:id                             -> { ok: true }                       owners (soft)
@@ -129,12 +130,15 @@ export function readDocumentAddQuery(q: URLSearchParams): { ok: true; add: z.inf
   return { ok: true, add: r.data };
 }
 
-/** `PATCH /api/trip/documents/:id`: titles (merged, by language), who it is for, its topic. At least one of them. */
+/**
+ * `PATCH /api/trip/documents/:id`: titles (merged, by language), who it is for, its topic, and what a replaced file changed (R.11;
+ * empty clears it). At least one of them. A change of only the line leaves `updatedAt` as it was: nothing about the document moved.
+ */
 export const DocumentChangeSchema = z
-  .object({ titles: DocumentTitlesSchema.optional(), audience: DocumentAudienceSchema.optional(), topic: DocumentTopicSchema.optional() })
+  .object({ titles: DocumentTitlesSchema.optional(), audience: DocumentAudienceSchema.optional(), topic: DocumentTopicSchema.optional(), changeNote: DocumentNoteSchema.optional() })
   .strict()
-  .refine((c) => c.titles !== undefined || c.audience !== undefined || c.topic !== undefined, "empty");
-export type DocumentChange = { titles?: DocumentTitles; audience?: DocumentAudience; topic?: DocumentTopic };
+  .refine((c) => c.titles !== undefined || c.audience !== undefined || c.topic !== undefined || c.changeNote !== undefined, "empty");
+export type DocumentChange = { titles?: DocumentTitles; audience?: DocumentAudience; topic?: DocumentTopic; changeNote?: string };
 
 /** `PUT /api/trip/documents/order` (owners): every listed document's id, in the order to show them. */
 export const DocumentOrderSchema = z
@@ -219,7 +223,7 @@ export const DocumentSeenSchema = z
 export type DocumentSeenChange = z.infer<typeof DocumentSeenSchema>;
 
 /** Why an upload was refused, as the Worker answers it (`code`), for the form to say in words. */
-export const DOCUMENT_REFUSALS = ["type", "not_pdf", "empty", "too_large", "length", "lang", "titles", "query", "audience", "note"] as const;
+export const DOCUMENT_REFUSALS = ["type", "not_pdf", "empty", "too_large", "length", "lang", "titles", "query", "audience"] as const;
 export type DocumentRefusal = (typeof DOCUMENT_REFUSALS)[number];
 
 /** Can this reader see this document? Owners see all; the person who added it sees it; otherwise every traveler or the named ones. */

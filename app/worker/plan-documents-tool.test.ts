@@ -32,11 +32,11 @@ beforeEach(async () => {
 });
 
 /** The requests the tool sends, recorded as they go to the Worker. */
-const seen: { method: string; path: string; key: string | null }[] = [];
+const seen: { method: string; path: string; search: string; key: string | null }[] = [];
 const world = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input));
   const headers = new Headers(init?.headers);
-  seen.push({ method: init?.method ?? "GET", path: url.pathname, key: headers.get("x-idempotency-key") });
+  seen.push({ method: init?.method ?? "GET", path: url.pathname, search: url.search, key: headers.get("x-idempotency-key") });
   headers.set("cf-connecting-ip", "203.0.113.7");
   const req = new Request(`http://${url.host}${url.pathname}${url.search}`, { ...(init as RequestInit), headers });
   return worker.fetch(req, h.env, { waitUntil() {}, passThroughOnException() {}, props: {} } as unknown as ExecutionContext);
@@ -108,6 +108,9 @@ describe("plan documents over the Trip API", () => {
     expect((await run(["replace", doc.id, "es-MX", file, "--yes"])).text).toContain("es-MX is now version 1");
     // --note says what changed, with the replacement only.
     expect((await run(["replace", doc.id, "es-MX", file, "--note", "New map", "--yes"])).code).toBe(0);
+    // The file, then the line in a body: no address holds it, because request logs keep addresses.
+    expect(written().map((w) => w.method)).toEqual(["PUT", "PATCH"]);
+    expect(written().map((w) => decodeURIComponent(`${w.path}${w.search}`.replace(/\+/g, " "))).join()).not.toContain("New map");
     expect((await listed())[0].changeNote).toBe("New map");
     await expect(run(["replace", doc.id, "es-MX", file, "--note", "x".repeat(141), "--yes"])).rejects.toThrow(/--note/);
     await expect(run(["remove", doc.id, "--note", "x"])).rejects.toThrow(/--note is only for replace/);

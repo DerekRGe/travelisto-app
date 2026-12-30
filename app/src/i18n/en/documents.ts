@@ -124,6 +124,7 @@ export const documents = {
     offline: "You're offline. Adding a document needs signal: what you chose stays here until you try again.",
     failed: "Couldn't upload it. Try again in a moment.",
     changed: "Someone changed this document while you were editing, so this wasn't saved. Close it and open it again.",
+    noteNotSaved: "The new file is saved, but what changed isn't. Press Save again.",
   },
   reader: {
     language: "Language of the document",

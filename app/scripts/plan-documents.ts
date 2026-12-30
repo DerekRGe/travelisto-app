@@ -10,8 +10,9 @@
  *   plan documents replace <id> <code> <file.pdf> [--title <text>] [--note <text>] [--yes]
  *                                                                a newer version of one language's file, or that language's first file
  *                                                                (--title is needed when the document has no title in that language yet)
- *                                                                (--note says what changed, up to 140 characters, and readers see it.
- *                                                                Each replacement sets it, so give it again for the other language's file)
+ *                                                                (--note says what changed, up to 140 characters, and readers see it. It is sent
+ *                                                                after the file, in a body. Each replacement clears it, so give it again with
+ *                                                                the other language's file)
  *   plan documents remove <id> [--yes]                           take a document off the list (owners; the server keeps its row)
  *   plan documents add-folder <dir> [--titles <file>] [--for <account id> …] [--topic <topic>] [--resume <code>] [--yes]
  *                                                                every document of a folder with one sub-folder per language
@@ -199,16 +200,17 @@ export async function documents(args: string[], cfg: ApiConfig, env: DocumentsEn
     }
     return h;
   };
-  async function call<T>(method: string, route: string, init: { query?: URLSearchParams; body?: Uint8Array; operationKey?: string } = {}): Promise<T> {
+  async function call<T>(method: string, route: string, init: { query?: URLSearchParams; body?: Uint8Array; json?: unknown; operationKey?: string } = {}): Promise<T> {
     const write = method !== "GET";
     const url = `${conn.base}/api/trip/documents${route}${init.query?.size ? `?${init.query}` : ""}`;
     const request: RequestInit = {
       method,
       headers: headers({
         ...(init.body ? { "content-type": DOCUMENT_TYPE } : {}),
+        ...(init.json ? { "content-type": "application/json" } : {}),
         ...(write ? { "x-idempotency-key": init.operationKey ?? randomUUID() } : {}),
       }),
-      body: init.body as BodyInit | undefined,
+      body: init.json ? JSON.stringify(init.json) : (init.body as BodyInit | undefined),
     };
     let res = await conn.fetch(url, request);
     // Folder imports can exceed the per-account upload window. Give each write two retries with the same key.
@@ -370,9 +372,16 @@ export async function documents(args: string[], cfg: ApiConfig, env: DocumentsEn
       if (!gate([{ label: id, titles: {}, uploads: [upload] }], "it")) return 0;
       const q = new URLSearchParams();
       if (title !== undefined) q.set("title", title);
-      if (note) q.set("note", note);
       const done = await call<TripDocument>("PUT", `/${encodeURIComponent(id)}/files/${lang}`, { query: q, body: upload.bytes });
       out(`${id}: ${lang} is now version ${done.languages.find((l) => l.lang === lang)?.file?.version ?? "?"}`);
+      if (note) {
+        try {
+          await call<TripDocument>("PATCH", `/${encodeURIComponent(id)}`, { json: { changeNote: note } });
+        } catch (e) {
+          out(`${id}: the file is stored, but what changed was not saved (running this again uploads the file again)`);
+          throw e;
+        }
+      }
       return 0;
     }
 
