@@ -67,7 +67,7 @@ function fakeEngine(opts: { version?: number | null; overrides?: Record<string, 
 }
 
 /** A model that answers every segment with its own wire, the first words marked, so the answer passes the checks and is visibly "Spanish". */
-const marking = (sent: string[][]): ((system: string, model: string) => ModelCall) => () => async (wires) => {
+const marking = (sent: string[][]): ((system: string, model?: string) => ModelCall) => () => async (wires) => {
   sent.push(wires.map((w) => w.wire));
   return Object.fromEntries(wires.map((w, i) => [String(i), w.wire.replace(/^(\s*)([A-Za-z])/, "$1¡$2").replace(/>([A-Za-z])/, ">¡$1")]));
 };
@@ -134,7 +134,7 @@ describe("translate-published", () => {
 
   it("keeps English for anything the model fails, and still stores the files; the count of what was left is sent along", async () => {
     const engine = fakeEngine();
-    const failing: (s: string, m: string) => ModelCall = () => async () => {
+    const failing: (s: string, m?: string) => ModelCall = () => async () => {
       throw new Error("not signed in");
     };
     const r = await cli([], engine, failing);
@@ -148,7 +148,7 @@ describe("translate-published", () => {
   it("stores the English family file when the Spanish one breaks the family contract, so the version leaves the work queue", async () => {
     const engine = fakeEngine();
     // Answers that read as a booking detail to the family checks ("Reservado por <name>"), which the English never said.
-    const leaky: (s: string, m: string) => ModelCall = () => async (wires) => Object.fromEntries(wires.map((w, i) => [String(i), w.wire.trimStart().startsWith("<") ? w.wire : `Reservado por Ana. ${w.wire}`]));
+    const leaky: (s: string, m?: string) => ModelCall = () => async (wires) => Object.fromEntries(wires.map((w, i) => [String(i), w.wire.trimStart().startsWith("<") ? w.wire : `Reservado por Ana. ${w.wire}`]));
     const r = await cli([], engine, leaky);
     expect(r.code, r.text).toBe(0);
     expect(r.text).toMatch(/breaks the family contract, so the English one is stored for it/);
