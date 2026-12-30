@@ -60,6 +60,12 @@ async function portal<T>(cfg: ApiConfig, method: string, route: string, body?: u
   return json;
 }
 
+/** A trip's address: https, except beside a portal on this machine (`npm run preview:local`), where it is that portal's own http and port. */
+export function tripAddress(portalUrl: string, hostname: string): string {
+  const local = /^http:\/\/(?:[a-z0-9-]+\.)*localhost(:\d+)?\/*$/i.exec(portalUrl);
+  return local && /(?:^|\.)localhost$/i.test(hostname) ? `http://${hostname}${local[1] ?? ""}` : `https://${hostname}`;
+}
+
 const USAGE =
   "usage: agent queue | claim <trip id> | context | kickoff research|draft | call GET|POST <route> [--body <file>] | icon <prompt file> [--out <dir>] | look-preview <theme.json> [--out <dir>] | report <file.md> [--kind problem|idea] | release <run id> [--failed]   (add --json for JSON)";
 
@@ -103,17 +109,18 @@ export async function agent(argv: string[], cfg: ApiConfig, io: Io): Promise<num
       if (held)
         throw new UsageError(`A claim is already saved (run ${held.run}, ${claimPath(cfg.env)}). Run \`agent release ${held.run}\` first, or give this session its own TRIP_CLAIM_FILE.`);
       const r = await portal<{ run: string; token: string; expires_at: string; trip: { id: string; hostname: string } }>(cfg, "POST", "/runs", { trip });
+      const address = tripAddress(cfg.env.PORTAL_URL ?? "", r.trip.hostname);
       // Each Bash call of a cloud session is a fresh shell, so the exports below are lost by the next command: keep the claim for the run (scripts/run-claim.ts).
       let saved = true;
       try {
-        writeClaim({ api_url: `https://${r.trip.hostname}`, run: r.run, token: r.token, expires_at: r.expires_at }, cfg.env);
+        writeClaim({ api_url: address, run: r.run, token: r.token, expires_at: r.expires_at }, cfg.env);
       } catch {
         saved = false;
       }
       if (asJson) io.out(JSON.stringify(r));
       // Saved: the token stays in the private file, not in the session's output. Not saved: the exports are the only copy.
       else if (saved) io.out(`claimed ${r.run} for ${r.trip.id}: saved for this run's later commands, expires ${r.expires_at}`);
-      else io.out([`export TRIP_API_URL=https://${r.trip.hostname}`, `export TRIP_RUN_ID=${r.run}`, `export TRIP_RUN_TOKEN=${r.token}`, `# expires ${r.expires_at}; NOT saved: set these in each command`].join("\n"));
+      else io.out([`export TRIP_API_URL=${address}`, `export TRIP_RUN_ID=${r.run}`, `export TRIP_RUN_TOKEN=${r.token}`, `# expires ${r.expires_at}; NOT saved: set these in each command`].join("\n"));
       return 0;
     }
     case "release": {
