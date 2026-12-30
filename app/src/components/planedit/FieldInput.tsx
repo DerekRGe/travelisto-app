@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { type ReactNode, useId, useMemo } from "react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { t } from "@/i18n";
 import { useDraft } from "@/lib/plan-draft";
@@ -72,7 +72,7 @@ export function FieldInput({ field, value, onChange, error, scope, isNew, disabl
       control = <textarea {...common} className={cls} rows={3} value={value} onChange={(e) => onChange(e.target.value)} />;
       break;
     case "steps":
-      control = <textarea {...common} className={cls} rows={4} value={lines(value).join("\n")} onChange={(e) => onChange(e.target.value.split("\n").map((s) => s.trim()).filter(Boolean).join(" | "))} placeholder={t.planEdit.form.stepsHelp} />;
+      control = <StepsBox common={common} className={cls} value={value} onChange={onChange} />;
       break;
     case "date":
       control = <input {...common} className={cls} type="date" value={value} onChange={(e) => onChange(e.target.value)} />;
@@ -116,7 +116,7 @@ export function FieldInput({ field, value, onChange, error, scope, isNew, disabl
       control = (
         <select {...common} className={cls} value={value} onChange={(e) => onChange(e.target.value)}>
           <option value="">{field.required ? t.planEdit.form.chooseOne : t.planEdit.form.notSet}</option>
-          {(field.options ?? []).filter((o) => field.control !== "status" || !isNew || o !== "rejected").map((o) => (
+          {(field.options ?? []).filter((o) => field.control !== "status" || !isNew || !NOT_FOR_NEW.has(o)).map((o) => (
             <option key={o} value={o}>
               {optionLabel(o)}
             </option>
@@ -260,6 +260,30 @@ function PeopleBoxes({ id, value, members, allowAll = true, onChange, describedB
     </fieldset>
   );
 }
+
+/** One step to a line, stored as "a | b". The box keeps the text as typed (a space, an empty line): only what is stored is tidied. */
+function StepsBox({ common, className, value, onChange }: { common: React.ComponentProps<"textarea">; className: string; value: string; onChange: (v: string) => void }) {
+  const stored = (text: string) => text.split("\n").map((s) => s.trim()).filter(Boolean).join(" | ");
+  const [text, setText] = useState(() => lines(value).join("\n"));
+  // Changed from outside ("Use theirs"): show that instead.
+  const shown = stored(text) === lines(value).join(" | ") ? text : lines(value).join("\n");
+  return (
+    <textarea
+      {...common}
+      className={className}
+      rows={4}
+      value={shown}
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(stored(e.target.value));
+      }}
+      placeholder={t.planEdit.form.stepsHelp}
+    />
+  );
+}
+
+/** Statuses a new row cannot start with: rejecting needs a reason, and a booking in the app is what makes a row booked. */
+const NOT_FOR_NEW = new Set(["rejected", "booked", "confirmed"]);
 
 /** Prepare's `who`: all, group, or some people by account id joined with "+". */
 function WhoBoxes({ id, value, members, onChange, describedBy, label }: { id: string; value: string; members: Member[]; onChange: (v: string) => void; describedBy?: string; label: string }) {

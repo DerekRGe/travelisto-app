@@ -166,6 +166,19 @@ export const planEdit = {
     newTitle: (what: string) => `New ${what}`,
     more: "More",
     fillIn: "Fill this in",
+    /** What a form finds wrong itself (lib/plan-forms.ts wrongFields). */
+    wrong: {
+      time: "Write a time like 18:30",
+      endTime: "An end needs a start, both as times like 18:30",
+      endFirst: "The end has to be after the start",
+      date: "Choose a real date",
+      dateFirst: "This date has to come after the first one",
+      number: "Write a number, like 12 or 12.5",
+      whole: "Write a whole number, 0 or more",
+      url: "Paste the whole link, starting with https://",
+      city: "Pick a place from the list",
+    },
+    keyLocked: "To change this, remove it and add a new one.",
     timePlaceholder: "HH:MM",
     chooseOne: "Choose…",
     general: "Something about this row is not valid",
@@ -274,6 +287,7 @@ export const planEdit = {
     bodyTitle: "The day in words",
     dateLocked: "The date is the day's address, so it cannot change. Add a new day and move the stops.",
     inFlight: "In flight",
+    checkText: "You changed the stops. The summary and the day in words, under More, may still say the old plan.",
   },
 
   page: {

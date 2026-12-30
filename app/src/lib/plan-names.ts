@@ -2,6 +2,7 @@
  * What a plan row is called, and where the rows are (roadmap 3.3): the names the edit screens show in lists and in the "About"
  * choosers, read from the draft's source. Pure.
  */
+import { destSlug } from "@/lib/items";
 import { ITEM_COLLECTIONS, type ItemCollection, type PlanSource, type Row } from "@/shared/plan/source";
 import type { CollectionId } from "./plan-fields";
 
@@ -38,7 +39,14 @@ export function takenIds(source: PlanSource): Set<string> {
   return new Set(ITEM_COLLECTIONS.flatMap((c) => source.items[c].rows.map((r) => r.id)));
 }
 
-/** The cities the plan has: each destination, by id and name. */
+/** The cities the plan has, by the word a row's `city` holds (`lisbon`, not the destination's id `dest-lisbon`) and name. */
 export function cityChoices(source: PlanSource): { id: string; name: string }[] {
-  return source.items.destinations.rows.map((r) => ({ id: r.id, name: r.name_en || r.id }));
+  return source.items.destinations.rows.map((r) => ({ id: destSlug({ id: r.id }), name: r.name_en || destSlug({ id: r.id }) }));
+}
+
+/** What someone typed as a city, as rows hold it: a destination's name or id becomes its word; anything else stays as typed. */
+export function cityWord(text: string, source: PlanSource): string {
+  const typed = text.trim().toLowerCase();
+  const row = source.items.destinations.rows.find((r) => [r.name_en?.toLowerCase(), r.name_local?.toLowerCase(), r.id].includes(typed));
+  return typed && row ? destSlug({ id: row.id }) : text;
 }

@@ -26,6 +26,7 @@ import { useToday } from "@/lib/clock";
 import { useContent } from "@/lib/content";
 import { fmtDay } from "@/lib/dates";
 import { useCanEditDay } from "@/lib/day-plan";
+import { usePastDays } from "@/lib/past-days";
 import { useGroupRules } from "@/lib/group-rules";
 import { useSwitch } from "@/lib/switches";
 import { type IndexedItem, useItemIndex } from "@/lib/items";
@@ -34,7 +35,6 @@ import { type NewStopEdit, stopEditRevertWrite, stopEditWrite } from "@/lib/stop
 import { type AreaSpot, type DayBlockSpots, placeShop } from "@/shared/blocks";
 import { durationMinutes } from "@/shared/duration";
 import type { Shop } from "@/shared/schema";
-import { mayEditAfterTrip } from "@/shared/group-rules";
 import { type AddedStopKind, addDays, addedStopKey, editableNow, isOptionalStop, keyDate, lastChange, moveTargets, newStopEditId, type StopEdit } from "@/shared/stop-edits";
 import { endFor, HowLong, initialLength, type Length } from "./HowLong";
 import { StopNameFields } from "./StopFields";
@@ -246,7 +246,7 @@ export function StopChangeMenu({ view: v, date, className }: { view: StopView; d
   const can = useCanEditDay(date);
   const rules = useGroupRules();
   const scope = rules.stop_edits;
-  const late = mayEditAfterTrip(rules, people.viewer?.admin);
+  const past = usePastDays();
   const send = useEditWriter();
   const [timing, setTiming] = useState(false);
   const [noting, setNoting] = useState(false);
@@ -284,7 +284,7 @@ export function StopChangeMenu({ view: v, date, className }: { view: StopView; d
   }
   const key = v.key ?? "";
   const p = v.plan;
-  const targets = moveTargets(date, today, scope, late);
+  const targets = moveTargets(date, today, scope, past);
   // A detour (optional) or part of the day: the latest edit wins, and it shows on the timeline at once.
   const optional = isOptionalStop(v.stop);
   const undo = undoable(v);
@@ -534,13 +534,15 @@ const HHMM = /^\d{2}:\d{2}$/;
 /** What kind of stop a catalogue item makes. */
 export const KIND_OF: Record<string, AddedStopKind> = { restaurant: "meal", experience: "activity", shop: "shopping", shopping: "shopping", place: "sight", destination: "sight", hotel: "free", transport: "free" };
 
-/** Under a later day's stops: why its changes go to the group rather than straight in. Nothing for a day in the edit window. */
+/** Under a day's stops: why a later day's changes go to the group rather than straight in, or that past days are locked. Nothing for a day that can be changed. */
 export function DayEditNote({ date, className }: { date: string; className?: string }) {
   const today = useToday();
   const people = usePeople();
   const { stop_edits: scope } = useGroupRules();
-  if (!people.isTraveler || editableNow(date, today, scope) || date < today) return null;
-  return <p className={clsx("text-xs text-ink-3", className)}>{e().laterDays}</p>;
+  const open = useSwitch("past-days-open");
+  const past = usePastDays();
+  if (!people.isTraveler || editableNow(date, today, scope, past) || (date < today && !open)) return null;
+  return <p className={clsx("text-xs text-ink-3", className)}>{date < today ? e().pastLocked : e().laterDays}</p>;
 }
 
 /** The writer, for a page that needs to revert an edit itself (a ghost's Undo on the timeline). */

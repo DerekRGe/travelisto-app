@@ -10,10 +10,14 @@ const m = vi.hoisted(() => ({
   scope: "near" as "near" | "any",
   today: "2027-02-10",
   byHand: false,
+  open: false,
+  after: "locked" as "locked" | "admin",
+  admin: false,
 }));
+vi.mock("@/lib/switches", () => ({ useSwitch: () => m.open }));
 vi.mock("@/components/itinerary/StopEdits", () => ({ useEditWriter: () => ({ edit: m.edit, revert: vi.fn() }) }));
-vi.mock("@/lib/people", () => ({ useOptionalPeople: () => ({ state: { triage: { enabled: false, running: false, by_hand: m.byHand } } } as PeopleData), usePeople: () => ({ isTraveler: true, readOnly: false, viewer: {} } satisfies PeopleData) } satisfies PeopleMock));
-vi.mock("@/lib/group-rules", () => ({ useGroupRules: () => ({ proposal_rule: "majority", stop_edits: m.scope, after_trip: "locked" }) }));
+vi.mock("@/lib/people", () => ({ useOptionalPeople: () => ({ state: { triage: { enabled: false, running: false, by_hand: m.byHand } } } as PeopleData), usePeople: () => ({ isTraveler: true, readOnly: false, viewer: { admin: m.admin } } satisfies PeopleData) } satisfies PeopleMock));
+vi.mock("@/lib/group-rules", () => ({ useGroupRules: () => ({ proposal_rule: "majority", stop_edits: m.scope, after_trip: m.after }) }));
 vi.mock("@/lib/clock", () => ({ useToday: () => m.today }));
 vi.mock("@/lib/trip", () => ({
   useTripDays: () => ["2027-02-09", "2027-02-10", "2027-02-11", "2027-02-12", "2027-02-13"].map((date, i) => ({ date, n: i + 1, title: date === "2027-02-11" ? "Harbour day" : undefined })),
@@ -29,6 +33,9 @@ beforeEach(() => {
   m.scope = "near";
   m.today = "2027-02-10";
   m.byHand = false;
+  m.open = false;
+  m.after = "locked";
+  m.admin = false;
 });
 afterEach(cleanup);
 
@@ -68,6 +75,21 @@ describe("Event on a day", () => {
     open();
     expect(days()).toEqual(["2027-02-10", "2027-02-11", "2027-02-12", "2027-02-13"]);
     expect(screen.getByRole("option", { name: /Harbour day/ })).toBeTruthy();
+  });
+
+  it("with past days open, offers them and starts on today; once they are locked, only an owner is offered them (switch past-days-open)", () => {
+    Object.assign(m, { open: true, after: "admin", today: "2027-02-11" });
+    open();
+    expect(days().slice(0, 3)).toEqual(["2027-02-09", "2027-02-10", "2027-02-11"]);
+    expect((screen.getByRole("combobox", { name: /Day/ }) as HTMLSelectElement).value).toBe("2027-02-11");
+    cleanup();
+    m.after = "locked";
+    open();
+    expect(days()[0]).toBe("2027-02-11");
+    cleanup();
+    m.admin = true;
+    open();
+    expect(days()[0]).toBe("2027-02-09");
   });
 
   it("starts on the day open on screen when it can take one", () => {

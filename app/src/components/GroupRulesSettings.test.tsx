@@ -3,9 +3,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ people: {} as PeopleData, api: vi.fn(), refresh: vi.fn() }));
+const m = vi.hoisted(() => ({ people: {} as PeopleData, api: vi.fn(), refresh: vi.fn(), pastDays: false }));
 vi.mock("@/lib/people", () => ({ usePeople: () => m.people } satisfies PeopleMock));
 vi.mock("@/lib/people-api", () => ({ api: m.api }));
+vi.mock("@/lib/switches", () => ({ useSwitch: () => m.pastDays }));
 vi.mock("@/lib/track", () => ({ track: vi.fn() }));
 
 import { GroupRulesSettings } from "./GroupRulesSettings";
@@ -16,6 +17,7 @@ beforeEach(() => {
   m.api.mockReset().mockResolvedValue({ ...rules, proposal_rule: "everyone" });
   m.refresh.mockReset().mockResolvedValue(undefined);
   localStorage.clear();
+  m.pastDays = false;
 });
 afterEach(cleanup);
 
@@ -136,6 +138,17 @@ describe("GroupRulesSettings", () => {
     expect(screen.getAllByRole("radio")).toHaveLength(2);
     open(/After the trip/);
     expect(screen.getAllByRole("radio")).toHaveLength(2);
+  });
+
+  it("with past days open (switch), the rule is a lock on them, off by default, and the owner turns it on", async () => {
+    m.pastDays = true;
+    m.people = alex();
+    render(<GroupRulesSettings />);
+    expect(screen.getByTestId("group-rule-after_trip").textContent).toBe("Any of you can correct them");
+    open(/Past days/);
+    choose(/Locked/);
+    fireEvent.click(screen.getByRole("button", { name: "Apply changes" }));
+    await waitFor(() => expect(m.api).toHaveBeenCalledWith("PUT", "/api/group-rules", { after_trip: "locked" }));
   });
 
   it("offline, the administrator can't change them", () => {

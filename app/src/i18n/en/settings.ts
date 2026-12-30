@@ -87,6 +87,14 @@ export const settings = {
         admin: { label: "Only the trip owner can edit", hint: "To put right what was missed on the road." },
       },
     },
+    /** The same rule with the switch `past-days-open`: "admin" is the stored word for open (src/shared/group-rules.ts). */
+    pastDays: {
+      name: "Past days",
+      options: {
+        admin: { label: "Any of you can correct them", hint: "During the trip and after it, to show what really happened." },
+        locked: { label: "Locked", hint: "Only the trip owner can change them." },
+      },
+    },
     adminFooter: "Changes apply to everyone on this trip. A proposal that has already closed keeps its result.",
     offline: "You're offline. Connect to change the group rules.",
     pending: "Not applied yet.",

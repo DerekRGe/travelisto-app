@@ -76,6 +76,13 @@ export const settings: typeof en = {
         admin: { label: "Solo quien organiza el viaje puede editar", hint: "Para corregir lo que faltó anotar en el camino." },
       },
     },
+    pastDays: {
+      name: "Días pasados",
+      options: {
+        admin: { label: "Cualquiera de ustedes puede corregirlos", hint: "Durante el viaje y después, para mostrar lo que pasó de verdad." },
+        locked: { label: "Cerrados", hint: "Solo quien organiza el viaje puede cambiarlos." },
+      },
+    },
     adminFooter: "Los cambios aplican a todas las personas de este viaje. Una propuesta que ya se cerró conserva su resultado.",
     offline: "No tienes conexión. Conéctate para cambiar las reglas del grupo.",
     pending: "Todavía sin aplicar.",

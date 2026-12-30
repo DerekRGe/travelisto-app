@@ -205,6 +205,7 @@ export const itinerary = {
     /** Edit mode on a day more than a day away (while the trip is under way). */
     farAheadNote: "This day is a few days off. A change that looks like it won't fit may be sent to the group to confirm.",
     laterDays: "Once the trip starts, changes to any day from today apply straight away. Until then, today and tomorrow do, and later days go to the group.",
+    pastLocked: "The trip owner has locked past days.",
     add: "Add a stop",
     addHere: "Add a stop here",
     pickHint: "Tap a place to add it. You can change its time afterwards.",

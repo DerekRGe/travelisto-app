@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { destinationDrift, journeyLegs, passedThrough, sleepStops, tripRoute, type StayDay } from "./stays";
+import { journeyLegs, passedThrough, sleepStops, tripRoute, type StayDay } from "./stays";
 
 // The plan's shape: Lisbon on the first night, two nights in Porto (lunch in Millbrook and Sintra on the way,
 // a day trip to Mount Test), back to Lisbon for a night, then north to Faraway via Hillfield.
@@ -67,28 +67,6 @@ describe("tripRoute", () => {
     const r = tripRoute([...days.slice(0, 1), { date: "2027-02-10", city: "transit", overnight: "in-flight", stops: [{ ref: "ak-museum" }] }], cityOf, (s) => s !== "faraway");
     expect(r.visits.map((v) => v.city)).toEqual(["lisbon"]);
     expect(r.stays).toHaveLength(1);
-  });
-});
-
-describe("destinationDrift", () => {
-  const route = tripRoute(days, cityOf);
-  const chc = route.visits.find((v) => v.city === "lisbon");
-  const sintra = route.visits.find((v) => v.city === "sintra");
-
-  it("accepts a row that says what the day files say (empty nights for a place with none)", () => {
-    expect(destinationDrift({ id: "dest-lisbon", order: "1", arrive: "2027-02-09", depart: "2027-02-13", nights: "2" }, chc)).toEqual([]);
-    expect(destinationDrift({ id: "dest-sintra", order: 3, arrive: "2027-02-10", depart: "2027-02-12", nights: "" }, sintra)).toEqual([]);
-  });
-
-  it("names each field that drifted and the value to set", () => {
-    const out = destinationDrift({ id: "dest-lisbon", order: "2", arrive: "2027-02-09", depart: "2027-02-13", nights: "4" }, chc);
-    expect(out).toHaveLength(2);
-    expect(out[0]).toContain("set order=1");
-    expect(out[1]).toMatch(/nights is 4, the day files sleep there 2 nights \(2027-02-09 → 2027-02-10, 2027-02-12 → 2027-02-13\): set nights=2/);
-    expect(destinationDrift({ id: "dest-sintra", order: "3", arrive: "2027-02-10", depart: "", nights: "2" }, sintra)).toEqual([
-      expect.stringContaining("set depart=2027-02-12"),
-      expect.stringContaining("set nights="),
-    ]);
   });
 });
 

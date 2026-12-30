@@ -153,6 +153,18 @@ export const planEdit: typeof en = {
     newTitle: (what) => `Nuevo: ${what}`,
     more: "Más",
     fillIn: "Llena este campo",
+    wrong: {
+      time: "Escribe una hora como 18:30",
+      endTime: "El final necesita un inicio, los dos como horas: 18:30",
+      endFirst: "El final tiene que ser después del inicio",
+      date: "Elige una fecha real",
+      dateFirst: "Esta fecha tiene que ser después de la primera",
+      number: "Escribe un número, como 12 o 12.5",
+      whole: "Escribe un número entero, 0 o más",
+      url: "Pega el enlace completo, desde https://",
+      city: "Elige un lugar de la lista",
+    },
+    keyLocked: "Para cambiarlo, quítalo y agrega uno nuevo.",
     timePlaceholder: "HH:MM",
     chooseOne: "Elige…",
     general: "Algo de este renglón no es válido",
@@ -261,6 +273,7 @@ export const planEdit: typeof en = {
     bodyTitle: "El día en palabras",
     dateLocked: "La fecha es la dirección del día, así que no se puede cambiar. Agrega un día nuevo y mueve las paradas.",
     inFlight: "En vuelo",
+    checkText: "Cambiaste las paradas. El resumen y el día en palabras, en Más, pueden seguir diciendo el plan anterior.",
   },
 
   page: {

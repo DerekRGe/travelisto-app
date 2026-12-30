@@ -7,13 +7,13 @@
  *   const plan = useDayPlan(date, { ghosts: true });   // the Day page: dropped stops stay, struck through
  *   const bundle = useEditedBundle();                   // Home's next stop, the itinerary map
  */
-import { mayEditAfterTrip } from "@/shared/group-rules";
 import { useMemo } from "react";
 import { type DayOverlay, editableNow, type EditableStop, planDay, type PlannedStop, withDayEdits } from "@/shared/stop-edits";
 import type { Day } from "@/shared/schema";
 import { useToday } from "./clock";
 import { useContent } from "./content";
 import { useGroupRules } from "./group-rules";
+import { usePastDays } from "./past-days";
 import { usePeople } from "./people";
 import { useTripDays } from "./trip";
 
@@ -60,14 +60,15 @@ export function useStopsOf(): (date: string) => Stop[] | undefined {
 }
 
 /**
- * Whether this traveler can change `date`'s stops straight away: today up to the end of the edit window, by the group
+ * Whether this traveler can change `date`'s stops straight away: a past day they may correct (usePastDays), and today up to the end of the edit window, by the group
  * rule "Who can change a day's stops directly" (editableNow in src/shared/stop-edits.ts; Settings → Group rules).
  */
 export function useCanEditDay(date: string): boolean {
   const people = usePeople();
   const today = useToday();
   const rules = useGroupRules();
-  return people.isTraveler && !people.readOnly && editableNow(date, today, rules.stop_edits, mayEditAfterTrip(rules, people.viewer?.admin));
+  const past = usePastDays();
+  return people.isTraveler && !people.readOnly && editableNow(date, today, rules.stop_edits, past);
 }
 
 /** The days each item is planned on now, edits and saved orders included: for "Planned for Thu 26" in the stop picker. */

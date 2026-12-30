@@ -6,7 +6,7 @@
  *
  *   Proposals pass            With a majority  ⌄
  *   Changing a day's stops    Any trip day     ⌄
- *   After the trip            Only the trip owner can edit ⌄
+ *   Past days                 Any of you can correct them ⌄   (switch `past-days-open`; before it, "After the trip")
  *   Not applied yet.                      [Cancel] [Apply changes]
  *
  * A pick changes nothing for anyone until "Apply changes" (roadmap D.16, F6): the picks wait as a draft, sent in one
@@ -21,6 +21,7 @@ import { t } from "@/i18n";
 import { useDraft } from "@/lib/drafts";
 import { useGroupRules } from "@/lib/group-rules";
 import { usePeople } from "@/lib/people";
+import { useSwitch } from "@/lib/switches";
 import { api } from "@/lib/people-api";
 import { track } from "@/lib/track";
 import { AFTER_TRIP_RULES, type GroupRules, PROPOSAL_RULES, STOP_EDIT_SCOPES } from "@/shared/group-rules";
@@ -45,6 +46,7 @@ export function GroupRulesSettings() {
   const [open, setOpen] = useState<Key | null>(null);
   const uid = useId();
   const g = t.settings.groupRules;
+  const pastDays = useSwitch("past-days-open");
   const admin = !!people.viewer?.admin && !tripReadOnly(people.viewer);
   // What would change: a pick that is already the rule in force is no change (someone else applied it, or it was picked back).
   const patch = Object.fromEntries(KEYS.flatMap((k) => (picks[k] !== undefined && picks[k] !== rules[k] ? [[k, picks[k]]] : []))) as Patch;
@@ -94,9 +96,9 @@ export function GroupRulesSettings() {
   const names: Record<Key, { name: string; options: Record<string, Choice> }> = {
     proposal_rule: { name: g.proposal.name, options: g.proposal.options },
     stop_edits: { name: g.stops.name, options: g.stops.options },
-    after_trip: { name: g.afterTrip.name, options: g.afterTrip.options },
+    after_trip: pastDays ? g.pastDays : g.afterTrip,
   };
-  const rows = KEYS.map((key) => ({ key, ...names[key], inForce: rules[key] as string, value: (patch[key] ?? rules[key]) as string, ids: IDS[key] }));
+  const rows = KEYS.map((key) => ({ key, ...names[key], inForce: rules[key] as string, value: (patch[key] ?? rules[key]) as string, ids: key === "after_trip" && pastDays ? ["admin", "locked"] : IDS[key] }));
 
   if (!admin)
     return (

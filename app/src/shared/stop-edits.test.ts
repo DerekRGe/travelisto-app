@@ -374,17 +374,29 @@ describe("dates and times", () => {
     const after = "2027-02-22";
     for (const scope of ["near", "any"] as const) {
       expect(editableNow("2027-02-11", after, scope)).toBe(false);
-      expect(editableNow("2027-02-11", after, scope, true)).toBe(true);
-      expect(editableNow("2027-02-09", after, scope, true)).toBe(true);
-      expect(editableNow("2027-02-14", after, scope, true)).toBe(true);
+      expect(editableNow("2027-02-11", after, scope, "after")).toBe(true);
+      expect(editableNow("2027-02-09", after, scope, "after")).toBe(true);
+      expect(editableNow("2027-02-14", after, scope, "after")).toBe(true);
       // Never a day outside the trip.
-      expect(editableNow("2027-02-08", after, scope, true)).toBe(false);
-      expect(editableNow("2027-02-15", after, scope, true)).toBe(false);
+      expect(editableNow("2027-02-08", after, scope, "after")).toBe(false);
+      expect(editableNow("2027-02-15", after, scope, "after")).toBe(false);
     }
     // During the trip `late` opens nothing: a day that has passed stays closed until the trip is over.
-    expect(editableNow("2027-02-10", "2027-02-12", "any", true)).toBe(false);
-    expect(moveTargets("2027-02-11", after, "any", true)).toEqual(["2027-02-10", "2027-02-12"]);
+    expect(editableNow("2027-02-10", "2027-02-12", "any", "after")).toBe(false);
+    expect(moveTargets("2027-02-11", after, "any", "after")).toEqual(["2027-02-10", "2027-02-12"]);
     expect(moveTargets("2027-02-11", after, "any")).toEqual([]);
+  });
+
+  it("with past days open, any trip day that has passed can be changed, during the trip and after it", () => {
+    for (const scope of ["near", "any"] as const) {
+      expect(editableNow("2027-02-10", "2027-02-12", scope, "all")).toBe(true);
+      expect(editableNow("2027-02-10", "2027-02-22", scope, "all")).toBe(true);
+      // Never a day outside the trip, and a day still to come keeps its own rule.
+      expect(editableNow("2027-02-08", "2027-02-12", scope, "all")).toBe(false);
+      expect(editableNow("2027-02-15", "2027-02-22", scope, "all")).toBe(false);
+    }
+    expect(editableNow("2027-02-14", "2026-11-27", "near", "all")).toBe(false);
+    expect(moveTargets("2027-02-11", "2027-02-12", "any", "all")).toEqual(["2027-02-10", "2027-02-12"]);
   });
 
   it("before the trip only today and tomorrow are editable", () => {

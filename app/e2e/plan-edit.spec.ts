@@ -283,6 +283,7 @@ test("a day's text can be previewed as the page will show it, and nothing is sav
     page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
     await page.goto("/plan/edit/days/2027-02-10");
     await expect(page.getByRole("heading", { name: "Stops" })).toBeVisible({ timeout: 30_000 });
+    await page.locator("summary", { hasText: /^More$/ }).click();
     const body = page.getByRole("textbox", { name: "The day in words" });
     await body.fill("## A heading\n\nSome **bold** words and a [link](https://example.com).\n\n<script>alert(1)</script>");
     await page.getByRole("button", { name: "Preview" }).click();

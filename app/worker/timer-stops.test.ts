@@ -10,7 +10,7 @@ import type { StopEdit } from "../src/shared/stop-edits";
 import { timerTick } from "./timer";
 import { components, planStops, readHorizon, STOP_EDITS_READ } from "./timer-stops";
 import { acquireLock } from "./triage";
-import { createHarness, type Harness } from "./test-harness";
+import { createHarness, FIXTURE_TRIP, type Harness } from "./test-harness";
 
 let h: Harness;
 const ALEX = { as: "alex@example.com" };
@@ -37,11 +37,11 @@ afterEach(() => {
 
 let n = 0;
 /** One edit as the app stores it. */
-const edit = (e: { date?: string; action: string; stop_key?: string; item_id?: string; title?: string; kind?: string; time?: string; note?: string; to_date?: string }) => {
+const edit = (e: { date?: string; action: string; stop_key?: string; item_id?: string; title?: string; kind?: string; time?: string; note?: string; to_date?: string; set_at?: string }) => {
   const id = `se-edit${String(++n).padStart(4, "0")}`;
   return h.tripDb
     .prepare("INSERT INTO stop_edits (id,date,action,stop_key,item_id,title,kind,time,note,to_date,set_by_id,set_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
-    .bind(id, e.date ?? DAY, e.action, e.stop_key ?? null, e.item_id ?? null, e.title ?? null, e.kind ?? null, e.time ?? null, e.note ?? null, e.to_date ?? null, h.id("Alex"), "2027-02-09T10:00:00Z")
+    .bind(id, e.date ?? DAY, e.action, e.stop_key ?? null, e.item_id ?? null, e.title ?? null, e.kind ?? null, e.time ?? null, e.note ?? null, e.to_date ?? null, h.id("Alex"), e.set_at ?? "2027-02-09T10:00:00Z")
     .run()
     .then(() => id);
 };
@@ -96,6 +96,55 @@ describe("timer: folding a finished day's stop edits into the day", () => {
     const today = await edit({ date: "2027-02-22", action: "add", title: "A walk", kind: "sight", time: "10:00" });
     expect(await tick()).toBe(0);
     expect(await applied(today)).toBeNull();
+  });
+
+  it("waits until a finished day has been left alone for a day, so a correction can still be undone, with the days a move joins to it", async () => {
+    const move = await edit({ action: "move", stop_key: `${DAY}~lx-miradouro-cafe`, to_date: "2027-02-11" });
+    const fresh = await edit({ date: "2027-02-11", action: "add", title: "A walk", kind: "sight", time: "18:00", set_at: "2027-02-22T11:00:00Z" });
+    const apart = await edit({ date: "2027-02-12", action: "add", title: "A swim", kind: "sight", time: "18:00" });
+    expect(await tick()).toBe(1);
+    expect(await applied(apart)).not.toBeNull();
+    for (const id of [move, fresh]) expect(await applied(id)).toBeNull();
+    vi.setSystemTime(new Date("2027-02-23T11:00:01Z"));
+    expect(await tick()).toBe(2);
+    for (const id of [move, fresh]) expect(await applied(id)).not.toBeNull();
+  });
+
+  it("undoing a change to a finished day, or putting one back, starts the day's wait again", async () => {
+    const old = await edit({ action: "add", title: "Gelato by the pier", kind: "meal", time: "16:00" });
+    const other = await edit({ action: "drop", stop_key: `${DAY}~lx-miradouro-cafe` });
+    await h.db.prepare("INSERT OR IGNORE INTO trip_switches (trip_id,name,turned_on_at,turned_on_by) VALUES (?,'past-days-open','2026-12-31T00:00:00Z','x')").bind(FIXTURE_TRIP.id).run();
+    const undo = async (id: string, what: "revert" | "restore") => expect((await h.call("POST", `/api/stops/edits/${id}/${what}`, undefined, ALEX)).status).toBe(200);
+    await undo(other, "revert");
+    expect(await tick()).toBe(0);
+    vi.setSystemTime(new Date("2027-02-23T11:00:00Z"));
+    await undo(other, "restore");
+    vi.setSystemTime(new Date("2027-02-24T10:59:00Z")); // over a day after the Undo, not after putting it back
+    expect(await tick()).toBe(0);
+    vi.setSystemTime(new Date("2027-02-24T11:00:01Z"));
+    expect(await tick()).toBe(2);
+    for (const id of [old, other]) expect(await applied(id)).not.toBeNull();
+    await h.db.prepare("DELETE FROM trip_switches").run();
+  });
+
+  it("a correction made while the timer works keeps the day's earlier changes out of the plan, so they can still be undone", async () => {
+    const old = await edit({ action: "drop", stop_key: `${DAY}~lx-miradouro-cafe` });
+    const late = () => edit({ action: "add", title: "Corner tapas bar", kind: "meal", time: "17:00", set_at: "2027-02-22T12:00:00Z" }).then(() => undefined);
+    expect(await h.inTrip(() => timerTick(h.env, { afterRead: late }))).toBe(0);
+    expect(await applied(old)).toBeNull();
+    expect(await versions()).toHaveLength(1);
+  });
+
+  it("a correction made after the day was written into the plan is written too, once", async () => {
+    await edit({ action: "add", title: "Gelato by the pier", kind: "meal", time: "16:00" });
+    expect(await tick()).toBe(1);
+    const later = await edit({ action: "add", title: "Corner tapas bar", kind: "meal", time: "17:00", set_at: "2027-02-22T13:00:00Z" });
+    vi.setSystemTime(new Date("2027-02-23T14:00:00Z"));
+    expect(await tick()).toBe(1);
+    expect(await tick()).toBe(0);
+    expect(await applied(later)).not.toBeNull();
+    const titles = (await stopsOf(DAY)).map((s) => s.title);
+    for (const t of ["Gelato by the pier", "Corner tapas bar"]) expect(titles.filter((x) => x === t)).toHaveLength(1);
   });
 
   it("does nothing while a run holds the trip's lock", async () => {
