@@ -56,10 +56,12 @@ async function run(tool: typeof plan, argv: string[], env: Record<string, string
 /** Claim trip A through the agent tool: the run's environment, as the routine would `eval` it. */
 async function claimA(): Promise<Record<string, string>> {
   // Its own claim file each time: the default is the real ~/.trip-engine one, and a second claim is refused while one is saved.
-  const r = await run(agent, ["claim", "trip-a", "--json"], { AGENT_TOKEN: "test-agent-token", PORTAL_URL: `https://${PORTAL}`, TRIP_CLAIM_FILE: join(scratch, `claim-${claims++}.json`) });
+  // It stays in the run's environment, so a release never reads (or clears) the real one.
+  const file = join(scratch, `claim-${claims++}.json`);
+  const r = await run(agent, ["claim", "trip-a", "--json"], { AGENT_TOKEN: "test-agent-token", PORTAL_URL: `https://${PORTAL}`, TRIP_CLAIM_FILE: file });
   expect(r.code).toBe(0);
   const j = JSON.parse(r.text) as { run: string; token: string };
-  return { TRIP_RUN_TOKEN: j.token, TRIP_RUN_ID: j.run };
+  return { TRIP_RUN_TOKEN: j.token, TRIP_RUN_ID: j.run, TRIP_CLAIM_FILE: file };
 }
 
 describe("the plan tool over the Trip API", () => {
@@ -495,7 +497,7 @@ describe("the plan tool over the Trip API", () => {
 
   it("the agent tool lists the queue and releases its run", async () => {
     const env = await claimA();
-    const portal = { AGENT_TOKEN: "test-agent-token", PORTAL_URL: `https://${PORTAL}` };
+    const portal = { AGENT_TOKEN: "test-agent-token", PORTAL_URL: `https://${PORTAL}`, TRIP_CLAIM_FILE: env.TRIP_CLAIM_FILE };
     const q = await run(agent, ["queue", "--json"], portal);
     expect(q.code).toBe(0);
     const ctx = await run(agent, ["context"], env);

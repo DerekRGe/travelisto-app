@@ -23,8 +23,9 @@
  *   npm run plan -- status [--triage]                        draft status, or as JSON for the routine: its generation, `quickAdds` (hand-added
  *                                                            Explore options still to fill in), `quickAddChanges` (each one's change number),
  *                                                            `unpublishedQuickAdds`, `otherUnpublished` (changes not this run's, which
- *                                                            hold a triage publish) and `others` (each one's row, and who made it: an
- *                                                            account id or `triage`, with its run)
+ *                                                            hold a triage publish; quick adds, map-search finds and photo uploads are not) and
+ *                                                            `others` (the newest 20 of them: each one's row, and who made it, an account
+ *                                                            id or `triage`, with its run)
  *   npm run plan -- filled <id>:<change>:<revision> […]      the routine has filled these hand-added options in (or noted on each row what it
  *                                                            could not find): their "details coming" mark clears in Explore. <change> is the
  *                                                            option's number in `quickAddChanges` as the run first read it, <revision> the

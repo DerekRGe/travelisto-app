@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { factsIn, sameFacts } from "../../src/shared/facts";
 import { applyOverrides, MAX_TRIES, toTranslate, translateBatch, usableCached } from "./pipeline";
+import { systemPrompt } from "./run";
 import { applyTranslations, collect, hashOf, mapBundle, problem, splitHtml, translatable } from "./segments";
 import { checkTranslation, protectSegment, restoreSegment } from "./trusted";
 
@@ -379,6 +380,19 @@ describe("F06 second pass", () => {
   });
 
   it.each([
+    ["March 1, 20 boats sail", ["March 1"]],
+    ["Mar 3 and 4 small hotels", ["Mar 3"]],
+    ["marzo 1, 20 barcos", ["marzo 1"]],
+    ["Nov 8, 15 and 31 at noon", ["Nov 8, 15 and 31"]],
+    ["Nov 8, 15 we rest", ["Nov 8, 15"]],
+    ["Nov 8–18 trip", ["Nov 8–18"]],
+    ["Nov 8, 9, 2026 trip", ["Nov 8, 9, 2026"]],
+    ["8, 9 and 10 November", ["8, 9 and 10 November"]],
+  ])("tells a listed day from a count: %s", (text, facts) => {
+    expect(factsIn(text)).toEqual(facts);
+  });
+
+  it.each([
     ["About 250 yuan.", "Unos 205 yuan."],
     ["About 250 yuan.", "Unos cuantos yuanes."],
     ["Fifty boats.", "50 boletos a ¥15."],
@@ -416,6 +430,21 @@ describe("contract gates (fail if a gate is removed)", () => {
     const { accepted } = await translateBatch([s], call);
     expect(call).toHaveBeenCalledWith([{ wire: "Leave at {{F0}} on {{F1}}", facts: ["14:30", "CX367"] }]);
     expect(accepted.get(s.hash)).toBe("Sal a las 14:30 en CX367");
+  });
+
+  it.each([
+    ["Open since May 1, 50 boats sail.", "Abierto desde el {{F0}}, zarpan 50 barcos.", "Abierto desde el 1 de mayo, zarpan 50 barcos."],
+    ["From March 1, 20 boats sail.", "Desde el {{F0}}, 20 barcos zarpan.", "Desde el 1 de marzo, 20 barcos zarpan."],
+    ["Closed May 1–3.", "Cerrado {{F0}}.", "Cerrado 1–3 de mayo."],
+  ])("accepts an answer that keeps a date's placeholder: %s", async (text, answer, out) => {
+    const s = seg(text, false);
+    const { accepted, rejected } = await translateBatch([s], async () => ({ "0": answer }));
+    expect(rejected).toEqual([]);
+    expect(accepted.get(s.hash)).toBe(out);
+  });
+
+  it("tells the model to keep a number in words or digits, as the English has it", () => {
+    expect(systemPrompt("Testland", "")).toContain("a number in words stays in words");
   });
 
   it("drops a batch answer that lost a placeholder", async () => {
