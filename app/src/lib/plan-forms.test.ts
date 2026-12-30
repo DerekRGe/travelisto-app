@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Field } from "./plan-fields";
-import { changedFields, freeId, rowFromValues, slugify, sortProblems, valuesFromRow } from "./plan-forms";
+import { changedFields, freeId, rowFromValues, slugify, sortProblems, valuesFromRow, wrongFields } from "./plan-forms";
 
 const fields: Field[] = ["id", "name_en", "notes", "lat"].map((key) => ({ key, control: "text", required: key === "name_en" }));
 
@@ -47,5 +47,30 @@ describe("short names", () => {
     expect(freeId("Fish Shack", new Set())).toBe("fish-shack");
     expect(freeId("Fish Shack", new Set(["fish-shack", "fish-shack-2"]))).toBe("fish-shack-3");
     expect(freeId("", new Set())).toBe("new");
+  });
+});
+
+describe("what a form finds wrong before the server is asked", () => {
+  const field = (key: string, control: string, more: object = {}) => ({ key, control, required: false, ...more }) as never;
+  const stop = [field("time", "time"), field("end", "time")];
+  it("refuses an impossible time and an end that is not after its start, and takes words and a loose time", () => {
+    expect(wrongFields(stop, { time: "25:99", end: "" })).toEqual({ time: "time" });
+    expect(wrongFields(stop, { time: "18:00", end: "17:00" })).toEqual({ end: "endFirst" });
+    expect(wrongFields(stop, { time: "evening", end: "20:00" })).toEqual({ end: "endTime" });
+    for (const time of ["evening", "~18:00", "09:00"]) expect(wrongFields(stop, { time, end: "" })).toEqual({});
+  });
+  it("refuses a link that is no link, a number that is none, and dates the wrong way round", () => {
+    expect(wrongFields([field("url", "url")], { url: "ask at the desk" })).toEqual({ url: "url" });
+    expect(wrongFields([field("link", "url")], { link: "/prepare/money" })).toEqual({});
+    expect(wrongFields([field("nights", "number"), field("lat", "number")], { nights: "-3", lat: "abc" })).toEqual({ nights: "whole", lat: "number" });
+    const stay = [field("check_in", "date"), field("check_out", "date")];
+    expect(wrongFields(stay, { check_in: "2027-02-10", check_out: "2027-02-10" })).toEqual({ check_out: "dateFirst" });
+    expect(wrongFields(stay, { check_in: "2027-02-10", check_out: "2027-02-11" })).toEqual({});
+  });
+  it("never stops a change over an old value that was already there", () => {
+    expect(wrongFields([field("url", "url"), field("notes", "text")], { url: "ask at the desk", notes: "new" }, { url: "ask at the desk", notes: "" })).toEqual({});
+  });
+  it("a field that may be blank is stored empty, so a new row has the key the schema wants", () => {
+    expect(rowFromValues([field("name_local", "text", { blank: true })], { name_local: "" })).toEqual({ name_local: "" });
   });
 });

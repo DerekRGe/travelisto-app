@@ -78,6 +78,8 @@ export interface FieldSpec {
   control?: Control;
   /** Under "More" rather than up front. */
   more?: true;
+  /** May be saved empty although the schema wants the key: the form does not ask for it, and an empty one is stored as "". */
+  blank?: true;
   /** For `itemref`: the kinds of item it may name. */
   refs?: readonly ItemCollection[];
 }
@@ -88,6 +90,8 @@ export interface Field extends FieldSpec {
   required: boolean;
   /** The schema's choices, when it is an enum. */
   options?: readonly string[];
+  /** Does the schema take this text? Missing where a form's text is not what is stored (lists), or there is no schema. */
+  accepts?: (text: string) => boolean;
 }
 
 // ---------- reading the schema ----------
@@ -204,7 +208,7 @@ const itemCollection = (id: ItemCollection, schema: unknown, fields: FieldSpec[]
 export const deletable = (c: Collection): boolean => !c.editOnly && (!c.tracked || c.item === "places");
 
 export const COLLECTIONS: Collection[] = [
-  itemCollection("destinations", Destination, [...TRACKED, f("name_en"), f("name_local"), f("lat"), f("lng"), f("catalog_id", true), f("order"), f("arrive"), f("depart"), f("nights"), f("day_trip_from", true, { control: "itemref", refs: ["destinations"] }), f("weather_note", true), f("summary", true)]),
+  itemCollection("destinations", Destination, [...TRACKED, f("name_en"), f("name_local", undefined, { blank: true }), f("lat"), f("lng"), f("catalog_id", true), f("order"), f("arrive"), f("depart"), f("nights"), f("day_trip_from", true, { control: "itemref", refs: ["destinations"] }), f("weather_note", true), f("summary", true)]),
   itemCollection("hotels", Hotel, [
     ...TRACKED,
     f("name_en"),
@@ -374,7 +378,7 @@ export function describe(specs: readonly FieldSpec[], schema?: unknown, extraOpt
     .map((s) => {
       const own = shape?.[s.key];
       const options = (own ? optionsOf(own) : undefined) ?? extraOptions[s.key];
-      return { ...s, control: s.control ?? controlOf(s.key, options), required: own ? isRequired(own) : false, ...(options ? { options } : {}) };
+      return { ...s, control: s.control ?? controlOf(s.key, options), required: own ? isRequired(own) && !s.blank : false, ...(options ? { options } : {}), ...(own ? { accepts: (text: string) => own.safeParse(text).success } : {}) };
     });
 }
 

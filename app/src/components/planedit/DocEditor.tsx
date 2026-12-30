@@ -4,9 +4,10 @@ import { Link, useNavigate } from "react-router";
 import { t } from "@/i18n";
 import { usePeople } from "@/lib/people";
 import { type DraftData, type PlanOp, useDraft } from "@/lib/plan-draft";
-import { changesetFields, dayFields, type Field, optionFields, pageFields } from "@/lib/plan-fields";
-import { sortProblems, type Values } from "@/lib/plan-forms";
+import { changesetFields, dayFields, type Field, optionFields, pageFields, stopFields } from "@/lib/plan-fields";
+import { sortProblems, type Values, wrongFields } from "@/lib/plan-forms";
 import { editHref } from "@/lib/plan-links";
+import { cityWord } from "@/lib/plan-names";
 import { cleanStop, stopsOf, stopsReducer } from "@/lib/plan-stops";
 import { refusalOf, type Refusal, usePlanWrite } from "@/lib/plan-writes";
 import { toast } from "@/lib/toast";
@@ -58,7 +59,7 @@ export function DocEditor({ kind, docKey }: { kind: DocKind; docKey: string }) {
   if (docKey !== "" && !found) {
     return <EmptyState title={t.planEdit.form.notFound} body={t.planEdit.form.notFoundBody} action={<Link to={editHref(kind)} className="btn btn-primary">{t.planEdit.backToList(t.planEdit.collections[kind])}</Link>} />;
   }
-  return <DocForm key={`${kind}/${docKey}`} kind={kind} docKey={docKey} found={found} />;
+  return <DocForm key={`${kind}/${docKey}`} kind={kind} docKey={docKey} found={found} source={data.source} />;
 }
 
 interface OptionDraft {
@@ -68,7 +69,13 @@ interface OptionDraft {
   affects: string;
 }
 
-function DocForm({ kind, docKey, found }: { kind: DocKind; docKey: string; found?: Found }) {
+/** A proposal's options as its form holds them. */
+const optionsIn = (data: Doc | undefined): OptionDraft[] =>
+  Array.isArray(data?.options) ? (data.options as Doc[]).map((o) => ({ id: asText(o.id), title: asText(o.title), summary: asText(o.summary), affects: asText(o.affects) })) : [];
+const STOP_FORM = stopFields();
+const stopText = (s: object | undefined): Values => Object.fromEntries(Object.entries(s ?? {}).map(([k, v]) => [k, asText(v)]));
+
+function DocForm({ kind, docKey, found, source }: { kind: DocKind; docKey: string; found?: Found; source: DraftData["source"] }) {
   const navigate = useNavigate();
   const people = usePeople();
   const write = usePlanWrite();
@@ -89,9 +96,7 @@ function DocForm({ kind, docKey, found }: { kind: DocKind; docKey: string; found
   const [path, setPath] = useState(docKey);
   const [body, setBody] = useState(found?.body ?? "");
   const [stops, dispatch] = useReducer(stopsReducer, found ? stopsOf(found.data) : []);
-  const [options, setOptions] = useState<OptionDraft[]>(() =>
-    Array.isArray(found?.data.options) ? (found?.data.options as Doc[]).map((o) => ({ id: asText(o.id), title: asText(o.title), summary: asText(o.summary), affects: asText(o.affects) })) : [],
-  );
+  const [options, setOptions] = useState<OptionDraft[]>(() => optionsIn(found?.data));
   const [base, setBase] = useState(found?.stamp);
   const [problems, setProblems] = useState<{ byField: Record<string, string>; general: string[] }>({ byField: {}, general: [] });
   const [attempt, setAttempt] = useState(0);
@@ -107,7 +112,8 @@ function DocForm({ kind, docKey, found }: { kind: DocKind; docKey: string; found
   const dataOf = (): Doc => {
     const out: Doc = { ...(found?.data ?? {}) };
     for (const f of flat) {
-      const v = (values[f.key] ?? "").trim();
+      const typed = (values[f.key] ?? "").trim();
+      const v = f.control === "city" && typed !== found?.data[f.key] ? cityWord(typed, source) : typed;
       if (v === "") delete out[f.key];
       else if (f.control === "lines") out[f.key] = asList(values[f.key]);
       else if (f.key === "order" && kind === "pages") out[f.key] = Number(v);
@@ -135,6 +141,16 @@ function DocForm({ kind, docKey, found }: { kind: DocKind; docKey: string; found
 
   const local = (): Record<string, string> => {
     const out: Record<string, string> = {};
+    const say = (at: string, wrong: ReturnType<typeof wrongFields>) => {
+      for (const [k, w] of Object.entries(wrong)) out[`${at}${k}`] = t.planEdit.form.wrong[w];
+    };
+    const words = Object.fromEntries(flat.map((f) => [f.key, f.control === "city" ? cityWord(values[f.key] ?? "", source) : (values[f.key] ?? "")]));
+    say("", wrongFields(flat.filter((f) => f.control !== "lines"), words, stopText(found?.data)));
+    // A stop has no name of its own to find its old self by: one that was in the day as it is now is not judged again.
+    const before = new Set((found ? stopsOf(found.data) : []).map((s) => JSON.stringify(cleanStop(s))));
+    stops.forEach((s, i) => {
+      if (!before.has(JSON.stringify(cleanStop(s)))) say(`stops.${i}.`, wrongFields(STOP_FORM, stopText(s)));
+    });
     for (const f of flat) if (f.required && !(values[f.key] ?? "").trim() && !(f.key === "date" && !isNew)) out[f.key] = t.planEdit.form.fillIn;
     if ((kind === "pages" || kind === "notes") && !keyNow.trim()) out.path = t.planEdit.form.fillIn;
     stops.forEach((s, i) => {
@@ -191,6 +207,7 @@ function DocForm({ kind, docKey, found }: { kind: DocKind; docKey: string; found
   const differences = conflict?.current
     ? [
         ...flat.filter((f) => asText(theirs[f.key]) !== (values[f.key] ?? "")).map((f) => ({ label: fieldLabel(f.key, kind === "pages" ? "page" : undefined), now: asText(theirs[f.key]), mine: values[f.key] ?? "" })),
+        ...(kind === "changesets" && JSON.stringify(optionsIn(theirs)) !== JSON.stringify(options) ? [{ label: t.planEdit.changeset.optionsTitle, now: optionsIn(theirs).map((o) => o.title).join("\n"), mine: options.map((o) => o.title).join("\n") }] : []),
         ...((conflict.current.body ?? "") !== body ? [{ label: t.planEdit.form.body, now: conflict.current.body ?? "", mine: body }] : []),
       ]
     : [];
@@ -224,6 +241,7 @@ function DocForm({ kind, docKey, found }: { kind: DocKind; docKey: string; found
             setValues(Object.fromEntries(flat.map((f) => [f.key, asText(d[f.key])])));
             setBody(cur?.body ?? "");
             dispatch({ type: "reset", stops: stopsOf(d) });
+            setOptions(optionsIn(d));
           }}
         />
       )}

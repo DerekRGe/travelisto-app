@@ -8,9 +8,9 @@ import { usePeople } from "@/lib/people";
 import type { PlanOp } from "@/lib/plan-draft";
 import { type DraftData, useDraft } from "@/lib/plan-draft";
 import { type Collection, deletable, type Field, fieldsOf } from "@/lib/plan-fields";
-import { changedFields, freeId, ID_PATTERN, rowFromValues, sortProblems, type Values, valuesFromRow } from "@/lib/plan-forms";
+import { changedFields, freeId, ID_PATTERN, rowFromValues, sortProblems, type Values, valuesFromRow, wrongFields } from "@/lib/plan-forms";
 import { editHref } from "@/lib/plan-links";
-import { rowName, takenIds } from "@/lib/plan-names";
+import { cityWord, rowName, takenIds } from "@/lib/plan-names";
 import { changeStatus, type StatusAction } from "@/lib/plan-status";
 import { refusalOf, type Refusal, usePlanWrite } from "@/lib/plan-writes";
 import { toast } from "@/lib/toast";
@@ -79,6 +79,7 @@ function RowForm({ c, rowKey, row, stamp, data }: { c: Collection; rowKey: strin
     if ("status" in v) v.status = options.includes("suggested") ? "suggested" : (options[0] ?? "");
     if ("suggested_by" in v) v.suggested_by = people.myId ?? "";
     if ("added_on" in v) v.added_on = tripToday();
+    if ("who" in v) v.who = "all";
     if ("added_by" in v) v.added_by = people.myId ?? "";
     return v;
   });
@@ -107,6 +108,7 @@ function RowForm({ c, rowKey, row, stamp, data }: { c: Collection; rowKey: strin
   /** The checks a form can make alone: the server makes the rest. */
   const localProblems = (v: Values): Record<string, string> => {
     const out: Record<string, string> = {};
+    for (const [k, w] of Object.entries(wrongFields(fields, v, valuesFromRow(fields, row)))) out[k] = t.planEdit.form.wrong[w];
     for (const f of fields) {
       if (f.key === "status" && !isNew) continue;
       if (f.required && !(v[f.key] ?? "").trim() && !(f.key === "id" && !isNew)) out[f.key] = t.planEdit.form.fillIn;
@@ -121,7 +123,9 @@ function RowForm({ c, rowKey, row, stamp, data }: { c: Collection; rowKey: strin
     return { type: "put", coll: c.id, key: keyOf(c, next), row: next, ...(!isNew && baseStamp ? { base: baseStamp } : {}) };
   };
 
-  const save = async (v: Values = values, baseStamp = base) => {
+  const save = async (typed: Values = values, baseStamp = base) => {
+    // A city typed by its name is stored as the word the rows use; one that was already there stays as it is.
+    const v = typed.city && typed.city !== row?.city ? { ...typed, city: cityWord(typed.city, data.source) } : typed;
     const local = localProblems(v);
     if (Object.keys(local).length) {
       setProblems({ byField: local, general: [] });
@@ -180,13 +184,15 @@ function RowForm({ c, rowKey, row, stamp, data }: { c: Collection; rowKey: strin
 
   // Fields up front, and the rest under More. `id` is typed only for a new row.
   const hasCatalogue = !!c.item && fields.some((f) => f.key === "catalog_id");
-  const shown = fields.filter((f) => !(f.key === "status" && !isNew) && !(f.key === "catalog_id" && hasCatalogue));
+  const shown = fields.filter((f) => !(f.control === "status" && !isNew) && !(f.key === "catalog_id" && hasCatalogue));
+  // What names an existing row is not changed: saved under another name it would be a second row.
+  const keyFields = isNew ? [] : c.id === "aliases" ? ["id", "alias"] : c.id === "retired-facts" ? ["pattern"] : [];
+  const lockedId = !isNew && !keyFields.length && fields.some((f) => f.key === "id");
   const isMore = (f: Field) => !!f.more && !problems.byField[f.key] && !(f.key === "reason" && values.status === "rejected");
-  const main = shown.filter((f) => !isMore(f) && !(f.key === "id" && !isNew && c.shape === "item"));
+  const main = shown.filter((f) => !isMore(f) && !(f.key === "id" && lockedId));
   const more = shown.filter(isMore);
-  const lockedId = !isNew && fields.some((f) => f.key === "id") && c.shape !== "budget";
   // While a row is linked, the fields the catalogue owns show what is stored and cannot be changed here.
-  const locked = hasCatalogue && values.catalog_id ? new Set(ownedByCatalogue(c.item)) : new Set<string>();
+  const locked = new Set<string>([...keyFields, ...(hasCatalogue && values.catalog_id ? ownedByCatalogue(c.item) : [])]);
 
   const link = (place: CatalogPlace, how: LinkHow) => {
     if (!c.item) return;
@@ -225,7 +231,7 @@ function RowForm({ c, rowKey, row, stamp, data }: { c: Collection; rowKey: strin
       {c.ownerOnly && !owned && <p className="rounded-lg bg-accent-soft px-3 py-2 text-sm text-ink">{t.planEdit.advanced.ownerOnly}</p>}
       {!people.online && <p className="rounded-lg bg-sunken px-3 py-2 text-sm text-ink-2">{t.planEdit.form.offline}</p>}
 
-      {!isNew && fields.some((f) => f.key === "status") && <StatusActions status={values.status} options={options} busy={busy} onAct={act} />}
+      {!isNew && fields.some((f) => f.control === "status") && <StatusActions status={values.status} options={options} busy={busy} onAct={act} />}
 
       {conflict && (
         <ConflictPanel
@@ -258,6 +264,7 @@ function RowForm({ c, rowKey, row, stamp, data }: { c: Collection; rowKey: strin
         </div>
       )}
 
+      {keyFields.length > 0 && owned && <p className="text-meta text-ink-3">{t.planEdit.form.keyLocked}</p>}
       {hasCatalogue && c.item && <CataloguePicker collection={c.item} values={values} disabled={busy || !owned || people.readOnly} onLink={link} onUnlink={() => setValues(unlinkedValues)} />}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -271,7 +278,7 @@ function RowForm({ c, rowKey, row, stamp, data }: { c: Collection; rowKey: strin
       {(more.length > 0 || lockedId) && (
         <Disclosure key={`${attempt}-${more.some((f) => problems.byField[f.key])}`} title={t.planEdit.form.more} defaultOpen={more.some((f) => problems.byField[f.key])} className="border-t border-line pt-1">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {lockedId && c.shape === "item" && control(fields.find((f) => f.key === "id") as Field, true)}
+            {lockedId && control(fields.find((f) => f.key === "id") as Field, true)}
             {more.map((f) => (
               <div key={f.key} className={f.control === "longtext" || f.control === "steps" ? "sm:col-span-2" : undefined}>
                 {control(f, locked.has(f.key))}

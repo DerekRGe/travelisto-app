@@ -542,10 +542,11 @@ const yamlClock = z.preprocess(
 /** An address inside the app: one leading slash, never a host (`//`), a backslash or a space ("/bookings", "/documents/doc-1"). */
 export const isAppAddress = (s: string): boolean => /^\/(?![/\\])[^\s\\]*$/.test(s);
 /** A link the plan may hold (a stop's `link`): an address inside the app, or an http(s) link. */
+export const isPlanLink = (s: string): boolean => isAppAddress(s) || /^https?:\/\/\S+$/i.test(s);
 const planLink = z
   .string()
   .trim()
-  .refine((s) => isAppAddress(s) || /^https?:\/\/\S+$/i.test(s), "an app address like /documents/<id>, or an http(s) link");
+  .refine(isPlanLink, "an app address like /documents/<id>, or an http(s) link");
 
 export const DayStop = z.object({
   // "09:00" or "morning".

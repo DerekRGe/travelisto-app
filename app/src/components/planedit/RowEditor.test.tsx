@@ -1,0 +1,108 @@
+// @vitest-environment jsdom
+/** The row forms of Edit plan, on the made-up trip's own rows: what Save sends (roadmap E.8). */
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FIXTURE_ROOT } from "../../../scripts/content-root";
+import { readPlanFolder } from "../../../scripts/plan-folder";
+import { collectionOf } from "@/lib/plan-fields";
+import type { PeopleData, PeopleMock } from "@/test/typed-mocks";
+
+const source = readPlanFolder(FIXTURE_ROOT);
+const m = vi.hoisted(() => ({ write: vi.fn(), data: null as unknown }));
+vi.mock("@/lib/plan-draft", async (orig) => ({ ...(await orig<typeof import("@/lib/plan-draft")>()), useDraft: () => ({ data: m.data, status: "ok", reload: () => {} }) }));
+vi.mock("@/lib/plan-writes", async (orig) => ({ ...(await orig<typeof import("@/lib/plan-writes")>()), usePlanWrite: () => m.write, refusalOf: (e: unknown) => e }));
+vi.mock("@/lib/roster", async (orig) => ({ ...(await orig<typeof import("@/lib/roster")>()), useRoster: () => [] }));
+vi.mock("@/lib/people", () => {
+  const people = { isTraveler: true, readOnly: false, online: true, myId: "u-1", viewer: { admin: true } } satisfies PeopleData;
+  return { usePeople: () => people, useOptionalPeople: () => people } satisfies PeopleMock;
+});
+const { RowEditor } = await import("./RowEditor");
+const { DocEditor } = await import("./DocEditor");
+
+const stamps = { items: {}, days: {}, changesets: {}, pages: {}, notes: {}, "prep-tasks": {}, "prep-tips": {}, budget: {}, images: {}, aliases: {}, "retired-facts": {} };
+beforeEach(() => {
+  m.write.mockReset().mockResolvedValue({ queued: false });
+  m.data = { source, stamps, budgetIds: source.budget.rows.map((_, i) => `b${i}`) };
+});
+afterEach(cleanup);
+
+const form = (coll: string, key: string) => render(<MemoryRouter><RowEditor c={collectionOf(coll)!} rowKey={key} /></MemoryRouter>);
+const box = (name: RegExp) => screen.getAllByLabelText(name)[0] as HTMLInputElement;
+const type = (name: RegExp, value: string) => fireEvent.change(box(name), { target: { value } });
+const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+const sent = async () => {
+  await waitFor(() => expect(m.write).toHaveBeenCalled());
+  return m.write.mock.calls[0][0] as { key: string; row: Record<string, string>; data: Record<string, unknown> };
+};
+
+describe("the row forms", () => {
+  it("a destination with no local name saves", async () => {
+    const id = source.items.destinations.rows[0].id;
+    m.data = { ...(m.data as object), source: { ...source, items: { ...source.items, destinations: { ...source.items.destinations, rows: source.items.destinations.rows.map((r) => ({ ...r, name_local: "" })) } } } };
+    form("destinations", id);
+    save();
+    expect((await sent()).row.name_local).toBe("");
+  });
+
+  it("a city typed by its name is stored as the word the rows use, and the list offers that word", async () => {
+    const dest = source.items.destinations.rows[1];
+    const word = dest.id.replace(/^dest-/, "");
+    form("restaurants", source.items.restaurants.rows[0].id);
+    expect([...document.querySelectorAll("datalist option")].map((o) => o.getAttribute("value"))).toContain(word);
+    type(/^City/, dest.name_en);
+    save();
+    expect((await sent()).row.city).toBe(word);
+  });
+
+  it("an existing row's name for links cannot be changed: that would make a second row", () => {
+    form("prep-tasks", source.prepTasks.rows[0].id);
+    const more = screen.getByText("More").closest("details")!;
+    more.open = true;
+    fireEvent(more, new Event("toggle"));
+    expect((document.querySelector('[id$="-id"]') as HTMLInputElement).disabled).toBe(true);
+    cleanup();
+    const a = source.aliases.rows[0];
+    if (!a) throw new Error("the fixture has no alias");
+    form("aliases", `${a.id}/${a.alias}`);
+    expect((document.querySelector('[id$="-alias"]') as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText(/remove it and add a new one/)).toBeTruthy();
+  });
+
+  it("a budget line has its status to edit and no Reject", () => {
+    form("budget", "b0");
+    expect(screen.queryByRole("button", { name: /Reject/ })).toBeNull();
+    expect(document.querySelector('[id$="-status"]')).not.toBeNull();
+  });
+
+  it("a new task is for everyone unless someone says otherwise", () => {
+    form("prep-tasks", "");
+    save();
+    expect(document.querySelector('[id$="-who-err"]')).toBeNull();
+    expect(document.querySelector('[id$="-title-err"]')).not.toBeNull();
+  });
+});
+
+describe("a day's form", () => {
+  it("an impossible time is refused in plain words, before anything is sent", () => {
+    const name = source.days[0].name.replace(/\.md$/, "");
+    render(<MemoryRouter><DocEditor kind="days" docKey={name} /></MemoryRouter>);
+    fireEvent.click(document.querySelector("li button[aria-expanded]")!);
+    fireEvent.change(document.querySelector('[id$="-0-time"]')!, { target: { value: "25:99" } });
+    save();
+    expect(document.body.textContent).toContain("Write a time like 18:30");
+    expect(m.write).not.toHaveBeenCalled();
+  });
+});
+
+describe("a proposal's form", () => {
+  it('"Use theirs" takes their options too', async () => {
+    const doc = { data: { id: "cs-x", title: "Which way", date: "2027-01-02", proposed_by: "u-1", affects: ["x"], options: [{ id: "a", title: "Mine", affects: [] }] }, body: "" };
+    m.data = { ...(m.data as object), source: { ...source, changesets: [{ name: "cs-x.md", ...doc }] } };
+    m.write.mockRejectedValueOnce({ status: 409, problems: [], message: "", current: { data: { ...doc.data, options: [{ id: "a", title: "Theirs", affects: [] }] }, body: "", updated_at: "x" } });
+    render(<MemoryRouter><DocEditor kind="changesets" docKey="cs-x" /></MemoryRouter>);
+    save();
+    fireEvent.click(await screen.findByRole("button", { name: /^Use theirs/ }));
+    expect([...document.querySelectorAll("input")].map((i) => i.value)).toContain("Theirs");
+  });
+});
