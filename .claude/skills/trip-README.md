@@ -1,6 +1,6 @@
 # Trip skills
 
-The skills Claude uses on a trip's plan and people, for every trip the engine hosts. They are apart from the dev skills (the other folders here), which build the engine. A trip skill names no trip, person, place, money amount or food rule: it reads them from the trip's context and profile.
+The skills the assistant uses on a trip's plan and people, for every trip the engine hosts, whichever AI runs it (`ASSISTANT`, `docs/hosting/configuration.md`). They are apart from the dev skills (the other folders here), which build the engine. A trip skill names no trip, person, place, money amount or food rule: it reads them from the trip's context and profile.
 
 | Skill | What it does |
 |---|---|
@@ -15,6 +15,10 @@ The skills Claude uses on a trip's plan and people, for every trip the engine ho
 | `trip-process-videos` | On a computer: read the videos the cloud could not, and finish their ideas. |
 
 A skill's `SKILL.md` is read first. A skill with a `references/` folder says in its `SKILL.md` when to read each file there: read a file when its work is waiting, and not before.
+
+## One copy, whichever AI runs it
+
+The skills are these files and no others. Claude Code finds them here; `.agents/skills/` holds a link to each folder, which is where Codex looks. `/trip-<name>` in this text means the skill of that name: start it the way your tool starts a skill, and if it lists none of that name, read `.claude/skills/trip-<name>/SKILL.md` and follow it. "Bash call" means one command in your tool's shell. `$SCRATCH` is a new, empty folder outside the repository that you make for the run (`mktemp -d`); write its path out in each command, since no variable lasts to the next one. The sentences about `.claude/settings.json` are about Claude Code alone: another tool has no such guard, so there the rule is yours to keep.
 
 ## How a run starts
 
