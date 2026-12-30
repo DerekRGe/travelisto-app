@@ -71,6 +71,18 @@ export const byHand = {
     dialog: (address: string) => `Send it to ${address} to keep its files with the trip. Then fill in the booking below.`,
     offline: "Needs a connection.",
   },
+  /** A trip owner finishing what would otherwise wait for ever (roadmap G.10). */
+  finish: {
+    inPlan: "It's in the plan",
+    notThisTime: "Not this time",
+    why: "Why not this time?",
+    inPlanDone: "Marked as in the plan.",
+    declinedDone: "Marked as not this time.",
+    email: "Done with this",
+    emailDone: "Marked as dealt with.",
+    /** Under a forwarded email that was marked so. */
+    dealt: "Dealt with",
+  },
   firstStep: "Or fill in the trip profile first.",
   /** After a new trip is made. */
   newTripNext: "Open the trip and add the first places in Edit plan.",

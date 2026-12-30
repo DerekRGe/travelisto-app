@@ -466,7 +466,6 @@ export const collab = {
     noneTitle: "No forwarded emails yet",
     noneBody: (address: string) => `Booked something yourself? Forward the confirmation email to ${address} and it's added to Bookings.`,
     hasAttachments: "has attachments",
-    logged: "Logged",
     forwardedBy: (user: string, ago: string) => `Forwarded by ${user} ${ago} · being added to Bookings`,
     filesFromEmail: "Files from this email",
     seeBooking: "See the booking",

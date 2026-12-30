@@ -401,7 +401,6 @@ export const collab: typeof en = {
     noneTitle: "Todavía no hay correos reenviados",
     noneBody: (address) => `¿Reservaste algo tú? Reenvía el correo de confirmación a ${address} y se agrega a Reservaciones.`,
     hasAttachments: "tiene adjuntos",
-    logged: "Registrado",
     forwardedBy: (user, ago) => `Reenviado por ${user} ${ago} · agregándose a Reservaciones`,
     filesFromEmail: "Archivos de este correo",
     seeBooking: "Ver la reservación",

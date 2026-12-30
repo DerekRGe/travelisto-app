@@ -212,6 +212,7 @@ The routes that take a key (2026-12-04):
 | `POST /api/comments`, `DELETE /api/comments/:id` | write kinds `comment.add`, `comment.delete` |
 | `POST /api/backlog`, `PATCH /api/backlog/:id`, `DELETE /api/backlog/:id` | `backlog.add`, `backlog.update`, `backlog.delete` |
 | `DELETE /api/approvals/:changesetId` | `approval.withdraw` |
+| `POST /api/emails/:id/done` | `email.done` (a trip owner, only where no assistant runs; G.10) |
 | `POST /api/prep/custom`, `PUT /api/prep/custom/:id/audience`, `DELETE /api/prep/custom/:id` | `prep.add`, `prep.audience`, `prep.remove` |
 | `POST /api/checkins`, `DELETE /api/checkins/:id` | `checkin.add`, `checkin.delete`, and the check-in half of `stop.went_checkin` and its undo |
 | `POST /api/stops/edits`, `POST /api/stops/edits/:id/revert`, `POST /api/stops/edits/:id/restore` | `stop.edit`, `stop.edit.revert`, `stop.edit.restore` |

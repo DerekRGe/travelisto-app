@@ -15,10 +15,13 @@
  * `<token>@<domain>`), is a change to those two functions and to `tripForEmail`'s choice of candidates, and nothing else.
  *
  *   POST /api/booking-address/rotate -> { address }   (a trip owner only: the old address stops working at once)
+ *   POST /api/emails/:id/done        -> { id, synced_at }   (a trip owner only, where no assistant runs: done with a forwarded email)
  */
+import { assistantOf } from "../src/shared/assistants";
 import { isAdmin } from "./auth";
 import type { App, Env } from "./env";
 import { err } from "./http";
+import { commitIfChanged, operation } from "./idempotency";
 import { log } from "./log";
 import { currentTripId, tripData, type TripContext } from "./trip-context";
 import { reservedLabels } from "./trip-address";
@@ -198,6 +201,21 @@ export async function tripForEmail(env: Env, message: Pick<ForwardableEmailMessa
 // ---------- routes ----------
 
 export function registerBookingAddressRoutes(app: App) {
+  // With no assistant nothing else ever closes a forwarded email (roadmap G.10). As the triage ack does it (worker/triage.ts): the body
+  // goes, the subject and files stay. `result` is left empty, so each reader gets the words in their own language.
+  app.post("/emails/:id/done", operation(), async (c) => {
+    if (!isAdmin(c)) return err(c, 403, "Only the trip administrator can finish a forwarded email");
+    if (assistantOf(c.env.ASSISTANT) !== null) return err(c, 409, "An assistant runs on this copy and reads forwarded emails: only a copy with ASSISTANT=none finishes one by hand");
+    const id = c.req.param("id");
+    const found = await tripData().prepare("SELECT synced_at FROM inbound_emails WHERE id=?").bind(id).first<{ synced_at: string | null }>();
+    if (!found) return err(c, 404, "Not found");
+    const ts = now();
+    const update = tripData().prepare("UPDATE inbound_emails SET synced_at=?, body=NULL WHERE id=? AND synced_at IS NULL").bind(ts, id);
+    const done = await commitIfChanged(c, [update], { status: 200, body: { id, synced_at: ts } });
+    if (done.kind === "unchanged") return err(c, 409, "This email is already dealt with");
+    return done.response;
+  });
+
   app.post("/booking-address/rotate", async (c) => {
     if (!isAdmin(c)) return err(c, 403, "Only the trip administrator can change the booking address");
     const tripId = currentTripId();

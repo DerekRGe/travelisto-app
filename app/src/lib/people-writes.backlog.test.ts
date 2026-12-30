@@ -26,3 +26,12 @@ describe("the queued backlog update (roadmap 5.20)", () => {
     expect(updateBacklogWrite.def.inverse?.({ id: "bl-1", patch: { question_for: "group", question_at: item.updated_at } }, state, {} as never)).toBeNull();
   });
 });
+
+describe("a new closing note on the phone (roadmap G.10)", () => {
+  it("is never shown under the name of whoever wrote the old one", () => {
+    const before = { backlog: [{ ...item, resolution_note_by_id: "triage" }] } as never;
+    const next = updateBacklogWrite.def.apply(before, { id: "bl-1", patch: { status: "declined", resolution_note: "Too far" } }, {} as never);
+    expect(next.backlog[0]).toMatchObject({ resolution_note: "Too far", resolution_note_by_id: null });
+    expect(updateBacklogWrite.def.apply(before, { id: "bl-1", patch: { status: "done" } }, {} as never).backlog[0]).toMatchObject({ resolution_note_by_id: "triage" });
+  });
+});
