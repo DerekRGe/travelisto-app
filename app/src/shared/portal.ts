@@ -205,6 +205,8 @@ export interface NewTripSetup {
   rateCurrencies?: string[] | null;
   /** True when the host runs no assistant (`ASSISTANT=none`): the form promises none of its work (roadmap G.9). */
   by_hand?: boolean;
+  /** True when the form asks whether this trip uses the assistant (roadmap G.11): the host has one and the feature is out. */
+  assistant_choice?: boolean;
 }
 
 /** GET /api/trip/theme (a trip's owner): the trip's own look and the gallery to start from. */

@@ -53,6 +53,8 @@ export interface FormState {
   ownerNationalities: string[];
   /** Whether anyone will have hours they can't join, such as work: turns the trip's unavailable hours on (issue 73). */
   unavailableHours: boolean;
+  /** The assistant turned off for this trip (roadmap G.11): asked only where the Worker offers the choice. */
+  assistantOff: boolean;
   /** The trip's profile (roadmap 5.5): its pace, budget and notes are the form's pace, budget and notes. */
   profile: TripProfileFields;
   /** Links given to the trip (roadmap 5.6). The files are held by the form itself: they are sent one by one once the trip exists. */
@@ -104,6 +106,7 @@ export const initialState = (): FormState => ({
   people: [],
   ownerNationalities: [],
   unavailableHours: false,
+  assistantOff: false,
   links: [],
   profile: (() => {
     const p = emptyProfileFields();
@@ -140,6 +143,8 @@ export function toInput(s: FormState): TripSetupInput {
     ...(s.profile.constraints.notes?.trim() ? { notes: s.profile.constraints.notes } : {}),
     ownerNationalities: s.ownerNationalities,
     unavailableHours: s.unavailableHours === true,
+    // Sent only when off: left out means the same, and is what a Worker without the choice accepts.
+    ...(s.assistantOff === true ? { assistantOff: true } : {}),
     resources: s.links,
     // The date window and the passports are made from the dates and the people above (src/shared/trip-setup.ts profileFromSetup).
     profile: (({ dateWindow: _d, passports: _p, ...rest }) => rest)(visibleProfile(s)),
@@ -171,6 +176,7 @@ const STEP_OF: Record<string, StepKey> = {
   currencies: "money",
   people: "who",
   languages: "trip",
+  assistantOff: "trip",
   ownerNationalities: "who",
   unavailableHours: "who",
   resources: "resources",

@@ -108,13 +108,15 @@ export const SettingsChangeSchema = z
     languages: z.unknown().optional(),
     /** Unavailable hours on or off (issue 73). Turning them off keeps every stored block. */
     unavailableHours: z.boolean().optional(),
+    /** The assistant turned off, or back on, for this trip (roadmap G.11). Only the owner's route lets it through. */
+    assistantOff: z.boolean().optional(),
   })
   .strict()
   .refine((b) => Object.values(b).some((v) => v !== undefined), "nothing to change");
 export type SettingsChange = z.infer<typeof SettingsChangeSchema>;
 
 /** The names of the settings a change may name: what the admin log records (never a value). */
-export const SETTINGS_FIELDS = ["name", "shortName", "dates", "timeZone", "currency", "languages", "unavailableHours"] as const;
+export const SETTINGS_FIELDS = ["name", "shortName", "dates", "timeZone", "currency", "languages", "unavailableHours", "assistantOff"] as const;
 export type SettingsField = (typeof SETTINGS_FIELDS)[number];
 
 export type SettingsChangeResult =
@@ -156,6 +158,8 @@ function merged(old: TripSettings, c: SettingsChange): Record<string, unknown> {
   // Off is the field left out, so a trip that never had it and one turned off read the same.
   if (c.unavailableHours === true) next.unavailableHours = true;
   else if (c.unavailableHours === false) delete next.unavailableHours;
+  if (c.assistantOff === true) next.assistantOff = true;
+  else if (c.assistantOff === false) delete next.assistantOff;
   return next;
 }
 
@@ -179,8 +183,11 @@ const fieldOf = (path: PropertyKey[]): string => {
  * `TRIP_TTL_MS`, 30 s, in each isolate: worker/trips.ts) can save money at the old base after step 3. Only a trip with no money at
  * all can reach this, which in practice is a trip being set up; cached rates are safe in that window, since each rate day records
  * the base it was fetched for.
+ *
+ * Any other change is also written only over the record it read. When another change was saved meanwhile, it is made again on that
+ * newer record (three tries, then `conflict`), so turning the assistant off and adding a currency at once both stay.
  */
-export async function changeTripSettings(env: MoneyEnv, tripId: string, input: unknown, now = new Date().toISOString()): Promise<SettingsChangeResult> {
+export async function changeTripSettings(env: MoneyEnv, tripId: string, input: unknown, now = new Date().toISOString(), tries = 3): Promise<SettingsChangeResult> {
   const parsed = SettingsChangeSchema.safeParse(input);
   if (!parsed.success) return { ok: false, status: 400, code: "invalid", fields: Object.fromEntries(parsed.error.issues.map((i) => [fieldOf(i.path), i.message])) };
   const change = parsed.data;
@@ -194,7 +201,8 @@ export async function changeTripSettings(env: MoneyEnv, tripId: string, input: u
   const changed = SETTINGS_FIELDS.filter((k) => change[k] !== undefined);
   const rebase = next.data.money.localCurrency !== old.data.money.localCurrency;
   if (!rebase) {
-    await env.DB.prepare("UPDATE trips SET settings=?1, updated_at=?2 WHERE id=?3").bind(JSON.stringify(next.data), now, tripId).run();
+    const r = await env.DB.prepare("UPDATE trips SET settings=?1, updated_at=?2 WHERE id=?3 AND settings=?4").bind(JSON.stringify(next.data), now, tripId, row.settings).run();
+    if (!r.meta.changes) return tries > 1 ? changeTripSettings(env, tripId, input, now, tries - 1) : { ok: false, status: 409, code: "conflict" };
     clearTripCache();
     return { ok: true, settings: next.data, changed };
   }

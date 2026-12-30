@@ -10,14 +10,14 @@
  * The behaviour is in `nudge` and `wakeCheck`, which need no Durable Object, so the Node test harness runs the same code.
  */
 import { DurableObject } from "cloudflare:workers";
-import { canWake } from "./assistant";
+import { canWake, tripAssistant } from "./assistant";
 import { metered } from "./d1-budget";
 import type { Env } from "./env";
 import { log, newScope, newTrace, persistScope, runScope } from "./log";
 import { isPreview } from "./preview";
 import { fireRoutine, nextFireAt, QUIET_MS, tripTriageState, type TripTriageState } from "./triage";
 import { getMeta } from "./db";
-import { runWithTrip, tripData } from "./trip-context";
+import { currentTrip, runWithTrip, tripData } from "./trip-context";
 import { allTrips } from "./trips";
 
 /** The one object every trip nudges (`idFromName`). */
@@ -67,6 +67,8 @@ export async function wakeCheck(env: Env, t = Date.now()): Promise<{ result: str
 /** After a request or email that gave its trip waiting work: nudge the waker. Never fails the caller; the timer is the fallback. */
 export async function wakeSoon(env: Env): Promise<void> {
   if (!env.ROUTINE_WAKER || !canWake(env) || isPreview(env)) return;
+  // A write on a trip with the assistant turned off wakes nothing (roadmap G.11). A caller outside a trip's scope decides for itself.
+  if (currentTrip() && !tripAssistant(env)) return;
   try {
     await env.ROUTINE_WAKER.get(env.ROUTINE_WAKER.idFromName(WAKER_NAME)).nudge();
   } catch (e) {

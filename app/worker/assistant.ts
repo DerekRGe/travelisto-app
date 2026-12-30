@@ -15,6 +15,7 @@
  *   wakeRequest(env, "New work is waiting in the queue.")   // { url, init } for fetch, or null: nothing to send
  */
 import { type Assistant, assistantOf } from "../src/shared/assistants";
+import { tripSettings } from "../src/shared/trip-settings";
 
 export { ASSISTANTS, type Assistant, assistantOf } from "../src/shared/assistants";
 
@@ -55,5 +56,13 @@ export const wakeRequest = (env: WakeEnv, text: string): WakeRequest | null => {
   const assistant = assistantOf(env.ASSISTANT);
   return assistant ? WAKE[assistant](env, text) : null;
 };
+/**
+ * Which assistant runs for THIS trip, read inside its scope (runWithTrip, worker/trip-context.ts): null when the copy runs none
+ * (`ASSISTANT=none`) or the trip's owner turned it off (roadmap G.11). Everything that promises or starts a run's work for one trip
+ * asks this; `wakeRequest` and `canWake` stay about the whole copy. A turn-off reaches every Worker isolate within the settings
+ * cache's life (TRIP_TTL_MS, worker/trips.ts).
+ */
+export const tripAssistant = (env: WakeEnv): Assistant | null => (tripSettings().assistantOff ? null : assistantOf(env.ASSISTANT));
+
 /** Whether a change can wake the assistant here. False: it runs on its own schedule only, or not at all. */
 export const canWake = (env: WakeEnv): boolean => wakeRequest(env, "") !== null;

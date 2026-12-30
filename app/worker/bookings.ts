@@ -118,7 +118,7 @@ export async function prepareBooking(
   env: Env,
   d: BookingInput,
   user: PersonId,
-  opts: { id?: string; createdAt?: string; supersedes?: string; clientHash?: string; guard?: Guard; /** payer when `d` names none (a replacement keeps the old one's) */ defaultPayer?: string } = {},
+  opts: { id?: string; createdAt?: string; supersedes?: string; clientHash?: string; guard?: Guard; /** a forwarded email it is read from: inserted only while that email still waits */ waitingEmail?: string; /** payer when `d` names none (a replacement keeps the old one's) */ defaultPayer?: string } = {},
 ): Promise<{ b: BookingReport; stmt: D1PreparedStatement }> {
   // `b` is the booking in its ID form (bookingIds): `user`, `paid_by` and `travelers` hold account ids. `presentBooking` turns it into what the app reads.
   const paidOn = d.paid_on ?? tripToday();
@@ -157,7 +157,8 @@ export async function prepareBooking(
   };
   // ON CONFLICT DO NOTHING: a retried create with the same (user, client_key) inserts nothing (see insertBooking).
   // With a guard (replacing a booking), it inserts only while the booking it replaces is unchanged and active.
-  const g = opts.guard ? guardSql(opts.guard) : undefined;
+  // With a waiting email, only while nobody has dealt with that email (roadmap G.11: an owner may finish it by hand meanwhile).
+  const g = opts.guard ? guardSql(opts.guard) : opts.waitingEmail ? { sql: "EXISTS (SELECT 1 FROM inbound_emails WHERE id=? AND synced_at IS NULL)", binds: [opts.waitingEmail] } : undefined;
   const stmt = tripData().prepare(
     `INSERT INTO booking_reports (id,target_id,user_id,provider,confirmation_ref,cost,currency,notes,created_at,synced_at,paid_on,cost_local,fx,charged_amount,charged_currency,cancel_by,cancel_policy,traveler_ids,supersedes,client_key,cancel_at,cancel_tz,client_hash,is_deposit,total_cost,payment_id,paid_by_id,due_on)
      SELECT ?,?,?,?,?,?,?,?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${g ? g.sql : "1"} ON CONFLICT DO NOTHING`,

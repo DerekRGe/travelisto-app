@@ -4,6 +4,7 @@
  *
  *   the trip's pages   People, Trip look (owners: `ownersOnly`), Trip profile, History. They keep their addresses.
  *   Group rules        the owner changes them, with "Apply changes"; other travelers read them (GroupRulesSettings).
+ *   Assistant          owners, where the host has one: whether it helps with this trip (roadmap G.11).
  *   Languages          owners: which languages the app is offered in.
  *   Currencies         the trip's list, and "Add a currency" for a traveler who can write (lib/currency.tsx).
  *   Preview            a traveler's look at the family view. It changes this device only, never the person's role.
@@ -15,8 +16,10 @@ import { SETTINGS_PAGES } from "@/app/nav";
 import { GroupRulesSettings } from "@/components/GroupRulesSettings";
 import { SETTINGS_HINT, SETTINGS_LINK_ROW, SettingsAction, SettingsGroup, SwitchRow } from "@/components/ui/SettingsGroup";
 import { t } from "@/i18n";
+import { ASSISTANT_DISPLAY_NAME } from "@/lib/assistant";
 import { AddCurrency, canAddCurrency, useDisplayCurrency } from "@/lib/currency";
 import { usePeople } from "@/lib/people";
+import { useSwitch } from "@/lib/switches";
 import { api } from "@/lib/people-api";
 import { toast } from "@/lib/toast";
 import { setViewingAsFamily } from "@/lib/view-as";
@@ -44,6 +47,7 @@ export function TripSettings() {
         ))}
       </SettingsGroup>
       <GroupRulesSettings />
+      <AssistantSetting />
       <UnavailableHoursSetting />
       <TripLanguagesSettings />
       <TripCurrencies />
@@ -91,6 +95,37 @@ function TripLanguagesSettings() {
           </button>
         </div>
       )}
+    </SettingsGroup>
+  );
+}
+
+/**
+ * An owner's switch for the assistant on this trip (roadmap G.11): on unless turned off, and offered only where the host has one.
+ * Saved through PATCH /api/trip/settings; the app reloads after, because every page words itself for who does the work.
+ */
+function AssistantSetting() {
+  const people = usePeople();
+  const released = useSwitch("trip-assistant-choice");
+  const [on, setOn] = useState(() => !tripSettings().assistantOff);
+  const [busy, setBusy] = useState(false);
+  if (!released || !people.me?.admin || !people.state?.triage?.assistant_offered) return null;
+  const s = t.settings.assistant;
+  const change = async (next: boolean) => {
+    setBusy(true);
+    setOn(next);
+    try {
+      installTripSettings(parseTripSettings(await api<TripSettingsRecord>("PATCH", "/api/trip/settings", { assistantOff: !next })));
+      toast.success(s.saved);
+      setTimeout(() => location.reload(), 800);
+    } catch {
+      setOn(!next);
+      toast.error(s.failed);
+      setBusy(false);
+    }
+  };
+  return (
+    <SettingsGroup title={s.title} footer={s.footer}>
+      <SwitchRow label={s.label(ASSISTANT_DISPLAY_NAME)} checked={on} disabled={busy || !people.online || people.readOnly} onChange={(v) => void change(v)} />
     </SettingsGroup>
   );
 }

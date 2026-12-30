@@ -147,7 +147,13 @@ export function registerAdminTripRoutes(app: App) {
   app.patch("/admin/trips/:tripId/settings", async (c) => {
     const t = await knownTrip(c);
     if (t instanceof Response) return t;
-    const r = await changeTripSettings(c.env, t.id, await c.req.json().catch(() => null));
+    const body: unknown = await c.req.json().catch(() => null);
+    // Only the trip's owner says whether it uses the assistant (decided 2026-12-30): an admin who owns it does so on the trip itself.
+    if (body && typeof body === "object" && "assistantOff" in body) {
+      log.info("trip.settings_refused", { reason: "owner_only" }, { outcome: "rejected" });
+      return c.json({ error: "Only the trip's owner can turn its assistant on or off, in the trip's own settings", code: "owner_only" }, 403, noStore);
+    }
+    const r = await changeTripSettings(c.env, t.id, body);
     if (!r.ok) {
       if (r.status === 404) return c.json({ error: "Not found" }, 404, noStore);
       // The same refusal as the owner's route (Q.3): the trip's own currency is fixed once it holds money.

@@ -1,5 +1,6 @@
 import { Plus, X } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { ASSISTANT_DISPLAY_NAME } from "@/lib/assistant";
 import { LANGS, nativeName } from "@/shared/languages";
 import { NationalityField, ProfileFields } from "@/components/profile/ProfileFields";
 import { countryName } from "@/components/profile/countries";
@@ -82,6 +83,11 @@ export function SetupForm({ setup, looksFailed, onCreated }: Props) {
   /** Looks the person saved to the gallery while making this trip: they join the list at once. */
   const [saved, setSaved] = useState<GalleryLook[]>([]);
   const allLooks = [...setup.looks, ...saved];
+  // The trip's own choice of the assistant (roadmap G.11): counted only where it is asked, so a kept draft cannot send it elsewhere.
+  const offered = setup.assistant_choice === true;
+  const assistantOff = offered && s.assistantOff === true;
+  /** No assistant for this trip, the host's doing or the person's: the form promises none of its work. */
+  const byHand = setup.by_hand === true || assistantOff;
   const heading = useRef<HTMLHeadingElement>(null);
   /** The trip is made: the draft is cleared and must not be written again. */
   const done = useRef(false);
@@ -159,7 +165,7 @@ export function SetupForm({ setup, looksFailed, onCreated }: Props) {
     setBusy(true);
     setFormError(null);
     try {
-      const trip = await portalApi.createTrip(toInput(s));
+      const trip = await portalApi.createTrip(toInput({ ...s, assistantOff }));
       let filesFailed = 0;
       for (const f of files) {
         try {
@@ -222,13 +228,13 @@ export function SetupForm({ setup, looksFailed, onCreated }: Props) {
         {filesLost && files.length === 0 && step === "resources" && <p className="mt-1 text-meta text-ink-2" role="status">{t.filesAgain}</p>}
       </div>
 
-      {step === "trip" && <TripStep s={s} set={set} errors={errors} />}
+      {step === "trip" && <TripStep s={s} set={set} errors={errors} assistantChoice={offered} />}
       {step === "when" && <WhenStep s={s} set={set} errors={errors} />}
       {step === "who" && <WhoStep s={s} set={set} setS={setS} errors={errors} />}
       {step === "money" && <MoneyStep s={s} set={set} setS={setS} errors={errors} rateCodes={setup.rateCurrencies ?? null} />}
-      {step === "resources" && <ResourcesStep s={s} set={set} errors={errors} files={files} setFiles={setFiles} byHand={setup.by_hand} />}
+      {step === "resources" && <ResourcesStep s={s} set={set} errors={errors} files={files} setFiles={setFiles} byHand={byHand} />}
       {isProfileStep(step) && (
-        <ProfileFields text={profileText(setup.by_hand)} value={s.profile} onChange={(p) => set("profile", p)} sections={[step]} errorAt={(path) => say(profileErrorKey(errors, path))} currency={tripCurrency(s, portalLocale())} headings={false} context={conditionContext(s)} />
+        <ProfileFields text={profileText(byHand)} value={s.profile} onChange={(p) => set("profile", p)} sections={[step]} errorAt={(path) => say(profileErrorKey(errors, path))} currency={tripCurrency(s, portalLocale())} headings={false} context={conditionContext(s)} />
       )}
       {step === "look" && (
         <ThemeChoice
@@ -242,7 +248,7 @@ export function SetupForm({ setup, looksFailed, onCreated }: Props) {
         />
       )}
       {step === "address" && <AddressStep s={s} set={set} parent={setup.parent} errors={errors} onReady={setAddressReady} onNext={() => next(true)} />}
-      {step === "review" && <Review s={s} looks={allLooks} parent={setup.parent} onEdit={go} filesNames={files.map((f) => f.name)} />}
+      {step === "review" && <Review s={s} assistantChoice={offered} looks={allLooks} parent={setup.parent} onEdit={go} filesNames={files.map((f) => f.name)} />}
 
       {formError && (
         <p role="alert" className="problem-box p-3 text-sm problem">
@@ -281,7 +287,7 @@ export function SetupForm({ setup, looksFailed, onCreated }: Props) {
 
 type StepProps = { s: FormState; set: <K extends keyof FormState>(k: K, v: FormState[K]) => void; errors: Errors };
 
-function TripStep({ s, set, errors }: StepProps) {
+function TripStep({ s, set, errors, assistantChoice }: StepProps & { assistantChoice: boolean }) {
   const t = newTripText();
   const id = useId();
   const [draft, setDraft] = useState("");
@@ -371,6 +377,23 @@ function TripStep({ s, set, errors }: StepProps) {
           </p>
         )}
       </fieldset>
+      {/* Asked early (roadmap G.11): the steps after it word themselves for who does the planning. */}
+      {assistantChoice && (
+        <fieldset className="grid gap-2" aria-describedby={`${id}-assistant-help`}>
+          <legend className="label">{t.assistantQuestion(ASSISTANT_DISPLAY_NAME)}</legend>
+          <p id={`${id}-assistant-help`} className="text-meta text-ink-3">
+            {t.assistantHelp}
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {([false, true] as const).map((off) => (
+              <label key={String(off)} className="choice">
+                <input type="radio" name={`${id}-assistant`} checked={s.assistantOff === off} onChange={() => set("assistantOff", off)} />
+                <span className="font-semibold">{off ? t.assistantNo : t.assistantYes(ASSISTANT_DISPLAY_NAME)}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
     </div>
   );
 }
@@ -788,7 +811,7 @@ function profileRows(s: FormState): Row[] {
   ];
 }
 
-function Review({ s, looks, parent, onEdit, filesNames }: { s: FormState; looks: GalleryLook[]; parent: string | null; onEdit: (k: StepKey) => void; filesNames: string[] }) {
+function Review({ s, assistantChoice, looks, parent, onEdit, filesNames }: { s: FormState; assistantChoice: boolean; looks: GalleryLook[]; parent: string | null; onEdit: (k: StepKey) => void; filesNames: string[] }) {
   const t = newTripText();
   const p = profileText();
   const roles = text().roles;
@@ -803,7 +826,7 @@ function Review({ s, looks, parent, onEdit, filesNames }: { s: FormState; looks:
       step: "trip",
       title: t.reviewTrip,
       lead: s.name,
-      lines: [[t.reviewWhere, [s.country, ...s.places].join(", ")], [t.reviewShortName, s.shortName.trim()], [t.reviewLanguages, s.languages.map(nativeName).join(", ")]],
+      lines: [[t.reviewWhere, [s.country, ...s.places].join(", ")], [t.reviewShortName, s.shortName.trim()], [t.reviewLanguages, s.languages.map(nativeName).join(", ")], [t.reviewAssistant, assistantChoice && (s.assistantOff ? t.assistantNo : t.assistantYes(ASSISTANT_DISPLAY_NAME))]],
     },
     { step: "when", title: t.reviewWhen, lines: [when, [t.reviewTimeZone, s.timeZone.replaceAll("_", " ")]] },
     {

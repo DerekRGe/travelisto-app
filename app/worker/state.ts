@@ -101,7 +101,7 @@ export function registerStateRoutes(app: App) {
           db.prepare("SELECT * FROM checklist"),
           db.prepare("SELECT * FROM expenses ORDER BY date DESC, created_at DESC"),
           // The email body never goes to the browser: only triage reads it.
-          db.prepare("SELECT id,user_id,subject,attachments,received_at,synced_at,result,target_id FROM inbound_emails ORDER BY received_at DESC"),
+          db.prepare("SELECT id,user_id,subject,attachments,received_at,synced_at,result,target_id,finished_by_hand FROM inbound_emails ORDER BY received_at DESC"),
           db.prepare(ATTACHMENT_COLS + " ORDER BY created_at DESC"),
           // When the current plan version was published: an open page with an older copy reads the plan again (src/lib/content.ts).
           db.prepare("SELECT published_at FROM plan_versions ORDER BY version DESC LIMIT 1"),

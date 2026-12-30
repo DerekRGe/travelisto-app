@@ -4,6 +4,8 @@ export type AckResult = {
   counts?: { backlog: number; bookings: number; emails: number; stop_orders?: number };
   bookings_unmatched?: { id: string; version: number }[];
   backlog_unmatched?: string[];
+  /** Emails a trip owner finished by hand after triage read them (roadmap G.11), or a wrong id: nothing of them was recorded. */
+  emails_unmatched?: string[];
   /** Reordered days whose order changed again after triage read it: the next run writes the newer order. */
   stop_orders_unmatched?: string[];
 };
@@ -35,8 +37,15 @@ export function ackReport(r: AckResult): { text: string; unmatched: number } {
   const moved = r.stop_orders_unmatched?.length
     ? `\nReordered again since this run read them (the next run writes the newer order): ${r.stop_orders_unmatched.join(", ")}`
     : "";
-  if (!missed.length && !missedItems.length) return { text: saved + moved, unmatched: 0 };
+  const missedEmails = r.emails_unmatched ?? [];
+  if (!missed.length && !missedItems.length && !missedEmails.length) return { text: saved + moved, unmatched: 0 };
   const lines = [saved + moved];
+  if (missedEmails.length)
+    lines.push(
+      `NOT acknowledged: ${missedEmails.length} email(s), and no booking was made from them`,
+      ...missedEmails.map((id) => `  ${id}`),
+      "A trip owner finished each by hand since you read it (leave it as it is), or the id is wrong: check it against `triage-client.ts pending`.",
+    );
   if (missedItems.length)
     lines.push(
       `NOT acknowledged: ${missedItems.length} backlog item(s) matched no item`,
@@ -50,5 +59,5 @@ export function ackReport(r: AckResult): { text: string; unmatched: number } {
       "Each was edited, cancelled or replaced since you read it (or the id is wrong). Re-read it",
       "(triage-client.ts pending / bookings --all), line the plan up with its current version, then ack that version.",
     );
-  return { unmatched: missed.length + missedItems.length, text: lines.join("\n") };
+  return { unmatched: missed.length + missedItems.length + missedEmails.length, text: lines.join("\n") };
 }

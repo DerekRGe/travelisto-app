@@ -51,7 +51,8 @@ export function NewTripPage() {
     return (
       <Created
         trip={done}
-        byHand={!!setup && setup !== "failed" && setup.by_hand === true}
+        // No assistant works on it, the host's doing or its owner's choice: as the trip is stored, which on a retry may differ from the form.
+        byHand={(!!setup && setup !== "failed" && setup.by_hand === true) || done.assistantOff}
         onChanged={(c) => {
           setDone(c);
           refresh();

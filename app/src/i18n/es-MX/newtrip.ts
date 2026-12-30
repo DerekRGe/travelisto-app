@@ -69,6 +69,11 @@ export const newtrip: typeof en = {
   hoursYes: "Sí, algunos de nosotros",
   hoursNo: "No, todos estamos libres",
   reviewHours: "Horas en que alguien no puede",
+  assistantQuestion: (assistant) => `¿Quieres que ${assistant} ayude a planear este viaje?`,
+  assistantHelp: "Sin esa ayuda, las ideas, los correos reenviados y las reservaciones se agregan al plan a mano. Puedes cambiarlo después en Ajustes.",
+  assistantYes: (assistant) => `Sí, con ${assistant}`,
+  assistantNo: "No, lo planeamos a mano",
+  reviewAssistant: "Ayuda para planear",
   languages: "Idiomas en los que se ofrece la app",
   languagesHelp: "Elige al menos uno. Cada quien escoge entre ellos en Ajustes.",
 

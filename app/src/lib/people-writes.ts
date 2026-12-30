@@ -119,7 +119,7 @@ export const deleteBacklogWrite = defineWrite<{ id: string }>("backlog.delete", 
 // ---- forwarded emails ----
 /** A trip owner is done with an email no assistant will read (roadmap G.10). No Undo: the server drops the body. */
 export const emailDoneWrite = defineWrite<{ id: string }>("email.done", {
-  apply: (st, a) => ({ ...st, emails: st.emails?.map((e) => (e.id === a.id ? { ...e, synced_at: e.synced_at ?? stamp() } : e)) }),
+  apply: (st, a) => ({ ...st, emails: st.emails?.map((e) => (e.id === a.id && !e.synced_at ? { ...e, synced_at: stamp(), finished_by_hand: 1 } : e)) }),
   send: (a, key) => api("POST", `/api/emails/${enc(a.id)}/done`, undefined, writeHeaders(key)),
 });
 

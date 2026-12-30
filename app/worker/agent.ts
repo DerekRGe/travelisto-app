@@ -2,9 +2,9 @@
  * The agent's way in (roadmap 5.0, docs/phase-5-scope.md section 2): how the routine reaches exactly one trip.
  *
  *   portal host, platform agent token (`AGENT_TOKEN`, a secret held only by the routine's environment):
- *     GET  /api/agent/queue                 the trips with waiting work: ids, hostnames, counts (ideas, emails, bookings, proposals,
+ *     GET  /api/agent/queue                 the trips with waiting work (never one with no assistant, roadmap G.11): ids, hostnames, counts (ideas, emails, bookings, proposals,
  *                                           kickoff, discover, translations) and ages. No trip content.
- *     POST /api/agent/runs {trip}           take that trip's lock and get a run token for it alone (409 when another run holds it)
+ *     POST /api/agent/runs {trip}           take that trip's lock and get a run token for it alone (409 when another run holds it, or no assistant runs for it)
  *     POST /api/agent/runs/:run/release     { failed? }: let go of the lock and end the run (the same as /triage/unlock with the run token)
  *     POST /api/agent/runs/:run/reports     { kind, title, body }: something wrong with the engine that every trip would hit, filed by the
  *                                           run (released or not, within a day of its start) and made a GitHub issue; at most 5 a run
@@ -21,6 +21,7 @@ import { z } from "zod";
 import type { MiddlewareHandler } from "hono";
 import { addDays, tripToday } from "../src/shared/deadline";
 import { hashToken, rosterNow } from "./accounts";
+import { tripAssistant } from "./assistant";
 import { timingSafeEqual } from "./auth";
 import { getMeta, metaStmt, now } from "./db";
 import type { App, AppEnv, Ctx, Env } from "./env";
@@ -67,6 +68,8 @@ async function liveTrips(env: Env) {
   return (await allTrips(env)).filter((t) => live.has(t.id) && t.life !== "archived");
 }
 
+const NO_ASSISTANT = "No assistant runs for this trip: its owner turned it off, or this copy runs none (ASSISTANT=none)";
+
 const claimBody = z.object({ trip: z.string().min(1).max(100) }).strict();
 const releaseBody = z.object({ failed: z.boolean().optional() }).strict();
 
@@ -91,9 +94,12 @@ export function registerAgentRoutes(app: App) {
       // One trip at a time, each in its own scope: a trip that cannot be read is left out, never the whole queue.
       try {
         const w = await runWithTrip(c.env, trip, async () => {
+          // Nothing to list where no assistant runs for this trip (roadmap G.11), translations included.
+          if (!tripAssistant(c.env)) return null;
           const work = await waitingWork(t);
           return { ...work, counts: { ...work.counts, translations: await translationsWaiting(c.env) } };
         });
+        if (!w) continue;
         const any = Object.values(w.counts).some((n) => n > 0);
         if (!any && !w.due && !w.stuck && !w.quiet) continue;
         trips.push({ trip: trip.id, hostname: trip.hostname, ready: w.due || w.stuck || (any && !w.quiet), stuck: w.stuck, locked: w.locked, counts: w.counts, oldest_at: w.oldest_at });
@@ -112,6 +118,12 @@ export function registerAgentRoutes(app: App) {
       log.warn("agent.run_refused", { reason: "not_live" });
       return err(c, 404, "No live trip has that id");
     }
+    // Refused before any lock is taken (roadmap G.11). A run that already holds the lock when the owner turns the assistant off is
+    // left to finish its hour: its token is not revoked, and what it writes is what it was claimed to do.
+    if (!(await runWithTrip(c.env, trip, () => tripAssistant(c.env)))) {
+      log.warn("agent.run_refused", { reason: "assistant_off" });
+      return err(c, 409, NO_ASSISTANT);
+    }
     const run = `run_${b64url(crypto.getRandomValues(new Uint8Array(12)))}`;
     // Everything from taking the lock to the answer is one claim: if any step after (or inside) the lock fails, this request lets go of
     // exactly the lock it took (by its own run id, so another run's lock is never touched) and the trip can be claimed again at once.
@@ -120,6 +132,13 @@ export function registerAgentRoutes(app: App) {
       if (!lock) {
         log.warn("agent.run_refused", { reason: "locked" });
         return err(c, 409, "Another run holds this trip");
+      }
+      // Read again now the lock is held: an owner who turned it off since the check above gets no new run.
+      const kept = await c.env.DB.prepare("SELECT json_extract(settings,'$.assistantOff') AS off FROM trips WHERE id=?").bind(trip.id).first<{ off: number | null }>();
+      if (kept?.off) {
+        await runWithTrip(c.env, trip, () => releaseLock(run, true));
+        log.warn("agent.run_refused", { reason: "assistant_off" });
+        return err(c, 409, NO_ASSISTANT);
       }
       const token = TOKEN_PREFIX + b64url(crypto.getRandomValues(new Uint8Array(32)));
       const expires_at = new Date(Date.parse(lock.at) + RUN_TTL_MS).toISOString();

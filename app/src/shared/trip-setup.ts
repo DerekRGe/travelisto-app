@@ -153,6 +153,8 @@ export const TripSetupSchema = z
      * (TripSettings.unavailableHours). Left out: off. The owner can change it later in Settings, This trip.
      */
     unavailableHours: z.boolean().default(false),
+    /** The assistant turned off for this trip (TripSettings.assistantOff, roadmap G.11). Left out: on, where the host has one. */
+    assistantOff: z.boolean().default(false),
     theme: z.custom<string | Theme | null | undefined>((v) => v === undefined || v === null || typeof v === "string" || (typeof v === "object" && !Array.isArray(v)), "theme").optional(),
   })
   .strict()
@@ -266,6 +268,7 @@ export function settingsFromSetup(setup: TripSetup, now: Date = new Date()): Tri
     languages: setup.languages,
     groupRules: { proposalPassRule: "majority", stopEditScope: "any", afterTripEdits: "admin", postTripRuleFrom: now.toISOString() },
     ...(setup.unavailableHours ? { unavailableHours: true } : {}),
+    ...(setup.assistantOff ? { assistantOff: true } : {}),
   });
 }
 
@@ -363,6 +366,8 @@ export interface CreatedTrip {
   notInvited: NotInvited[];
   /** True when this is the trip an earlier request of the same account made at this address. */
   existing: boolean;
+  /** The assistant is turned off for the trip as it is stored (roadmap G.11): for an existing trip, what it was made with, not what was just sent. */
+  assistantOff: boolean;
   /** Set by the form, not the Worker: how many of the files picked for the trip could not be sent after it was made (roadmap 5.6). */
   filesFailed?: number;
 }

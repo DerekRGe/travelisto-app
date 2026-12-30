@@ -11,6 +11,7 @@
 import type { AdminTripSwitch } from "../src/shared/portal";
 import { RELEASE_VERSION } from "../src/shared/release";
 import { releasedFor, type SwitchList, SWITCHES, switchStates } from "../src/shared/switches";
+import { assistantOf } from "../src/shared/assistants";
 import { devPanelAllowed } from "./dev";
 import type { Ctx, Env } from "./env";
 import { log } from "./log";
@@ -43,6 +44,14 @@ export async function tripSwitchStates(env: Pick<Env, "DB" | "DEV_USER_EMAIL" | 
 /** Is this switch on for the trip of this request? For Worker code that guards a feature's route or behaviour. */
 export async function switchOnForTrip(c: Ctx, name: string, list: SwitchList = SWITCHES): Promise<boolean> {
   return (await tripSwitchStates(c.env, new URL(c.req.url), currentTripId(), list))[name] === true;
+}
+
+/**
+ * Does the new-trip form ask whether the trip uses the assistant (roadmap G.11)? The host must have one, and the feature switch be
+ * on for a trip that does not exist yet: its release is out, or this is the local preview.
+ */
+export async function offersAssistantChoice(env: Pick<Env, "ASSISTANT" | "DB" | "DEV_USER_EMAIL" | "COOKIE_DOMAIN" | "DEV_PANEL">, url: URL): Promise<boolean> {
+  return assistantOf(env.ASSISTANT) !== null && (await tripSwitchStates(env, url, undefined))["trip-assistant-choice"] === true;
 }
 
 /** The trip's admin page's list (AdminTripDetail.switches): every declared switch, as it is on that trip on a deployed app. */

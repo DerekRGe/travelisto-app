@@ -33,6 +33,13 @@ export const settings: typeof en = {
     profile: "Intereses, estilo y límites",
     history: "Cambios al plan",
   },
+  assistant: {
+    title: "Ayuda para planear",
+    label: (assistant) => `${assistant} ayuda con este viaje`,
+    footer: "Si está apagado, las ideas, los correos reenviados y las reservaciones se agregan al plan a mano. No se pierde nada de lo ya hecho.",
+    saved: "Guardado. La app se está recargando.",
+    failed: "No se pudo guardar. Inténtalo de nuevo cuando tengas conexión.",
+  },
   tripLanguages: "Idiomas de este viaje",
   tripLanguagesFooter: "Cada persona elige su idioma entre estos. Deja al menos uno.",
   tripLanguagesSave: "Guardar idiomas",

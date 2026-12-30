@@ -14,6 +14,8 @@ import { tripCurrencies, tripSettings } from "../src/shared/trip-settings";
 import type { TripLookState } from "../src/shared/portal";
 import { ecbHasRate } from "./fx";
 import { canAddLooks, listThemes } from "./themes";
+import { assistantOf } from "../src/shared/assistants";
+import { switchOnForTrip } from "./switches";
 import { addTripCurrency, changeTripSettings, changeTripTheme, settingsConflict } from "./trip-settings-change";
 import type { App } from "./env";
 import { err, parse } from "./http";
@@ -62,7 +64,14 @@ export function registerTripRoutes(app: App) {
     if (c.get("tripRole") !== "owner") return err(c, 403, "Only an owner can change the trip's settings");
     const trip = currentTrip();
     if (!trip) return err(c, 404, "Not found");
-    const r = await changeTripSettings(c.env, trip.id, await c.req.json().catch(() => null));
+    const body: unknown = await c.req.json().catch(() => null);
+    // The assistant's switch (roadmap G.11) is refused while it is not offered here: the host runs no assistant, or the feature is
+    // not on for this trip yet. A value already stored is honoured either way (worker/assistant.ts tripAssistant).
+    if (body && typeof body === "object" && "assistantOff" in body && (assistantOf(c.env.ASSISTANT) === null || !(await switchOnForTrip(c, "trip-assistant-choice")))) {
+      log.info("trip.settings_refused", { reason: "assistant_unavailable" }, { outcome: "rejected" });
+      return c.json({ error: "The assistant cannot be turned on or off for this trip here", code: "assistant_unavailable" }, 409, noStore);
+    }
+    const r = await changeTripSettings(c.env, trip.id, body);
     if (!r.ok) {
       if (r.status === 404) return err(c, 404, "Not found");
       log.info("trip.settings_refused", { reason: r.code === "languages" ? "languages" : r.code === "currency_locked" ? "currency_locked" : r.code === "conflict" ? "conflict" : "invalid" }, { outcome: "rejected" });
