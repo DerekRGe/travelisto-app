@@ -112,23 +112,28 @@ export async function stopKeysByOutcome(db: D1Database): Promise<{ done: Set<str
   return { done: pick("done"), skipped: pick("skipped") };
 }
 
+/** The statement that marks a stop Went or Skipped for everyone, or (null) takes the mark off. */
+export const outcomeStmt = (db: D1Database, key: string, outcome: StopOutcome["outcome"] | null, userId: string, at: string): D1PreparedStatement =>
+  outcome === null
+    ? db.prepare("DELETE FROM stop_outcomes WHERE stop_key=?").bind(key)
+    : db
+        .prepare(
+          `INSERT INTO stop_outcomes (stop_key,outcome,set_by_id,set_at) VALUES (?,?,?,?)
+         ON CONFLICT(stop_key) DO UPDATE SET outcome=excluded.outcome, set_by_id=excluded.set_by_id, set_at=excluded.set_at`,
+        )
+        .bind(key, outcome, userId, at);
+
 export function registerStopRoutes(app: App) {
   app.put("/stops/outcome", async (c) => {
     const [d, bad] = await parse(c, body);
     if (bad) return bad;
     const db = tripData();
     if (d.outcome === null) {
-      await db.prepare("DELETE FROM stop_outcomes WHERE stop_key=?").bind(d.stop_key).run();
+      await outcomeStmt(db, d.stop_key, null, c.get("userId"), now()).run();
       return c.json({ ok: true });
     }
     const row: StopOutcome = { stop_key: d.stop_key, outcome: d.outcome, set_by: c.get("user"), set_by_id: c.get("userId"), set_at: now() };
-    await db
-      .prepare(
-        `INSERT INTO stop_outcomes (stop_key,outcome,set_by_id,set_at) VALUES (?,?,?,?)
-         ON CONFLICT(stop_key) DO UPDATE SET outcome=excluded.outcome, set_by_id=excluded.set_by_id, set_at=excluded.set_at`,
-      )
-      .bind(row.stop_key, row.outcome, c.get("userId"), row.set_at)
-      .run();
+    await outcomeStmt(db, row.stop_key, row.outcome, c.get("userId"), row.set_at).run();
     return c.json(row);
   });
 

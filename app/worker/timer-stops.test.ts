@@ -72,6 +72,24 @@ describe("timer: folding a finished day's stop edits into the day", () => {
     expect(log.results[0].triage_run).toMatch(/^timer-/);
   });
 
+  it("a day changed in place (E.4): its title and summary, and a planned stop's name, people, way there and notes go into the day", async () => {
+    const key = `${DAY}~lx-santa-luzia`;
+    const put = (id: string, action: string, cols: Record<string, string>) => {
+      const all = { id, date: DAY, action, set_by_id: h.id("Alex"), set_at: "2027-02-09T10:00:00Z", ...cols };
+      return h.tripDb.prepare(`INSERT INTO stop_edits (${Object.keys(all).join(",")}) VALUES (${Object.keys(all).map(() => "?").join(",")})`).bind(...Object.values(all)).run();
+    };
+    await put("se-word0001", "day_title", { title: "Along the river" });
+    await put("se-word0002", "day_summary", { summary: "A slow day" });
+    await put("se-word0003", "rename", { stop_key: key, title: "The high lookout" });
+    await put("se-word0004", "people", { stop_key: key, stop_group: h.id("Blair") });
+    await put("se-word0005", "travel", { stop_key: key, travel: "Up the steps" });
+    await put("se-word0006", "notes", { stop_key: key, note: "Best at dusk" });
+    expect(await tick()).toBe(6);
+    const day = (await draft()).source.days.find((d) => d.name === `${DAY}.md`)!.data as { title: string; summary: string; stops: Record<string, unknown>[] };
+    expect([day.title, day.summary]).toEqual(["Along the river", "A slow day"]);
+    expect(day.stops.find((s) => s.ref === "lx-santa-luzia")).toMatchObject({ title: "The high lookout", optional: true, group: h.id("Blair"), travel: "Up the steps", notes: "Best at dusk" });
+  });
+
   it("moves a stop to the other day, and the two days are folded together", async () => {
     const move = await edit({ action: "move", stop_key: `${DAY}~lx-miradouro-cafe`, to_date: "2027-02-11" });
     expect(await tick()).toBe(1);

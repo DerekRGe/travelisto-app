@@ -10,6 +10,8 @@ import { ArrowLeft, Check, Plus, SkipForward, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { passedStops, wrapUpName } from "@/components/home/wrap-up-stops";
+import { useDayInPlace } from "@/components/itinerary/DayInPlace";
+import { InsteadHere, useDidntGo } from "@/components/itinerary/instead";
 import { PhotoButton } from "@/components/journal/PhotoButton";
 import { openSpendDialog } from "@/components/spend/PaidButton";
 import { useTodayPaid } from "@/components/spend/TodayPaidPrompts";
@@ -106,7 +108,7 @@ export default function WrapUpPage() {
       </header>
 
       <Section id="stops" title={w.happened} hint={w.happenedHint} complete={complete.stops} skipped={skipped.includes("stops")} onSkip={(on) => skip("stops", on)}>
-        {shown.length === 0 ? <p className="text-sm text-ink-3">{w.noStops}</p> : <ul className="divide-y divide-line rounded-xl border border-line bg-card">{shown.map((v) => <StopRow key={v.key} view={v} />)}</ul>}
+        {shown.length === 0 ? <p className="text-sm text-ink-3">{w.noStops}</p> : <ul className="divide-y divide-line rounded-xl border border-line bg-card">{shown.map((v) => <StopRow key={v.key} view={v} date={date} />)}</ul>}
       </Section>
 
       <Section id="paid" title={w.paid} hint={w.paidHint} complete={complete.paid} skipped={skipped.includes("paid")} onSkip={(on) => skip("paid", on)} skipLabel={w.nothingElse}>
@@ -210,10 +212,13 @@ function Section({ id, title, hint, complete, skipped, onSkip, skipLabel, childr
 }
 
 /** One stop: Went or Skipped in a tap (queued, with Undo), or what it was marked and Undo. */
-function StopRow({ view: v }: { view: PlannedStop<Stop> }) {
+function StopRow({ view: v, date }: { view: PlannedStop<Stop>; date: string }) {
+  const inPlace = useDayInPlace();
+  const didntGo = useDidntGo(date);
   const people = usePeople();
   const w = t.notify.wrap;
   const { name, note } = wrapUpName(v.stop.title);
+  const asView = { key: v.key, plan: v, stop: v.stop, name, outcome: v.outcome };
   const mark = (o: "done" | "skipped" | null) =>
     void people.setStopOutcome(v.key, o, { toast: o === "done" ? t.people.done.went : o === "skipped" ? t.people.done.skipped : t.people.done.undecided }).catch(() => {});
   const pill = "hit press inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors duration-(--motion-fast)";
@@ -226,7 +231,7 @@ function StopRow({ view: v }: { view: PlannedStop<Stop> }) {
       <span className="flex flex-wrap items-center gap-2">
       {v.outcome ? (
         <>
-          <span className="text-sm text-ink-2">{v.outcome === "done" ? w.went : w.skip}</span>
+          <span className="text-sm text-ink-2">{v.outcome === "done" ? w.went : inPlace ? t.itinerary.inPlace.didntGo : w.skip}</span>
           <button type="button" onClick={() => mark(null)} aria-label={w.undoFor(name)} className={clsx(pill, "border-line bg-card text-ink-2 hover:text-ink")}>
             <Undo2 size={15} aria-hidden /> {w.undo}
           </button>
@@ -236,12 +241,13 @@ function StopRow({ view: v }: { view: PlannedStop<Stop> }) {
           <button type="button" onClick={() => mark("done")} aria-label={w.wentTo(name)} className={clsx(pill, "border-transparent bg-positive-soft text-positive hover:border-positive/40")}>
             <Check size={15} strokeWidth={2.5} aria-hidden /> {w.went}
           </button>
-          <button type="button" onClick={() => mark("skipped")} aria-label={w.skipName(name)} className={clsx(pill, "border-line bg-card text-ink-2 hover:border-line-strong hover:text-ink")}>
-            <SkipForward size={15} aria-hidden /> {w.skip}
+          <button type="button" onClick={() => (inPlace ? didntGo(asView) : mark("skipped"))} aria-label={inPlace ? t.itinerary.inPlace.didntGoTo(name) : w.skipName(name)} className={clsx(pill, "border-line bg-card text-ink-2 hover:border-line-strong hover:text-ink")}>
+            <SkipForward size={15} aria-hidden /> {inPlace ? t.itinerary.inPlace.didntGo : w.skip}
           </button>
         </>
       )}
       </span>
+      <InsteadHere view={asView} date={date} />
     </li>
   );
 }

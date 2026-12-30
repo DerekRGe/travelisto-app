@@ -13,7 +13,7 @@ const m = vi.hoisted(() => ({
 }));
 // No journey stops here: the written clocks stand (lib/stop-clock.ts is tested on its own).
 vi.mock("@/lib/stop-clock", () => ({ useStopMinutes: () => undefined }));
-vi.mock("@/lib/people", () => ({ usePeople: () => ({ canWrite: true, setStopOutcome: m.setOutcome } satisfies PeopleData) } satisfies PeopleMock));
+vi.mock("@/lib/people", () => ({ useOptionalPeople: () => null, usePeople: () => ({ canWrite: true, setStopOutcome: m.setOutcome } satisfies PeopleData) } satisfies PeopleMock));
 vi.mock("@/components/journal/PhotoButton", () => ({ PhotoButton: ({ label, itemId }: { label?: string; itemId?: string }) => <button data-item={itemId}>{label}</button> }));
 vi.mock("@/components/spend/TodayPaidPrompts", () => ({ useTodayPaid: () => m.toPay }));
 vi.mock("@/components/spend/PaidButton", () => ({ openSpendDialog: m.openSpend }));

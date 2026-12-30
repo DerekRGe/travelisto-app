@@ -63,6 +63,8 @@ import { type ApiConfig, ApiError, headersFor } from "./import/api";
 import { type Flags, unknownFlag, wantsHelp } from "./cli-flags";
 import { documents } from "./plan-documents";
 import { withClaim } from "./run-claim";
+import { stopEditLines } from "./triage-view";
+import type { StopEdit } from "../src/shared/stop-edits";
 
 export class UsageError extends Error {}
 
@@ -75,6 +77,8 @@ interface Draft {
   revisions?: Record<string, Record<string, number>>;
   version?: number | null;
   unpublished?: number;
+  /** What people changed on the days themselves and is not in the plan yet. */
+  day_edits?: StopEdit[];
   last_publish_failure?: unknown;
 }
 
@@ -88,6 +92,8 @@ const isItem = (c: string): c is ItemCollection => (ITEM_COLLECTIONS as readonly
 
 export interface Io {
   out: (line: string) => void;
+  /** Something for the reader that is not part of the output (stderr). */
+  note?: (line: string) => void;
   /** Ask a question at an interactive terminal (absent when there is none): `documents add-folder` asks for a missing title. */
   ask?: (question: string) => Promise<string>;
 }
@@ -403,6 +409,9 @@ export async function plan(argv: string[], cfg: ApiConfig, io: Io): Promise<numb
       if (!file) {
         if (!day) throw new UsageError(`no day ${date} in the draft (plan days lists them)`);
         io.out(matter.stringify(day.body, day.data));
+        const live = (d.day_edits ?? []).filter((e) => [e.date, e.to_date, e.stop_key?.slice(0, 10)].includes(date));
+        // Beside the file, not in it: what is printed above can be saved and sent back.
+        if (live.length) (io.note ?? io.out)([`# ${live.length} live change(s) people made on this day, shown over the plan until the day is folded. Plan around them; do not write them in yourself:`, ...live.flatMap((e) => stopEditLines(e, { source: d.source, localCurrency: "" })).map((l) => `#${l}`)].join("\n"));
         return 0;
       }
       const doc = readDoc(file);
@@ -530,6 +539,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const env = withClaim(process.env);
   const base = (env.TRIP_API_URL || "http://localhost:5173").replace(/\/+$/, "");
   const io: Io = {
+    note: (line) => console.error(line),
     out: (line) => process.stdout.write(`${line}\n`),
     ...(process.stdin.isTTY && process.stdout.isTTY
       ? {

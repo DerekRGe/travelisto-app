@@ -38,6 +38,8 @@ import type { Shop } from "@/shared/schema";
 import { type AddedStopKind, addDays, addedStopKey, editableNow, isOptionalStop, keyDate, lastChange, moveTargets, newStopEditId, type StopEdit } from "@/shared/stop-edits";
 import { endFor, HowLong, initialLength, type Length } from "./HowLong";
 import { StopNameFields } from "./StopFields";
+import { EditStopDialog, useDayInPlace } from "./DayInPlace";
+import { InsteadHere, useDidntGo } from "./instead";
 import { isGhost, type StopView } from "./Timeline";
 import { tripReadOnly } from "@/shared/api";
 
@@ -240,7 +242,10 @@ function dropRisk(v: StopView, bookings: number, me: string | null): "booked" | 
  * for everyone at once with Undo in the toast. Dropping a booked, priced or someone else's stop asks first. A dropped
  * or moved-away stop gets "Put back" instead (<PutBack />).
  */
-export function StopChangeMenu({ view: v, date, className }: { view: StopView; date: string; className?: string }) {
+export function StopChangeMenu({ view: v, date, className, noSkip = false }: { view: StopView; date: string; className?: string; /** "Didn't go" is already beside it. */ noSkip?: boolean }) {
+  const inPlace = useDayInPlace();
+  const didntGo = useDidntGo(date);
+  const [open, setOpen] = useState(false);
   const people = usePeople();
   const today = useToday();
   const can = useCanEditDay(date);
@@ -259,12 +264,13 @@ export function StopChangeMenu({ view: v, date, className }: { view: StopView; d
   const did = v.detour?.outcome ?? v.outcome;
   const canSkip = !!markKey && !isGhost(v) && people.isTraveler && !people.readOnly && !tripReadOnly(people.me) && date <= today && !did;
   const editable = can && !!v.key && !isGhost(v);
-  if (!canSkip && !editable) return null;
+  if (!canSkip && !editable) return inPlace ? <InsteadHere view={v} date={date} /> : null;
+  const skip: RowMenuItem = { id: "skip", label: inPlace ? t.itinerary.inPlace.didntGo : t.itinerary.day.detour.skip, onSelect: () => didntGo(v) };
   // A place inside a block: Skip, or take it out of the block. Its time is the block's.
   if (v.member) {
     const m = v.member;
     const own: RowMenuItem[] = [
-      ...(canSkip ? [{ id: "skip", label: t.itinerary.day.detour.skip, onSelect: () => void people.setStopOutcome(markKey!, "skipped", { toast: t.people.done.skipped }).catch(() => {}) }] : []),
+      ...(canSkip ? [skip] : []),
       ...(can ? [{ id: "out", label: t.itinerary.blocks.removeName(v.name), onSelect: () => member(date, m.blockKey, m.itemId, "out") }] : []),
     ];
     if (!own.length) return null;
@@ -310,7 +316,7 @@ export function StopChangeMenu({ view: v, date, className }: { view: StopView; d
   // quick change). For the trip's owners and travelers, as the editor is; the stop's key names the day file it is in.
   const canEditInPlan = renameOn && !added && people.isTraveler && !people.readOnly;
   const items: RowMenuItem[] = [
-    ...(canSkip ? [{ id: "skip", label: t.itinerary.day.detour.skip, onSelect: () => void people.setStopOutcome(markKey!, "skipped", { toast: t.people.done.skipped }).catch(() => {}) }] : []),
+    ...(canSkip ? [skip] : []),
     ...(editable
       ? [
           { id: "time", label: e().time, onSelect: () => setTiming(true) },
@@ -330,17 +336,33 @@ export function StopChangeMenu({ view: v, date, className }: { view: StopView; d
   ];
   return (
     <>
-      <RowMenu
-        label={e().changeName(v.name)}
-        trigger={
-          <>
-            <PencilLine size={14} aria-hidden /> {e().change}
-          </>
-        }
-        buttonClassName="btn btn-ghost btn-sm min-h-11"
-        className={className}
-        items={items}
-      />
+      {inPlace && editable ? (
+        // Changing a day in place: one form for the whole stop instead of a menu of small ones.
+        <span className={clsx("flex flex-wrap items-center gap-1", className)}>
+          {canSkip && !noSkip && (
+            <button type="button" className="btn btn-ghost btn-sm min-h-11" onClick={() => didntGo(v)} aria-label={t.itinerary.inPlace.didntGoTo(v.name)}>
+              {t.itinerary.inPlace.didntGo}
+            </button>
+          )}
+          <button type="button" className="btn btn-ghost btn-sm min-h-11" onClick={() => setOpen(true)} aria-label={t.itinerary.inPlace.editName(v.name)}>
+            <PencilLine size={14} aria-hidden /> {t.itinerary.inPlace.edit}
+          </button>
+          <InsteadHere view={v} date={date} />
+        </span>
+      ) : (
+        <RowMenu
+          label={e().changeName(v.name)}
+          trigger={
+            <>
+              <PencilLine size={14} aria-hidden /> {e().change}
+            </>
+          }
+          buttonClassName="btn btn-ghost btn-sm min-h-11"
+          className={className}
+          items={items}
+        />
+      )}
+      {open && <EditStopDialog view={v} date={date} onClose={() => setOpen(false)} onDrop={askDrop} />}
       {timing && (
         <TimeDialog
           stop={{ key, name: v.name, time: v.stop.time, end: v.stop.end, block: !!v.block, recommended: recommendedFor(v.ref) }}

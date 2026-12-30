@@ -4,7 +4,8 @@
  * Imported by people-actions.ts so the kinds are registered before any waiting write is shown again. Never rename a kind.
  */
 import type { PeopleState } from "@/shared/api";
-import type { StopEdit } from "@/shared/stop-edits";
+import { addedStopKey, type StopEdit } from "@/shared/stop-edits";
+import type { StopOutcomeState } from "@/shared/stops";
 import { api } from "./people-api";
 import { defineWrite, type Inverse, undoWith, writeHeaders } from "./write-queue";
 
@@ -15,8 +16,11 @@ const withRow = (st: PeopleState, row: StopEdit): PeopleState => ({ ...without(s
 
 /** What the phone sends: everything but who and when, which the server fills in. */
 export type NewStopEdit = Omit<StopEdit, "set_by" | "set_at" | "reverted_at" | "reverted_by" | "applied_at">;
-/** Empty fields stay home, except a retime's `end_time: ""`, which takes the stop's end away. */
-const body = (e: NewStopEdit) => Object.fromEntries(Object.entries(e).filter(([k, v]) => v !== null && v !== undefined && (v !== "" || (k === "end_time" && e.action === "retime"))));
+/**
+ * Empty fields of an add stay home; in any other change an empty field takes what the stop had away. People go as account ids when they are
+ * known (two may share a name).
+ */
+const body = ({ stop_group_ids: ids, ...e }: NewStopEdit) => Object.fromEntries(Object.entries({ ...e, ...(ids?.length ? { stop_group: ids.join("+") } : {}) }).filter(([, v]) => v !== null && v !== undefined && (v !== "" || e.action !== "add")));
 
 export const stopEditWrite = defineWrite<{ edit: NewStopEdit }, StopEdit>("stop.edit", {
   apply: (st, a, { user }) => withRow(st, { ...a.edit, set_by: user, set_at: stamp() }),
@@ -45,4 +49,54 @@ export const stopEditRestoreWrite = defineWrite<{ edit: StopEdit }, StopEdit>("s
   entity: (a) => a.edit.id,
   settle: (st, _a, row) => (row.reverted_at ? without(st, row.id) : withRow(st, row)),
   inverse: (a): Inverse | null => undoWith(stopEditRevertWrite, { id: a.edit.id }),
+});
+
+/** Went / Skipped (or no mark) on a stop, as part of a change. */
+export interface StopMarkChange {
+  stop_key: string;
+  outcome: StopOutcomeState | null;
+}
+/** What one Save, one Undo or one "we went there instead" changes on a day: stored whole or not at all, and taken back by one Undo. */
+export interface DayChange {
+  edits?: NewStopEdit[];
+  /** Earlier changes to take back, and undone ones to put back, as they were. */
+  undo?: string[];
+  redo?: StopEdit[];
+  marks?: StopMarkChange[];
+  /** What Undo marks these stops, when that is not what they were just before (never sent). */
+  before?: StopMarkChange[];
+}
+const withMarks = (st: PeopleState, marks: readonly StopMarkChange[], user: string): PeopleState => {
+  if (!marks.length) return st;
+  const named = new Set(marks.map((m) => m.stop_key));
+  return { ...st, stop_outcomes: [...(st.stop_outcomes ?? []).filter((o) => !named.has(o.stop_key)), ...marks.flatMap((m) => (m.outcome ? [{ stop_key: m.stop_key, outcome: m.outcome, set_by: user, set_at: stamp() }] : []))] };
+};
+
+export const dayChangeWrite = defineWrite<DayChange, { edits: StopEdit[]; marks: StopMarkChange[] }>("day.change", {
+  apply: (st, a, { user }) => {
+    let s = st;
+    for (const id of a.undo ?? []) s = without(s, id);
+    for (const e of a.redo ?? []) s = withRow(s, { ...e, reverted_at: undefined, reverted_by: undefined });
+    for (const e of a.edits ?? []) s = withRow(s, { ...e, set_by: user, set_at: stamp() });
+    return withMarks(s, a.marks ?? [], user);
+  },
+  send: (a, key) => api("POST", "/api/stops/changes", { edits: (a.edits ?? []).map(body), undo: a.undo ?? [], redo: (a.redo ?? []).map((e) => e.id), marks: a.marks ?? [] }, writeHeaders(key)),
+  // The stop (or the day's own words): a later change of the same one waits behind this one when it is set aside.
+  entity: (a) => {
+    const e = a.edits?.[0];
+    return e ? (e.action === "add" ? addedStopKey(e) : (e.stop_key ?? `${e.date}:${e.action}`)) : (a.undo?.[0] ?? a.redo?.[0]?.id ?? a.marks?.[0]?.stop_key);
+  },
+  usageNames: ["day.change"],
+  usage: (a) => ({ name: "day.change", detail: a.edits?.length ? (a.marks?.length ? "instead" : "edit") : a.undo?.length ? "undo" : "put-back" }),
+  settle: (st, a, r, { user }) => withMarks(r.edits.reduce((s, row) => (row.reverted_at ? without(s, row.id) : withRow(s, row)), st), a.marks ?? [], user),
+  inverse: (a, before): Inverse | null => {
+    const rows = (a.undo ?? []).flatMap((id) => before?.stop_edits?.find((e) => e.id === id) ?? []);
+    // A change it cannot put back as it was (it is not on this phone) gets no Undo.
+    if (rows.length !== (a.undo?.length ?? 0)) return null;
+    const was = (key: string) => {
+      const said = a.before?.find((m) => m.stop_key === key);
+      return said ? said.outcome : (before?.stop_outcomes?.find((o) => o.stop_key === key)?.outcome ?? null);
+    };
+    return undoWith(dayChangeWrite, { undo: [...(a.edits ?? []), ...(a.redo ?? [])].map((e) => e.id), redo: rows, marks: (a.marks ?? []).map((m) => ({ stop_key: m.stop_key, outcome: was(m.stop_key) })) });
+  },
 });

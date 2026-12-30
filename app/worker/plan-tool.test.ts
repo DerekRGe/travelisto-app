@@ -313,6 +313,10 @@ describe("the plan tool over the Trip API", () => {
     writeFileSync(dayFile, day.text.replace("A slow day with nothing to book.", "A slow day; bring a hat."));
     expect((await p("day", "2027-02-10", "--file", dayFile)).text).toBe("updated day 2027-02-10");
     expect((await p("day", "2027-02-10")).text).toContain("bring a hat");
+    // What someone changed on the day itself is said beside the day, not in it (roadmap E.7).
+    const drop = await h.call("POST", "/api/stops/edits", { id: "se-plantool01", date: "2027-02-10", action: "drop", stop_key: "2027-02-10~n0" }, { host: A, as: "alex@example.com" });
+    expect(drop.status, JSON.stringify(drop.json)).toBe(201);
+    expect((await p("day", "2027-02-10")).text).toMatch(/# 1 live change\(s\)[\s\S]*\[se-plantool01\].*DROP/);
     // The server's checks still apply: a stop field it does not know is refused.
     writeFileSync(dayFile, day.text.replace("kind: activity", "kind: activity\n    no_such_field: x"));
     await expect(p("day", "2027-02-10", "--file", dayFile)).rejects.toThrow(/not saved/);

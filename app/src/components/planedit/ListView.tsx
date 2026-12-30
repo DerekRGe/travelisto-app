@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, ChevronRight, Plus } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { Link } from "react-router";
+import { useSwitch } from "@/lib/switches";
 import { t } from "@/i18n";
 import { usePeople } from "@/lib/people";
 import { useDraft } from "@/lib/plan-draft";
@@ -19,6 +20,8 @@ const ORDERED = new Set(["destinations", "hotels", "restaurants", "shopping", "e
 /** The rows of one kind: search, filter by status and city, Add, and where order matters, move a row up or down. */
 export function ListView({ c }: { c: Collection }) {
   const { data, status, reload } = useDraft();
+  // A day is changed on the day itself (roadmap E.7).
+  const dayPages = useSwitch("day-in-place") && c.id === "days";
   const people = usePeople();
   const write = usePlanWrite();
   const [query, setQuery] = useState("");
@@ -114,7 +117,7 @@ export function ListView({ c }: { c: Collection }) {
         <ul className="grid grid-cols-1 gap-2">
           {shown.map((r, i) => (
             <li key={r.key} className="card flex items-center gap-1 pr-1">
-              <Link to={editHref(c.id, r.key)} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-2 hover:bg-sunken/60">
+              <Link to={dayPages ? `/itinerary/${r.key}` : editHref(c.id, r.key)} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-2 hover:bg-sunken/60">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-base font-medium text-ink">{r.name || t.planEdit.list.noName}</span>
                   {(r.sub || r.status) && (

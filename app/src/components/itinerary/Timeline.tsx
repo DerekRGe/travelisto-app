@@ -51,6 +51,8 @@ import { stopIcon } from "./helpers";
 import { CJK_COMPAT, CJK_IDEOGRAPHS, CJK_SYMBOLS, cjk } from "@/lib/cjk";
 import { BlockCard } from "./BlockCard";
 import { type BlockInfo, timeRange } from "./blockView";
+import { useDayInPlace } from "./DayInPlace";
+import { useDidntGo } from "./instead";
 import { EditedLine, PutBack, StopChangeMenu } from "./StopEdits";
 import { useMarkStop } from "./went";
 
@@ -455,6 +457,7 @@ const wentTo = (v: StopView) => (v.detour?.outcome ?? v.outcome) === "done";
  * empty square. The whole card is the button; its text (time, kind, name, booking, note) is its label.
  */
 function StopCard({ view: v, n, selected, onOpen, tone, mark }: { view: StopView; n?: number; selected: boolean; onOpen: () => void; tone?: "detour" | "skipped"; mark?: StopMark }) {
+  const inPlace = useDayInPlace();
   const ghost = isGhost(v);
   const Icon = iconFor(v);
   const skipped = tone === "skipped";
@@ -520,7 +523,7 @@ function StopCard({ view: v, n, selected, onOpen, tone, mark }: { view: StopView
           {ghost ? (
             <EditedLine view={v} className="mt-0.5" />
           ) : skipped ? (
-            <span className="mt-0.5 block text-xs text-ink-3">{t.itinerary.day.detour.skipped}</span>
+            <span className="mt-0.5 block text-xs text-ink-3">{inPlace ? t.itinerary.inPlace.didntGo : t.itinerary.day.detour.skipped}</span>
           ) : (
             (note || v.booking) && (
               <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -571,7 +574,9 @@ function DetourActions({ view: v, size = "sm" }: { view: StopView; size?: "sm" |
   const people = usePeople();
   const d = t.itinerary.day.detour;
   const mark = useMarkStop();
+  const inPlace = useDayInPlace();
   const key = v.detour?.key ?? v.key;
+  const didntGo = useDidntGo(key ? keyDate(key) : "");
   const outcome = v.detour?.outcome ?? v.outcome;
   if (!key || !people.isTraveler) return null;
   // Queued on the phone (works offline); the toast's Undo puts back what was there.
@@ -588,8 +593,8 @@ function DetourActions({ view: v, size = "sm" }: { view: StopView; size?: "sm" |
       <button type="button" onClick={() => set("done")} aria-label={d.wentTo(v.name)} className={clsx(pill, "border-transparent bg-positive-soft text-positive hover:border-positive/40")}>
         <Check size={size === "sm" ? 13 : 15} strokeWidth={2.5} aria-hidden /> {d.went}
       </button>
-      <button type="button" onClick={() => set("skipped")} aria-label={d.skipName(v.name)} className={clsx(pill, "border-line bg-card text-ink-2 hover:border-line-strong hover:text-ink")}>
-        <SkipForward size={size === "sm" ? 13 : 15} aria-hidden /> {d.skip}
+      <button type="button" onClick={() => didntGo(v)} aria-label={inPlace ? t.itinerary.inPlace.didntGoTo(v.name) : d.skipName(v.name)} className={clsx(pill, "border-line bg-card text-ink-2 hover:border-line-strong hover:text-ink")}>
+        <SkipForward size={size === "sm" ? 13 : 15} aria-hidden /> {inPlace ? t.itinerary.inPlace.didntGo : d.skip}
       </button>
     </>
   );
@@ -654,6 +659,7 @@ export function StopSheet({
   today: string;
 }) {
   const people = usePeople();
+  const inPlace = useDayInPlace();
   const phase = usePhase();
   // On the road (H3): the trip layout; planning keeps decide, discuss, price first.
   const trip = phase.mode === "trip" || editableNow(date, today, "near");
@@ -743,7 +749,7 @@ export function StopSheet({
       {did && (
         <span className={clsx("inline-flex items-center gap-1.5 text-sm font-semibold", did === "done" ? "text-positive" : "text-ink-3")}>
           {did === "done" ? <Check size={15} strokeWidth={2.5} aria-hidden /> : <SkipForward size={15} aria-hidden />}
-          {did === "done" ? t.itinerary.day.detour.went : t.itinerary.day.detour.skipped}
+          {did === "done" ? t.itinerary.day.detour.went : inPlace ? t.itinerary.inPlace.didntGo : t.itinerary.day.detour.skipped}
         </span>
       )}
       <DetourActions view={v} size="md" />
@@ -754,7 +760,8 @@ export function StopSheet({
   const edits = (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <EditedLine view={v} className="w-full" />
-      <StopChangeMenu view={v} date={date} />
+      {/* In the planning layout "Didn't go" is a button of its own just above. */}
+      <StopChangeMenu view={v} date={date} noSkip={!trip} />
       <PutBack view={v} date={date} />
     </div>
   );
@@ -842,7 +849,7 @@ export function StopSheet({
           className={clsx(ACTION_TILE, did === "done" && "text-positive")}
         >
           {did === "skipped" ? <SkipForward size={TILE_ICON} aria-hidden /> : <Check size={TILE_ICON} strokeWidth={2.5} className="text-positive" aria-hidden />}
-          {did === "skipped" ? d.skipped : d.went}
+          {did === "skipped" ? (inPlace ? t.itinerary.inPlace.didntGo : d.skipped) : d.went}
         </button>
         <PaidButton itemId={ref?.id} date={date} variant="tile" />
         <PhotoButton itemId={ref?.id} date={date} variant="tile" />

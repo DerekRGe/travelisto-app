@@ -10,7 +10,7 @@
  * drive still names its leg but whose directions went with the move: the way there is for the agent to write), and an added item that was
  * turned down (rejected); and so, whole, any group of days one of which has an edit already left for the routine. Far-ahead reviews (row 14) and the events' addresses (row 15) are not this job.
  */
-import { type EditableStop, driveKept, planDay, type PlannedStop, type StopEdit } from "../src/shared/stop-edits";
+import { dayWords, type EditableStop, driveKept, planDay, type PlannedStop, type StopEdit } from "../src/shared/stop-edits";
 import { pinStops, stopKeys } from "../src/shared/stops";
 import type { PlanSource } from "../src/shared/plan/source";
 import { dayData, findItem, type PlanEdit, withEdits } from "./timer-plan";
@@ -159,6 +159,9 @@ export function foldGroup(source: PlanSource, group: { dates: string[]; edits: S
       if (p.key !== keys[i]) out.renames[p.key] = keys[i];
     });
     if (planned.changed) out.edits.push({ type: "day", date, stops: { from: JSON.stringify(before), to: stops } });
+    // The day's own words, as people last changed them on the day.
+    const words = dayWords(date, group.edits);
+    if (words.title || words.summary) out.edits.push({ type: "day", date, set: { ...(words.title?.title ? { title: words.title.title } : {}), ...(words.summary ? { summary: words.summary.summary || undefined } : {}) } });
   }
   return out;
 }

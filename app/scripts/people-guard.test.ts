@@ -128,7 +128,7 @@ describe("Worker code stores ids, not names", () => {
     "quotes.ts": { count: 1, why: "the name in the response" },
     "spend-prompts.ts": { count: 1, why: "the name in the response" },
     "state.ts": { count: 2, why: "/api/me and the state payload's `me.name`" },
-    "stop-edits.ts": { count: 1, why: "the name in the response" },
+    "stop-edits.ts": { count: 2, why: "the name in the response" },
     "stops.ts": { count: 2, why: "the name in the response" },
   };
   it("every use of the caller's display name is accounted for", () => {

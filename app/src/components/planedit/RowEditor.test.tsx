@@ -17,6 +17,8 @@ vi.mock("@/lib/people", () => {
   const people = { isTraveler: true, readOnly: false, online: true, myId: "u-1", viewer: { admin: true } } satisfies PeopleData;
   return { usePeople: () => people, useOptionalPeople: () => people } satisfies PeopleMock;
 });
+const inPlace = vi.hoisted(() => ({ value: false }));
+vi.mock("@/lib/switches", () => ({ useSwitch: (name: string) => name === "day-in-place" && inPlace.value }));
 const { RowEditor } = await import("./RowEditor");
 const { DocEditor } = await import("./DocEditor");
 
@@ -25,7 +27,10 @@ beforeEach(() => {
   m.write.mockReset().mockResolvedValue({ queued: false });
   m.data = { source, stamps, budgetIds: source.budget.rows.map((_, i) => `b${i}`) };
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  inPlace.value = false;
+});
 
 const form = (coll: string, key: string) => render(<MemoryRouter><RowEditor c={collectionOf(coll)!} rowKey={key} /></MemoryRouter>);
 const box = (name: RegExp) => screen.getAllByLabelText(name)[0] as HTMLInputElement;
@@ -130,7 +135,9 @@ describe("a form asks for each fact once (roadmap E.9)", () => {
     m.write.mockRejectedValueOnce({ status: 409, problems: [], message: "", current: { data: { ...day.data, weather: "Storms", stops: [{ title: "Their stop", time: "09:00" }] }, body: "", updated_at: "x" } });
     render(<MemoryRouter><DocEditor kind="days" docKey="2027-02-10" /></MemoryRouter>);
     save();
-    fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${choice}`) }));
+    const pick = await screen.findByRole("button", { name: new RegExp(`^${choice}`) });
+    expect(screen.getByText(/Their stop/)).toBeTruthy();
+    fireEvent.click(pick);
     if (choice === "Use theirs") save();
     await vi.waitFor(() => expect(m.write).toHaveBeenCalledTimes(2));
     const { data } = m.write.mock.lastCall![0] as { data: { weather: string; stops: { title: string }[] } };
@@ -142,6 +149,11 @@ describe("a form asks for each fact once (roadmap E.9)", () => {
     form("restaurants", "");
     openMore();
     for (const k of ["suggested_by", "added_on", "source", "decided_on"]) expect(asks(k), k).toBe(false);
+    type(/^Name/, "The corner table");
+    fireEvent.change(document.querySelector('[id$="-city"]')!, { target: { value: "lisbon" } });
+    fireEvent.change(document.querySelector('[id$="-tier"]')!, { target: { value: "local" } });
+    save();
+    expect((await sent()).row).toMatchObject({ name_en: "The corner table", suggested_by: "u-1", added_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
   });
 
   it("a day asks for its title, city and stops; the rest is under More, what nothing shows is not asked, and all of it is kept", async () => {
@@ -163,6 +175,28 @@ describe("a form asks for each fact once (roadmap E.9)", () => {
 });
 
 describe("a day's form", () => {
+  it("a stop that already said something wrong does not hold up saving another field (it was judged when it was written)", async () => {
+    const was = source.days[0];
+    const day = { ...was, data: { ...was.data, stops: [{ title: "Old stop", link: "not a link" }, { title: "Lunch" }] } };
+    m.data = { ...(m.data as object), source: { ...source, days: [day] } };
+    render(<MemoryRouter><DocEditor kind="days" docKey={day.name.replace(/\.md$/, "")} /></MemoryRouter>);
+    fireEvent.click(document.querySelector("li button[aria-expanded]")!);
+    fireEvent.change(document.querySelector('[id$="-0-title"]')!, { target: { value: "Same stop, new name" } });
+    save();
+    expect((await sent()).data.stops).toMatchObject([{ title: "Same stop, new name", link: "not a link" }, { title: "Lunch" }]);
+  });
+
+  it("where a day is changed on the day itself, the form asks only for the rest and keeps the title, summary and stops", async () => {
+    inPlace.value = true;
+    const was = source.days[0];
+    m.data = { ...(m.data as object), source: { ...source, days: [{ ...was, data: { ...was.data, summary: "A slow day" } }] } };
+    render(<MemoryRouter><DocEditor kind="days" docKey={was.name.replace(/\.md$/, "")} /></MemoryRouter>);
+    for (const k of ["title", "summary", "0-title"]) expect(document.querySelector(`[id$="-${k}"]`), k).toBeNull();
+    expect(screen.getByRole("link", { name: "Open the day" }).getAttribute("href")).toBe(`/itinerary/${was.name.replace(/\.md$/, "")}`);
+    save();
+    expect((await sent()).data).toMatchObject({ title: was.data.title, summary: "A slow day", stops: was.data.stops });
+  });
+
   it("an impossible time is refused in plain words, before anything is sent", () => {
     const name = source.days[0].name.replace(/\.md$/, "");
     render(<MemoryRouter><DocEditor kind="days" docKey={name} /></MemoryRouter>);

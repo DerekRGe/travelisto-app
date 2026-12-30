@@ -15,7 +15,8 @@ vi.mock("@/lib/people", () => ({ useOptionalPeople: () => null, usePeople: () =>
 const navigate = vi.hoisted(() => vi.fn());
 vi.mock("react-router", async (orig) => ({ ...(await orig<typeof import("react-router")>()), useNavigate: () => navigate }));
 const renameSwitch = vi.hoisted(() => ({ value: true }));
-vi.mock("@/lib/switches", () => ({ useSwitch: () => renameSwitch.value }));
+// Changing a day in place has its own tests (DayInPlace.test.tsx): off here.
+vi.mock("@/lib/switches", () => ({ useSwitch: (name: string) => name !== "day-in-place" && renameSwitch.value }));
 const clockToday = vi.hoisted(() => ({ value: "2027-02-11" }));
 vi.mock("@/lib/clock", async (orig) => ({ ...(await orig<typeof import("@/lib/clock")>()), useToday: () => clockToday.value }));
 const tripDays = vi.hoisted(() => ({ value: [] as unknown[] }));

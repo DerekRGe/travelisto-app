@@ -1,0 +1,112 @@
+/**
+ * Changing a day on the day itself (roadmap E.4 and E.5, switch `day-in-place`): one traveler changes a title and a planned stop, and says
+ * where they really went the day before; a second traveler sees it all, with no publish and nobody opening Edit plan. The trip has no
+ * assistant. What each form sends and what the Worker refuses are unit and Worker tests (DayInPlace.test.tsx, worker/day-in-place.test.ts).
+ *
+ * On the second trip (`localhost`, one journey at a time: e2e/plan-trip-lock.ts) with the fixture plan. The page's clock is set to a trip
+ * day; the server keeps real time, so the group rule is set to "any day" for the journey, and it and the switches are put back afterwards.
+ */
+import { type BrowserContext, expect, test } from "@playwright/test";
+import { FIXTURE_ROOT } from "../scripts/content-root";
+import { readPlanFolder } from "../scripts/plan-folder";
+import { freePlanTrip, takePlanTrip, type PlanTripHandle } from "./plan-trip-lock";
+
+const ALEX = { "x-dev-user": "alex@example.com" };
+const TODAY = "2027-02-12";
+const YESTERDAY = "2027-02-11";
+const SWITCHES = ["day-in-place", "past-days-open"];
+
+let planTrip: PlanTripHandle | undefined;
+test.beforeAll(async ({}, testInfo) => {
+  testInfo.setTimeout(330_000);
+  planTrip = await takePlanTrip();
+});
+test.afterAll(() => {
+  freePlanTrip(planTrip);
+});
+
+async function setSwitches(context: BrowserContext, port: string, on: boolean) {
+  const admin = `http://portal.localhost:${port}/api/admin`;
+  const { trips } = (await (await context.request.get(`${admin}/trips`, { headers: ALEX })).json()) as { trips: { id: string; hostname: string }[] };
+  const trip = trips.find((t) => t.hostname === "localhost")!;
+  for (const name of SWITCHES) {
+    const r = await context.request.put(`${admin}/trips/${trip.id}/switches/${name}`, { headers: { ...ALEX, origin: `http://portal.localhost:${port}` }, data: { on } });
+    expect(r.status(), await r.text()).toBe(200);
+  }
+}
+
+/** Everything changed on the two days goes back: edits undone, marks cleared. */
+async function putBack(context: BrowserContext) {
+  const state = (await (await context.request.get("/api/state", { headers: ALEX })).json()) as { stop_edits?: { id: string; date: string }[]; stop_outcomes?: { stop_key: string }[] };
+  const undo = (state.stop_edits ?? []).filter((e) => [TODAY, YESTERDAY].includes(e.date)).map((e) => e.id);
+  const marks = (state.stop_outcomes ?? []).filter((o) => [TODAY, YESTERDAY].includes(o.stop_key.slice(0, 10))).map((o) => ({ stop_key: o.stop_key, outcome: null }));
+  if (undo.length || marks.length) expect((await context.request.post("/api/stops/changes", { headers: ALEX, data: { undo, marks } })).status()).toBe(200);
+}
+
+test("a title, a planned stop and where they really went yesterday reach a second traveler at once; Undo puts both stops back", { tag: "@layout" }, async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const { port } = new URL(baseURL!);
+  const other = `http://localhost:${port}`;
+  const as = async (who: string) => {
+    const context = await browser.newContext({ ...testInfo.project.use, baseURL: other });
+    await context.addCookies([{ name: "dev_user", value: `${who}@example.com`, url: other }]);
+    const page = await context.newPage();
+    await page.clock.setFixedTime(new Date(`${TODAY}T11:00:00+13:00`));
+    return { context, page };
+  };
+  const alex = await as("alex");
+  const blair = await as("blair");
+  const api = alex.context.request;
+  const rule = ((await (await api.get("/api/group-rules", { headers: ALEX })).json()) as { stop_edits: string }).stop_edits;
+  try {
+    expect((await api.put("/api/plan/source", { headers: ALEX, data: readPlanFolder(FIXTURE_ROOT) })).status()).toBe(200);
+    expect((await api.post("/api/plan/publish", { headers: ALEX, data: { summary: "fixture" } })).status()).toBe(200);
+    expect((await api.put("/api/group-rules", { headers: ALEX, data: { stop_edits: "any" } })).status()).toBe(200);
+    await setSwitches(alex.context, port, true);
+    await putBack(alex.context);
+
+    // The title, opened by a tap beside it and saved with Enter.
+    const { page } = alex;
+    await page.goto(`/itinerary/${YESTERDAY}`);
+    await page.getByRole("button", { name: "Edit the title" }).click();
+    await page.getByLabel("Title of the day").fill("Into the hills");
+    await page.getByLabel("Title of the day").press("Enter");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Into the hills");
+
+    // A stop of the plan itself: its name and time, in one form.
+    await page.getByRole("button", { name: /^Edit Check in at/ }).click();
+    const form = page.getByRole("dialog", { name: "Edit this stop" });
+    await form.getByLabel("Name").fill("Drop the bags");
+    await form.getByLabel("Starts").fill("11:30");
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("button", { name: /11:30.*Drop the bags/ })).toBeVisible();
+
+    // "Didn't go" asks; the answer takes the stop's time and is marked Went, and the first stop stays, crossed out.
+    await page.getByRole("button", { name: "We didn't go to Pena Park trail" }).click();
+    await page.getByLabel("Did you go somewhere else instead?").fill("The old convent");
+    const stored = page.waitForResponse((r) => r.url().endsWith("/api/stops/changes") && r.request().method() === "POST");
+    await page.getByRole("button", { name: "Add it to the day" }).click();
+    expect((await stored).status()).toBe(200);
+    const convent = page.getByRole("button", { name: /14:00.*Went.*The old convent/ });
+    await expect(convent).toBeVisible();
+    await expect(page.getByRole("button", { name: /Pena Park trail.*Didn't go/ })).toBeVisible();
+
+    // The second traveler, with nothing published since.
+    await blair.page.goto(`/itinerary/${YESTERDAY}`);
+    await expect(blair.page.getByRole("heading", { level: 1 })).toHaveText("Into the hills");
+    await expect(blair.page.getByRole("button", { name: /11:30.*Drop the bags/ })).toBeVisible();
+    await expect(blair.page.getByRole("button", { name: /14:00.*Went.*The old convent/ })).toBeVisible();
+
+    // One Undo puts both stops back, and leaves the rest of the day as it was changed.
+    await page.getByRole("button", { name: "Undo", exact: true }).last().click();
+    await expect(convent).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "We didn't go to Pena Park trail" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Into the hills");
+  } finally {
+    await putBack(alex.context).catch(() => undefined);
+    await api.put("/api/group-rules", { headers: ALEX, data: { stop_edits: rule } }).catch(() => undefined);
+    await setSwitches(alex.context, port, false).catch(() => undefined);
+    await alex.context.close();
+    await blair.context.close();
+  }
+});
