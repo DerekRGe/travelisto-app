@@ -2,15 +2,17 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { en } from "@/i18n/en";
 import type { PeopleData, PeopleMock } from "@/test/typed-mocks";
 
 const m = vi.hoisted(() => ({
   edit: vi.fn(),
   scope: "near" as "near" | "any",
   today: "2027-02-10",
+  byHand: false,
 }));
 vi.mock("@/components/itinerary/StopEdits", () => ({ useEditWriter: () => ({ edit: m.edit, revert: vi.fn() }) }));
-vi.mock("@/lib/people", () => ({ useOptionalPeople: () => null, usePeople: () => ({ isTraveler: true, readOnly: false, viewer: {} } satisfies PeopleData) } satisfies PeopleMock));
+vi.mock("@/lib/people", () => ({ useOptionalPeople: () => ({ state: { triage: { enabled: false, running: false, by_hand: m.byHand } } } as PeopleData), usePeople: () => ({ isTraveler: true, readOnly: false, viewer: {} } satisfies PeopleData) } satisfies PeopleMock));
 vi.mock("@/lib/group-rules", () => ({ useGroupRules: () => ({ proposal_rule: "majority", stop_edits: m.scope, after_trip: "locked" }) }));
 vi.mock("@/lib/clock", () => ({ useToday: () => m.today }));
 vi.mock("@/lib/trip", () => ({
@@ -26,6 +28,7 @@ beforeEach(() => {
   m.edit.mockReset();
   m.scope = "near";
   m.today = "2027-02-10";
+  m.byHand = false;
 });
 afterEach(cleanup);
 
@@ -41,7 +44,26 @@ const open = (path = "/") => {
 const days = () => [...(screen.getByRole("combobox", { name: /Day/ }) as HTMLSelectElement).options].map((o) => o.value);
 const type = (name: RegExp, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
 
+/** jsdom does not toggle a <details> on a click: open it the way the browser does. */
+const openMore = () => {
+  const more = screen.getByText("Where and a note").closest("details")!;
+  more.open = true;
+  fireEvent(more, new Event("toggle"));
+};
+
 describe("Event on a day", () => {
+  it("promises that an address becomes a pin only where an assistant runs (roadmap G.9)", () => {
+    open();
+    openMore();
+    expect(document.body.textContent).toContain(en.capture.event.whereHint);
+    cleanup();
+    m.byHand = true;
+    open();
+    openMore();
+    expect(document.body.textContent).toContain(en.byHand.whereHint);
+    expect(document.body.textContent).not.toContain(en.capture.event.whereHint);
+  });
+
   it("lists only the days the group rule opens now: under the trip with 'near', today to the last day", () => {
     open();
     expect(days()).toEqual(["2027-02-10", "2027-02-11", "2027-02-12", "2027-02-13"]);
