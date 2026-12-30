@@ -11,10 +11,10 @@ import { Avatar } from "./Avatar";
 import { ChangeList } from "./history/ChangeList";
 
 // Undefined: no provider, or the state not loaded.
-const status = vi.hoisted(() => ({ assistant: undefined as unknown }));
+const status = vi.hoisted(() => ({ assistant: undefined as unknown, older: false }));
 vi.mock("@/lib/people", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/people")>()),
-  useOptionalPeople: () => (status.assistant ? ({ state: { triage: { assistant: status.assistant as Assistant } } } satisfies PeopleData as never) : null),
+  useOptionalPeople: () => (status.assistant || status.older ? ({ state: { triage: { assistant: status.assistant as Assistant } } } satisfies PeopleData as never) : null),
 } satisfies PeopleMock));
 
 installFixtureSettings();
@@ -100,6 +100,7 @@ describe("which AI the sheet names (roadmap G.5)", () => {
   afterEach(() => {
     cleanup();
     status.assistant = undefined;
+    status.older = false;
     setLang("en");
   });
 
@@ -120,5 +121,14 @@ describe("which AI the sheet names (roadmap G.5)", () => {
     const text = document.querySelector("dialog")?.textContent ?? "";
     expect(text).toContain(sentence);
     if (assistant !== "claude") expect(text).not.toMatch(/Claude|Anthropic/);
+  });
+
+  it("names no AI when a loaded state says nothing about it (an older Worker)", () => {
+    status.older = true;
+    render(<AssistantName />);
+    fireEvent.click(screen.getByRole("button", { name: "Robotita" }));
+    const text = document.querySelector("dialog")?.textContent ?? "";
+    expect(text).toContain("It is an AI working for this trip.");
+    expect(text).not.toMatch(/Claude|Anthropic/);
   });
 });

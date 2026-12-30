@@ -210,6 +210,33 @@ describe("translate-published", () => {
     expect(await sent("2")).toEqual({ left: undefined, translated: true }); // written before the counts said which checks they were from
   });
 
+  it("refuses ASSISTANT=none without --assistant before anything is asked or sent", async () => {
+    const engine = fakeEngine();
+    const sent: string[][] = [];
+    await expect(cli([], engine, marking(sent), { env: { ASSISTANT: "none" } })).rejects.toThrow(/--assistant/);
+    expect(engine.state.calls).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it("counts each refused answer in the cache, and after two does not send the line again", async () => {
+    const engine = fakeEngine();
+    const sent: string[] = [];
+    // Answers nothing, so every line sent is refused.
+    const silent: (s: string, m?: string) => ModelCall = () => async (wires) => {
+      sent.push(...wires.map((w) => w.wire));
+      return {};
+    };
+    const once = () => cli(["--limit", "1"], engine, silent);
+    await once();
+    expect([...engine.state.cache.values()]).toEqual([failureText(1)]);
+    await once();
+    expect([...engine.state.cache.values()]).toEqual([failureText(2)]);
+    await once();
+    expect(sent).toHaveLength(3);
+    expect(sent[1]).toBe(sent[0]);
+    expect(sent[2]).not.toBe(sent[0]);
+  });
+
   it("--limit translates at most that many segments", async () => {
     const engine = fakeEngine();
     const sent: string[][] = [];

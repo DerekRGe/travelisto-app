@@ -13,13 +13,13 @@ vi.mock("@/lib/people", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/people")>()),
   usePeople: () => ({
     readOnly: false,
-    isMe: () => false,
+    isMe: () => assistant.mine,
     state: { people: { "u-blair": { name: "Blair" } }, triage: assistant.triage as TriageStatus | undefined },
     commentsFor: () => assistant.comments,
     deleteBacklog: vi.fn(),
   } satisfies PeopleData),
 } satisfies PeopleMock));
-const assistant = vi.hoisted(() => ({ triage: undefined as unknown, comments: [] as { user: string; created_at: string }[] }));
+const assistant = vi.hoisted(() => ({ triage: undefined as unknown, comments: [] as { user: string; created_at: string }[], mine: false }));
 const clock = vi.hoisted(() => ({ now: 0 }));
 vi.mock("@/lib/clock", () => ({ useNow: () => clock.now, onClock: () => () => {}, onWake: () => () => {} }));
 vi.mock("@/lib/content", () => ({ useContent: () => ({ data: { changesets: [] } } satisfies ContentResult) } satisfies ContentMock));
@@ -108,6 +108,7 @@ describe("a time is promised only where a change wakes the assistant (roadmap G.
   afterEach(() => {
     assistant.triage = undefined;
     assistant.comments = [];
+    assistant.mine = false;
   });
   const shown = (triage: Partial<TriageStatus>, over: Partial<BacklogItem>) => {
     assistant.triage = triage;
@@ -142,6 +143,14 @@ describe("a time is promised only where a change wakes the assistant (roadmap G.
     const text = shown({ enabled: false, scheduled: true }, question);
     expect(text).toContain("Answered by Blair. The plan updates the next time Robotita checks the trip.");
     expect(text).not.toContain("Once someone answers");
+  });
+
+  it("on a schedule, the author of a question asked of them is promised no time", () => {
+    assistant.mine = true;
+    const text = shown({ enabled: false, scheduled: true }, { ...question, question_for: "sharer" });
+    expect(text).toContain("This question is for whoever added the idea.");
+    expect(text).toContain("Once someone answers, the plan updates the next time Robotita checks the trip.");
+    expect(text).not.toMatch(/minutes/);
   });
 
   it("neither: says nothing about when", () => {

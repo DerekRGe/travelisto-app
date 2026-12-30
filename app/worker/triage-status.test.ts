@@ -31,6 +31,7 @@ describe("the assistant in the trip's state", () => {
     ["neither", {}, { enabled: false, scheduled: false, assistant: "claude" }],
     ["ChatGPT with Claude's address left behind", { ...WAKE_UP, AGENT_TOKEN: "a", ASSISTANT: "chatgpt" }, { enabled: false, scheduled: true, assistant: "chatgpt" }],
     ["none, with every secret still there", { ...WAKE_UP, AGENT_TOKEN: "a", ASSISTANT: "none" }, { enabled: false, scheduled: false }],
+    ["none in capitals and spaces", { ...WAKE_UP, AGENT_TOKEN: "a", ASSISTANT: " NONE " }, { enabled: false, scheduled: false }],
     ["Gemini with no token", { ASSISTANT: "gemini" }, { enabled: false, scheduled: false, assistant: "gemini" }],
   ])("%s", async (_name, settings, expected) => {
     const got = await status(settings);

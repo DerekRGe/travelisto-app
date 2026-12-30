@@ -4,7 +4,7 @@
  * secret is ever printed or put on a command line, the configuration wrangler reads is valid, and the maintainer's own file is refused.
  */
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { unstable_readConfig } from "wrangler";
@@ -549,6 +549,58 @@ describe("which assistant", () => {
     expect(out.join("\n")).toMatch(/it was left as it is: Claude/);
     expect(out.join("\n")).not.toMatch(/secret delete/);
     await setup(["--yes", "--assistant", "no"], deps(fake, dir).d);
+    expect(vars(dir).ASSISTANT).toBe("none");
+  });
+
+  it("switching Claude to no deploys again, with ASSISTANT none in what is deployed", async () => {
+    const fake = fakeCloudflare({ inGit: true });
+    const dir = appDir();
+    const deployed: unknown[] = [];
+    const run = fake.run;
+    fake.run = (cmd, args, opts) => {
+      if (args[1] === "deploy") deployed.push(vars(dir).ASSISTANT);
+      return run(cmd, args, opts);
+    };
+    await setup([...FLAGS, "--routine"], deps(fake, dir).d);
+    await setup(["--yes", "--assistant", "no"], deps(fake, dir).d);
+    expect(deployed).toEqual([undefined, "none"]);
+  });
+
+  it("keeps none from the configuration when the saved answers are gone", async () => {
+    const fake = fakeCloudflare();
+    const dir = appDir();
+    await setup(FLAGS, deps(fake, dir).d);
+    rmSync(join(dir, ".setup", "state.json"));
+    await setup(FLAGS, deps(fake, dir).d);
+    expect(vars(dir).ASSISTANT).toBe("none");
+    expect(saved(dir)).toBe("no");
+  });
+
+  it("keeps a none written into the configuration by hand over the saved answer", async () => {
+    const fake = fakeCloudflare();
+    const dir = appDir();
+    await setup([...FLAGS, "--routine"], deps(fake, dir).d);
+    const file = join(dir, "wrangler.deploy.jsonc");
+    writeFileSync(file, readFileSync(file, "utf8").replace('"vars": {', '"vars": {\n    "ASSISTANT": "none",'));
+    await setup(["--yes"], deps(fake, dir).d);
+    expect(vars(dir).ASSISTANT).toBe("none");
+    expect(saved(dir)).toBe("no");
+  });
+
+  it("writes none for a no typed at the question, over a configuration that says nothing", async () => {
+    const fake = fakeCloudflare();
+    const dir = appDir();
+    await setup(FLAGS, deps(fake, dir).d);
+    // An existing copy with no ASSISTANT and no saved answer to it.
+    const file = join(dir, "wrangler.deploy.jsonc");
+    writeFileSync(file, readFileSync(file, "utf8").replace(/\n\s*"ASSISTANT": "none",?/, ""));
+    const state = join(dir, ".setup", "state.json");
+    writeFileSync(state, readFileSync(state, "utf8").replace(/\n\s*"assistant": "no",?/, ""));
+    expect(vars(dir)).not.toHaveProperty("ASSISTANT");
+    expect(readFileSync(state, "utf8")).not.toContain('"assistant"');
+    const { d, asked } = deps(fake, dir, {}, ["no"]);
+    await setup([], d);
+    expect(asked[0].q).toMatch(/assistant/);
     expect(vars(dir).ASSISTANT).toBe("none");
   });
 
