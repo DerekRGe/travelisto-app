@@ -19,6 +19,7 @@ describe("trip skills", () => {
     const links = join(REPO_ROOT, ".agents", "skills");
     const { skills } = tripSkillFiles(REPO_ROOT);
     const fix = (s: string) => `.agents/skills/${s} should be a link, never a copy: ln -s ../../.claude/skills/${s} .agents/skills/${s} (from the repository root)`;
+    expect(skills).not.toHaveLength(0);
     for (const s of skills) {
       expect(existsSync(join(links, s, "SKILL.md")), fix(s)).toBe(true);
       expect(realpathSync(join(links, s)), fix(s)).toBe(realpathSync(join(REPO_ROOT, SKILLS_DIR, s)));
