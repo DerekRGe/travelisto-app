@@ -171,4 +171,12 @@ describe("being done with a forwarded email", () => {
     expect(screen.queryByText(t.byHand.forward.kept(1))).toBeNull();
     expect(screen.queryByRole("button", { name: t.byHand.finish.email })).toBeNull();
   });
+
+  it.each<[Lang, string]>([["en", "Logged"], ["es-MX", "Registrado"]])("is not what an email says where an assistant runs (%s)", (lang, words) => {
+    inLanguage(lang);
+    as({ byHand: false, emails: [{ ...email, synced_at: "2026-12-20T09:30:00.000Z" }] });
+    show(<ForwardedEmailList />);
+    expect(screen.getByText(words)).not.toBeNull();
+    expect(screen.queryByText(t.byHand.finish.dealt)).toBeNull();
+  });
 });

@@ -125,6 +125,8 @@ export const documents = {
     failed: "Couldn't upload it. Try again in a moment.",
     changed: "Someone changed this document while you were editing, so this wasn't saved. Close it and open it again.",
     noteNotSaved: "The new file is saved, but what changed isn't. Press Save again.",
+    noteOffline: "The new file is saved, but you're offline, so what changed isn't. Press Save again when you have signal.",
+    noteChanged: "The new file is saved, but someone else changed this document at the same moment, so what changed isn't. Press Save again.",
   },
   reader: {
     language: "Language of the document",

@@ -86,17 +86,25 @@ for (const [phase, at] of [
 test("the Add button sits in the header beside Search at 320px and opens a sheet", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2027-02-11T22:00:00Z"));
   await page.goto("/");
+  // The page is drawn again in the account's language, and the name changes width with its font: measured after both.
+  await expect(page.locator("html")).toHaveAttribute("lang", "es-MX");
   const add = page.locator(".capture-add");
   await expect(add).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  // All three in one look at the page: asked for one by one, each could be from a different drawing of the header.
+  const { header, box, brand } = await page.locator("header").evaluate((el) => {
+    const rect = (e: Element) => {
+      const { x, y, width, height } = e.getBoundingClientRect();
+      return { x, y, width, height };
+    };
+    return { header: rect(el), box: rect(el.querySelector(".capture-add")!), brand: rect(el.querySelector("a")!) };
+  });
   // In the header, a bar the page scrolls under, at the right end beside Search: never over a row (roadmap Q.21; e2e/add-button-clear.spec.ts reads the rows).
-  const header = (await page.locator("header").boundingBox())!;
-  const box = (await add.boundingBox())!;
   expect(box.y).toBeGreaterThanOrEqual(header.y - 0.5);
   expect(box.y + box.height).toBeLessThanOrEqual(header.y + header.height + 0.5);
   expect(box.x + box.width).toBeLessThanOrEqual(320);
   expect(box.width).toBeGreaterThanOrEqual(44);
   // The header's name and its three buttons share the width without overlapping.
-  const brand = (await page.locator("header a").first().boundingBox())!;
   expect(brand.x + brand.width).toBeLessThanOrEqual(box.x + 0.5);
 
   // A sheet opens from it.
