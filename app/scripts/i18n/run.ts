@@ -45,33 +45,43 @@ ${glossary}`;
 
 const TIMEOUT_MS = 6 * 60_000;
 
-/** Runs a command with `input` on its stdin and resolves with its stdout. Outside the repo, so no project instructions or settings load. */
+/**
+ * Runs a command with `input` on its stdin and resolves with its stdout. Outside the repo, so no project instructions or settings load.
+ * An error never quotes what the command printed: Codex repeats its prompt there, and a log must not hold a private plan's text.
+ */
 function runCli(command: string, args: string[], input: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { cwd: os.tmpdir(), stdio: ["pipe", "pipe", "pipe"] });
     let out = "";
-    let err = "";
     child.stdout.on("data", (d) => (out += d));
-    child.stderr.on("data", (d) => (err += d));
+    child.stderr.resume();
     child.stdin.on("error", () => {}); // it ended before reading: its exit code says why
     const timer = setTimeout(() => child.kill("SIGTERM"), TIMEOUT_MS);
     child.on("error", (e) => {
       clearTimeout(timer);
-      reject(new Error(`${command} could not be started: ${e.message}`));
+      reject(new Error(`${command} could not be started (${(e as NodeJS.ErrnoException).code ?? "unknown"}): is it installed?`));
     });
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
       clearTimeout(timer);
       if (code === 0) resolve(out);
-      else reject(new Error(`${command} exited ${code}: ${(err || out).slice(-300)}`));
+      else reject(new Error(`${command} ended with ${signal ?? `exit code ${code}`}: run it by hand to see why (not signed in, or out of usage?)`));
     });
     child.stdin.end(input);
   });
 }
 
 const wiresJson = (wires: Protected[]) => JSON.stringify({ segments: wires.map((w, i) => ({ id: String(i), text: w.wire })) });
+/** JSON.parse, whose own error would quote the text. */
+const json = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error("the answer is not JSON");
+  }
+};
 /** The model's text as the id → translation object it was asked for. What each translation says is checked by ./pipeline.ts. */
 const parseAnswer = (text: string) => {
-  const answer = JSON.parse(text.trim().replace(/^```(?:json)?\s*/, "").replace(/```\s*$/, "")) as unknown;
+  const answer = json(text.trim().replace(/^```(?:json)?\s*/, "").replace(/```\s*$/, ""));
   if (!answer || typeof answer !== "object" || Array.isArray(answer)) throw new Error("the answer is not a JSON object");
   return answer as Record<string, string>;
 };
@@ -81,8 +91,8 @@ export const claudeCaller =
   (system: string, model = "sonnet"): ModelCall =>
   async (wires) => {
     const out = await runCli("claude", ["-p", "--model", model, "--output-format", "json", "--tools", "", "--no-session-persistence", "--system-prompt", system, "Translate these segments."], wiresJson(wires));
-    const envelope = JSON.parse(out) as { result?: string; is_error?: boolean };
-    if (envelope.is_error || typeof envelope.result !== "string") throw new Error(`claude error: ${out.slice(0, 300)}`);
+    const envelope = json(out) as { result?: string; is_error?: boolean };
+    if (envelope.is_error || typeof envelope.result !== "string") throw new Error("claude answered with an error: run it by hand to see why");
     return parseAnswer(envelope.result);
   };
 
@@ -91,7 +101,8 @@ const CODEX_OFF = ["shell_tool", "unified_exec", "apps", "plugins", "hooks", "mu
 
 /**
  * ChatGPT, through the Codex CLI. It has no system prompt flag, so the rules go first on stdin. No tool that can read or run anything, a
- * read-only sandbox under that, none of the person's own settings, and nothing saved. Without a model, the CLI's default is used.
+ * read-only sandbox under that, none of the person's own settings, and nothing saved. (Tool servers that a machine's administrator sets for
+ * every user of Codex stay on: no flag turns those off.) Without a model, the CLI's default is used.
  */
 export const codexCaller =
   (system: string, model?: string): ModelCall =>

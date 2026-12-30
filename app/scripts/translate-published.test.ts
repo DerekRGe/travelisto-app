@@ -2,10 +2,10 @@
  * The command that translates a trip's published plan (scripts/translate-published.ts), against a fake of the Trip API's routes
  * (worker/plan/translated.ts proves those) and a fake model: no network, no `claude`, no model call.
  */
-import { mkdtempSync, readFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FIXTURE_ROOT } from "./content-root";
 import { hashOf } from "./i18n/segments";
 import { collect } from "./i18n/segments";
@@ -75,11 +75,48 @@ const marking = (sent: string[][]): ((system: string, model?: string) => ModelCa
 // Never the real ~/.trip-engine claim: a file that is not there unless a test writes it.
 const claimFile = () => path.join(mkdtempSync(path.join(tmpdir(), "tp-claim-")), "claim.json");
 
-async function cli(argv: string[], engine: ReturnType<typeof fakeEngine>, model: ReturnType<typeof marking>, extra: { env?: Record<string, string>; trip?: string[] } = {}) {
+async function cli(argv: string[], engine: ReturnType<typeof fakeEngine>, model: ReturnType<typeof marking> | undefined, extra: { env?: Record<string, string>; trip?: string[] } = {}) {
   const lines: string[] = [];
   const code = await run([...(extra.trip ?? ["--trip", "https://trip.test"]), "--concurrency", "1", ...argv], { env: { TRIAGE_TOKEN: "tok", TRIP_CLAIM_FILE: claimFile(), ...extra.env }, fetch: engine.fetcher, out: (l) => lines.push(l), now: () => Date.now(), model });
   return { code, text: lines.join("\n") };
 }
+
+describe("which command line the published plan goes to (roadmap G.3)", () => {
+  let dir: string;
+  beforeEach(() => {
+    // Stand-ins that say they were started, then fail: which one ran is the question, not what it answers.
+    dir = mkdtempSync(path.join(tmpdir(), "fake-cli-"));
+    for (const name of ["claude", "codex"]) {
+      writeFileSync(path.join(dir, name), `#!/bin/sh\ncat > /dev/null\ntouch "${dir}/ran-${name}"\nexit 1\n`);
+      chmodSync(path.join(dir, name), 0o755);
+    }
+    vi.stubEnv("PATH", `${dir}${path.delimiter}${process.env.PATH}`);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const ran = () => readdirSync(dir).filter((f) => f.startsWith("ran-"));
+
+  it.each([
+    [{}, [], "claude"],
+    [{ ASSISTANT: "chatgpt" }, [], "codex"],
+    [{ ASSISTANT: "chatgpt" }, ["--assistant", "claude"], "claude"],
+    [{}, ["--assistant", "chatgpt"], "codex"],
+  ] as [Record<string, string>, string[], string][])("%j %j: %s", async (env, argv, command) => {
+    const r = await cli(["--limit", "1", ...argv], fakeEngine(), undefined, { env });
+    expect(ran()).toEqual([`ran-${command}`]);
+    expect(r.text).toContain(`batch failed: ${command} ended with exit code 1`);
+  });
+
+  it("refuses Gemini and an unknown name before anything is sent or stored", async () => {
+    const engine = fakeEngine();
+    await expect(cli(["--assistant", "gemini"], engine, undefined)).rejects.toThrow(/Gemini is not built/);
+    await expect(cli(["--assistant", "chatgtp"], engine, undefined)).rejects.toThrow(/must be one of/);
+    expect(ran()).toEqual([]);
+    expect(engine.state.stored.size).toBe(0);
+  });
+});
 
 describe("translate-published", () => {
   it("translates what is missing, stores the four files for the published version, and caches the answers", async () => {

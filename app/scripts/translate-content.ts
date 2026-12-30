@@ -39,6 +39,7 @@ const FILES = ["content", "pages", "private"] as const;
 
 const arg = (name: string, fallback?: string) => {
   const i = process.argv.indexOf(`--${name}`);
+  if (i > 0 && (process.argv[i + 1] === undefined || process.argv[i + 1].startsWith("--"))) throw new Error(`--${name} needs a value`);
   return i > 0 ? process.argv[i + 1] : fallback;
 };
 const DIR = path.resolve(APP, arg("dir", "public/content")!);
@@ -161,7 +162,8 @@ async function main() {
   if (plan.givenUp.length) log(`${plan.givenUp.length} left in English: their answers failed the checks before (fix by hand in i18n/overrides.${LANG}.json, or run with --retry-failed)`);
 
   const { fresh: ran, rejected, failed } = await runBatches(todo, done, {
-    call: assistantCaller(ASSISTANT, systemPrompt(tripSettings().country, glossary), MODEL),
+    // Only when there is something to send: an assistant that cannot translate still gets what the cache has.
+    call: todo.length ? assistantCaller(ASSISTANT, systemPrompt(tripSettings().country, glossary), MODEL) : async () => ({}),
     deadline,
     concurrency: CONCURRENCY,
     log,

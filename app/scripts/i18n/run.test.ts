@@ -32,7 +32,7 @@ function fake(name: "claude" | "codex", out: string, code = 0) {
   const file = path.join(dir, name);
   writeFileSync(
     file,
-    `#!${process.execPath}\nconst fs=require("fs");const d=${JSON.stringify(dir)}+"/";fs.writeFileSync(d+"args",JSON.stringify(process.argv.slice(2)));fs.writeFileSync(d+"stdin",fs.readFileSync(0));process.stdout.write(fs.readFileSync(d+"answer"));process.exitCode=${code};\n`,
+    `#!${process.execPath}\nconst fs=require("fs");const d=${JSON.stringify(dir)}+"/";fs.writeFileSync(d+"args",JSON.stringify(process.argv.slice(2)));const input=fs.readFileSync(0);fs.writeFileSync(d+"stdin",input);process.stderr.write("PRIVATE "+input);process.stdout.write(fs.readFileSync(d+"answer"));process.exitCode=${code};\n`,
   );
   chmodSync(file, 0o755);
 }
@@ -85,6 +85,13 @@ describe.each(["claude", "chatgpt"] as const)("translation through %s", (assista
     expect(r.done.size).toBe(0);
     expect(r.failed).toEqual([]); // not the lines' fault: they are asked for again next run
     expect(r.lines).toEqual([expect.stringMatching(/^batch failed: /)]);
+  });
+
+  it.each([["that failed", 1], ["that is not JSON", 0]])("never logs the text of an answer %s", async (_what, code) => {
+    answers("PRIVATE-TEXT and more of it", code);
+    const { lines } = await translate(assistant);
+    expect(lines).toHaveLength(1);
+    expect(lines.join()).not.toContain("PRIVATE");
   });
 
   it("says so when the command is not installed", async () => {

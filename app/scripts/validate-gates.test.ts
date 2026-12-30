@@ -47,7 +47,8 @@ const realNpm = (script: string, ...args: string[]) => {
   const r = spawnSync("npm", ["run", "--silent", script, ...(args.length ? ["--", ...args] : [])], {
     cwd: APP,
     // TRANSLATE_ALWAYS: this trip's LANGUAGES is English only, and the translation step otherwise exits at once.
-    env: { ...process.env, TRIP_REPO: tmp, CONTENT_OUT: out, TRANSLATE_ALWAYS: "1" },
+    // ASSISTANT: one that cannot translate, so the step with nothing to send is seen not to need it.
+    env: { ...process.env, TRIP_REPO: tmp, CONTENT_OUT: out, TRANSLATE_ALWAYS: "1", ASSISTANT: "gemini" },
     encoding: "utf8",
   });
   return { ok: r.status === 0, text: `${r.stdout}${r.stderr}` };
