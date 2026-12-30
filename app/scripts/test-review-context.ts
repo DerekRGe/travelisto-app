@@ -10,14 +10,18 @@ import path from "node:path";
 import { resolveSpecifier, scanImports } from "./import-scan.ts";
 import { type ChangedFile, findWeakened, isTestFile } from "./test-weakened.ts";
 
-/** The one size cap: characters of diff and source together. Over it, no model is called. */
+/**
+ * The one size cap: characters of diff and source together. Over it, code the change
+ * touched goes as its diff, and whole files are left out and named, the least telling first: code it did not touch, then code it did, then
+ * the tests themselves. The tests' diffs are never cut: when they alone are over, no model is called.
+ */
 export const MAX_INPUT_CHARS = 200_000;
 
 export type Block = { label: "diff" | "test at head" | "source" | "note"; path: string; text: string };
 export type Material =
   | { kind: "not-needed" }
   | { kind: "too-large"; chars: number }
-  | { kind: "ok"; blocks: Block[]; chars: number; stepUp: string[]; /** For a browser journey, which reaches the app over HTTP and imports little of it: the change's app and Worker files, as path and blob id. Not sent to the model; a later push that alters one makes the review stale (V.10). */ reaches: string[] };
+  | { kind: "ok"; blocks: Block[]; chars: number; stepUp: string[]; /** Read for this change but not sent, for size: path and blob id. */ leftOut: string[]; /** For a browser journey, which reaches the app over HTTP and imports little of it: the change's app and Worker files, as path and blob id. Not sent to the model; a later push that alters one makes the review stale (V.10). */ reaches: string[] };
 
 const SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const SIGN_IN = /sign-?in|sign-?up|auth|member|invit|session|otp|account|passkey/i;
@@ -95,6 +99,13 @@ export function importsOf(file: string, source: string, tree: ReadonlyMap<string
   return [...found];
 }
 
+/** Kept free for the notes when files are left out. */
+const noteRoom = (cap: number): number => Math.min(6_000, cap / 10);
+const leftOutNote = (files: string[]): string => {
+  const named = files.slice(0, 40).map((f) => f.slice(0, f.lastIndexOf(" ")).slice(0, 120));
+  return `These files were not sent whole (a changed one may be above as its diff), because the change is large. Do not report what only they could answer.\n${named.join("\n")}${files.length > named.length ? `\nand ${files.length - named.length} more` : ""}`;
+};
+
 export function gather(repo: string, base: string, head: string, cap = MAX_INPUT_CHARS): Material {
   for (const id of [base, head]) {
     if (!SHA.test(id)) throw new Error("base and head must be full commit ids (40 or 64 hex characters)");
@@ -114,9 +125,14 @@ export function gather(repo: string, base: string, head: string, cap = MAX_INPUT
     if (chars > cap) throw TOO_BIG;
     blocks.push({ label, path: file, text });
   };
+  /** A note is a help, never a reason to refuse: `leftOut` and `stepUp` hold what it says. */
+  const addNote = (file: string, text: string): void => {
+    if (chars + text.length <= cap) add("note", file, text);
+  };
+  const sizeOf = (entry: Entry): number => Number(git(repo, ["cat-file", "-s", entry.oid]));
   const checkSize = (entry: Entry): void => {
     // The size is checked before the read, so a huge file is never loaded. A UTF-8 character is at most 4 bytes.
-    const size = Number(git(repo, ["cat-file", "-s", entry.oid]));
+    const size = sizeOf(entry);
     if (size > cap * 4) {
       chars += size;
       throw TOO_BIG;
@@ -131,6 +147,7 @@ export function gather(repo: string, base: string, head: string, cap = MAX_INPUT
     const changedFiles: ChangedFile[] = [];
     const sources = new Set<string>();
     const shown = new Set<string>();
+    const whole: { label: "test at head" | "source"; file: string; text: string; oid: string; rank: number }[] = [];
     let core = false;
     for (const c of tests) {
       const now = c.status === "removed" ? undefined : headTree.get(c.file);
@@ -152,16 +169,36 @@ export function gather(repo: string, base: string, head: string, cap = MAX_INPUT
       const headText = now ? read(now) : "";
       const baseText = before ? read(before) : "";
       // An added file is whole in its diff already.
-      if (now && c.status !== "added") add("test at head", c.file, headText);
+      if (now && c.status !== "added") whole.push({ label: "test at head", file: c.file, text: headText, oid: now.oid, rank: 0 });
       if (c.file.startsWith("app/e2e/") && /@core\b/.test(`${headText}\n${baseText}`)) core = true;
       // The old imports too: an assertion that was dropped may have been the only use of a module.
       for (const text of [headText, baseText]) for (const s of importsOf(c.file, text, headTree)) sources.add(s);
     }
+    const tooBig: string[] = [];
+    const touched = new Set(changes.map((c) => c.file));
     for (const file of [...sources].sort()) {
       const entry = headTree.get(file);
       if (shown.has(file) || !isRegular(entry)) continue;
-      add("source", file, read(entry));
+      if (sizeOf(entry) > cap * 4) tooBig.push(`${file} ${entry.oid}`);
+      else whole.push({ label: "source", file, text: read(entry), oid: entry.oid, rank: touched.has(file) ? 1 : 2 });
     }
+    // Everything, in the order it was found, when it fits. Else the most telling first, small before large, as many as fit.
+    const leftOut = [...tooBig];
+    const fits = tooBig.length === 0 && whole.reduce((n, w) => n + w.text.length, chars) <= cap;
+    if (!fits) {
+      for (const w of whole.filter((x) => x.rank === 1)) {
+        const diff = git(repo, ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--text", "-M", "-U10", from, head, "--", w.file]);
+        if (chars + diff.length <= cap - noteRoom(cap)) add("diff", w.file, diff);
+      }
+    }
+    const room = cap - chars - noteRoom(cap);
+    let taken = 0;
+    const kept = new Set(fits ? whole : [...whole].sort((x, y) => x.rank - y.rank || x.text.length - y.text.length).filter((w) => taken + w.text.length <= room && ((taken += w.text.length), true)));
+    for (const w of whole) {
+      if (kept.has(w)) add(w.label, w.file, w.text);
+      else leftOut.push(`${w.file} ${w.oid}`);
+    }
+    if (leftOut.length) addNote("(left out for size)", leftOutNote(leftOut));
 
     const paths = changes.flatMap((c) => (c.previous ? [c.previous, c.file] : [c.file]));
     const weakened = findWeakened(changedFiles);
@@ -171,10 +208,10 @@ export function gather(repo: string, base: string, head: string, cap = MAX_INPUT
       ...(paths.some((p) => MONEY.test(p)) ? ["touches money"] : []),
       ...(weakened.length ? ["weakens a test"] : []),
     ];
-    if (weakened.length) add("note", "(automated count)", weakened.map((w) => `${w.file}: ${w.reasons.join("; ")}`).join("\n"));
+    if (weakened.length) addNote("(automated count)", weakened.map((w) => `${w.file}: ${w.reasons.join("; ")}`).join("\n"));
     const journey = tests.some((c) => /^app\/e2e\//.test(c.file) || (c.previous !== undefined && /^app\/e2e\//.test(c.previous)));
     const reaches = journey ? [...new Set(paths)].filter((p) => /^app\/(src|worker|migrations)\//.test(p) && !isTestPath(p)).sort().map((p) => `${p} ${headTree.get(p)?.oid ?? "removed"}`) : [];
-    return { kind: "ok", blocks, chars, stepUp, reaches };
+    return { kind: "ok", blocks, chars, stepUp, leftOut, reaches };
   } catch (error) {
     if (error === TOO_BIG) return { kind: "too-large", chars };
     if ((error as NodeJS.ErrnoException).code === "ENOBUFS") return { kind: "too-large", chars };

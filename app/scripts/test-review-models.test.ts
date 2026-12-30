@@ -233,5 +233,5 @@ describe("the benchmark compares two models (V.9's command, against a stand-in)"
     expect(totals).toHaveLength(2);
     expect(totals[0]).toMatch(new RegExp(`^gemini-4-hydrogen \\(medium\\): caught 0 of ${expected}; cost \\$0\\.\\d{4}$`));
     expect(totals[1]).toMatch(new RegExp(`^gemini-4-carbon \\(medium\\): caught 0 of ${expected}; cost \\$0\\.\\d{4}$`));
-  });
+  }, 30_000); // makes a git repository for every case, twice: over 5 s on a busy machine
 });

@@ -98,7 +98,7 @@ Without it the gate fails and shows this example. The body is read fresh, so add
 
 ### A second opinion on your tests
 
-A pull request that changes tests gets a **Test review** status that stays pending. Where this repository has the review turned on, a model reads the tests once the maintainer asks for it, when the pull request is ready. You pay nothing and you cannot start it: a label counts only when an approver puts it on. You have nothing to do but wait, and fix a `blocker` if the review finds one. A push after the review that changes what it read makes it stale, and the maintainer decides whether to ask again. Where the review is off, the status passes as "not configured". What each status means: [docs/development/testing.md](docs/development/testing.md#the-second-opinion).
+A pull request that changes tests gets a **Test review** status that stays pending. Where this repository has the review turned on, a model reads the tests once the maintainer asks for it, when the pull request is ready (the maintainer's own start by themselves). You pay nothing and you cannot start it: a label counts only when an approver puts it on. You have nothing to do but wait, and fix a `blocker` if the review finds one. A push after the review that changes what it read makes it stale, and the maintainer decides whether to ask again. Where the review is off, the status passes as "not configured". What each status means: [docs/development/testing.md](docs/development/testing.md#the-second-opinion).
 
 ## Reporting a problem
 

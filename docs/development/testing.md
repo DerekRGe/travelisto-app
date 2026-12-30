@@ -144,14 +144,15 @@ It has run on GitHub since 2026-12-30, through Copilot: waiting and stale called
 
 ### When it runs
 
-- `.github/workflows/test-review.yml` sets the commit status **Test review** on each pull request into the default branch, after its "Pull request checks" run. That calls no model.
-- A paid review runs only when an approver puts the `test-review` label on. The review is of the head commit at that moment. The label is then taken off. One label buys one review.
-- A pull request gets `TEST_REVIEW_MAX` paid reviews (2). After a push, an approver puts the label on again.
+- `.github/workflows/test-review.yml` sets the commit status **Test review** on each pull request into the default branch, after its "Pull request checks" run. Setting it calls no model.
+- **By itself.** With `TEST_REVIEW_DAILY` above 0, a review starts when a commit's "Pull request checks" end green, if an approver opened the pull request from a branch of the repository itself. After a push that changes what was read, the next one starts the same way.
+- **By label.** On any other pull request (a fork's, or another person's), or where `TEST_REVIEW_DAILY` is unset, an approver puts `test-review` on. The review is of the head commit at that moment. The label is then taken off. One label buys one review.
+- **The limits.** A pull request gets `TEST_REVIEW_MAX` paid reviews (2), however they start. `TEST_REVIEW_DAILY` is for the whole repository and the UTC day. Labelled reviews count towards it, but a label is never refused because the day is full.
 - An approver is a login in `TEST_REVIEW_APPROVERS`, or the repository's owner when that is unset. Anyone else's label is ignored.
 - It reads the pull request's head as text and never runs it. The script, the prompt and the model list are the default branch's.
 - Claude Code cannot put either label on: `.claude/hooks/paid-review-guard.sh` refuses the command.
 
-A test change is a change to a test file, a test helper, a mock, a browser journey or a test runner's settings. The review reads the diff of those, the changed tests at the head, and the source files they import. Over 200,000 characters it calls nothing.
+A test change is a change to a test file, a test helper, a mock, a browser journey or a test runner's settings. The review reads the diff of those, the changed tests at the head, and the source files they import, up to 200,000 characters. A larger change is sent in part: the tests' diffs always, then the diffs of the code it changed, then as many whole files as fit. The comment says how many were left out. When the tests' diffs alone are over the limit, no model is called.
 
 ### What the status says
 
@@ -160,13 +161,15 @@ A test change is a change to a test file, a test helper, a mock, a browser journ
 | Not configured | passes | Nothing. `TEST_REVIEW_PROVIDER` is unset or `off` |
 | Not needed | passes | Nothing. No test changed (docs, Dependabot's package updates) |
 | Waiting for the maintainer | pending | When the pull request is ready, an approver puts `test-review` on |
+| Waiting: a review starts by itself | pending | Get the checks green |
+| Paid reviews used today | pending | Re-run the commit's checks after 00:00 UTC, or an approver puts `test-review` on |
 | Reviewing | pending | Wait |
 | Reviewed, no blocker | passes | Read the comment. A `should-fix` or a `note` does not hold the merge |
-| Blocker findings | fails | Fix and put `test-review` on again, or waive |
-| Stale | pending | Something the reviewer read has changed. Put `test-review` on again |
-| Gave no answer | fails | Read the comment for why. Put `test-review` on again, or waive |
+| Blocker findings | fails | Fix and push. Where reviews do not start by themselves, put `test-review` on again. Or waive |
+| Stale | pending | Something the reviewer read has changed. The status says whether a review starts by itself or needs `test-review` again |
+| Gave no answer | fails | Read the comment for why. Re-run the checks (where reviews start by themselves) or put `test-review` on again, or waive |
 | Paid reviews used | fails | No more reviews run, also after a later push. Only the waiver clears it |
-| Too large to review | fails | Review by hand, then waive |
+| Too large to review (the tests' diffs alone are over the limit) | fails | Review by hand, then waive |
 | Waived | passes | Nothing |
 | `TEST_REVIEW_PROVIDER` must be off, copilot or gemini | fails | Correct the variable, then re-run the job |
 | Could not be worked out | error | Re-run the job (Actions, Test review) |

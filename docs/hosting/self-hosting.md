@@ -317,7 +317,7 @@ The workflows run from your repository's default branch, so that branch must hol
    gh variable set TEST_REVIEW_APPROVERS --body "login1,login2" --repo you/your-copy
    ```
 
-5. **Set the limit**, if 2 paid reviews a pull request is not what you want: `gh variable set TEST_REVIEW_MAX --body 2 --repo you/your-copy`.
+5. **Set the limit**, if 2 paid reviews a pull request is not what you want: `gh variable set TEST_REVIEW_MAX --body 2 --repo you/your-copy`. **To have reviews of your own pull requests start by themselves**, set how many a day you will pay for: `gh variable set TEST_REVIEW_DAILY --body 20 --repo you/your-copy`. Without it, every review waits for the label.
 6. **Know the cost.** One review is one request. At the prices in `test-review/models.json`, a Gemini review of the largest change allowed is roughly US$0.35, or US$0.85 stepped up (worked out from the size and output caps, not measured). Costs show in each review's comment as an estimate. The bill is in Google AI Studio's and Google Cloud's billing for `gemini`, and in GitHub's [AI usage](https://github.com/settings/billing) for `copilot` ([how to read it](https://docs.github.com/en/copilot/how-tos/manage-and-track-spending/monitor-ai-usage)). The workflows use GitHub's runners ([runners.md](runners.md#the-test-reviews-runner)).
 7. **Make the two labels.**
 
@@ -327,7 +327,7 @@ The workflows run from your repository's default branch, so that branch must hol
    ```
 
 8. **Turn it on.** `gh variable set TEST_REVIEW_PROVIDER --body gemini --repo you/your-copy` (or `copilot`).
-9. **Try it.** Open a pull request that changes a test. Its **Test review** status should say it is waiting. Put `test-review` on and read the comment.
+9. **Try it.** Open a pull request that changes a test. Its **Test review** status should say it is waiting. Put `test-review` on (or, with `TEST_REVIEW_DAILY` set, wait for green checks) and read the comment.
 10. **Only then, if you want the status required**, from `app/`: `npm run github:apply -- --repo you/your-copy`. A required status that nothing sets blocks every merge, so do not run it before you have seen **Test review** on a pull request. The command also applies the rest of `.github/settings/` (the `main` ruleset with `PR gate`, the labels, the `production` environment, the approval of outside runs): [deploy-pipeline.md](deploy-pipeline.md) section 3.
 
 **To turn it off** without blocking merges, set `gh variable set TEST_REVIEW_PROVIDER --body off --repo you/your-copy`. The status then passes as "not configured". A pull request already open keeps its old status until its checks run again: push, or re-run its "Pull request checks" run. Do not disable or delete the workflow while the status is required. If you must, first take `Test review` out of the ruleset (Settings, Rules).

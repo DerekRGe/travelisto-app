@@ -113,5 +113,6 @@ These are not Worker settings either. They are your repository's Actions variabl
 - `TEST_REVIEW_PROVIDER` (variable): `off`, `gemini` or `copilot`. Unset: `off`. Any other value fails the **Test review** status. It also turns on the monthly look for new models.
 - `TEST_REVIEW_APPROVERS` (variable, optional): logins, apart by commas or spaces, whose label starts or waives a review. Unset: the repository's owner.
 - `TEST_REVIEW_MAX` (variable, optional): paid reviews for one pull request. Unset, or not a number of one or two digits: 2.
+- `TEST_REVIEW_DAILY` (variable, optional): how many paid reviews a day (UTC) may start by themselves, once a commit's checks are green, on an approver's own pull requests. Every paid review of the day counts. Unset, 0, or not a number of one to three digits: none, so each review needs a label.
 - `GEMINI_API_KEY` (secret): the Google AI Studio key, for `gemini`. It is a separate copy from the routine environment's key of the same name, above.
 - `COPILOT_GITHUB_TOKEN` (secret): a fine-grained token with Copilot Requests, for `copilot`.

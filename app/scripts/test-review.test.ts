@@ -143,8 +143,50 @@ describe("what the review reads", () => {
 
   it("counts a source file against the cap too", async () => {
     const where = change({ "app/src/lib/sum.ts": `${SUM}//${"x".repeat(5000)}\n` }, { "app/src/pages/sum.test.ts": testOf("") });
-    expect(gather(where.repo, where.base, where.head, 2000).kind).toBe("too-large");
-    expect(gather(where.repo, where.base, where.head, 20_000).kind).toBe("ok");
+    const tight = gather(where.repo, where.base, where.head, 2000);
+    expect(tight.kind === "ok" && tight.leftOut).toEqual([expect.stringMatching(/^app\/src\/lib\/sum\.ts [0-9a-f]{40}$/)]);
+    const roomy = gather(where.repo, where.base, where.head, 20_000);
+    expect(roomy.kind === "ok" && roomy.leftOut).toEqual([]);
+  });
+
+  it("reviews on the tests' diffs alone when they leave no room for even a note", async () => {
+    const where = change({ "app/src/lib/sum.ts": `${SUM}//${"x".repeat(5000)}\n` }, { "app/src/lib/sum.test.ts": testOf("") });
+    const full = gather(where.repo, where.base, where.head);
+    const diffs = full.kind === "ok" ? full.blocks.filter((b) => b.label === "diff").reduce((n, b) => n + b.text.length, 0) : 0;
+    const { provider, asked } = standIn();
+    expect((await run(where, provider, { cap: diffs + 5 })).leftOut).toBe(1);
+    expect(asked).toHaveLength(1);
+    expect((await run(where, provider, { cap: diffs - 1 })).status).toBe("too-large");
+    expect(asked).toHaveLength(1);
+  });
+
+  it("over the cap, keeps the tests' diffs, then the tests, then changed code, and names what it left out", async () => {
+    const pad = (n: number) => `//${"x".repeat(n)}\n`;
+    const lines = `// ${"x".repeat(36)}\n`.repeat(110);
+    const test = (body: string) => `import { a } from "./touched";\nimport { b } from "./untouched";\n${body}${pad(3000)}`;
+    const where = change(
+      { "app/src/lib/touched.ts": `export const a = 1;\n${lines}`, "app/src/lib/untouched.ts": `export const b = 1;\n${pad(3900)}`, "app/src/lib/x.test.ts": test("") },
+      { "app/src/lib/touched.ts": `export const a = 2;\n${lines}`, "app/src/lib/x.test.ts": test("it('x', () => {});\n") },
+    );
+    const full = gather(where.repo, where.base, where.head);
+    if (full.kind !== "ok") throw new Error(full.kind);
+    expect(full.leftOut).toEqual([]);
+    const material = gather(where.repo, where.base, where.head, full.chars - 1);
+    if (material.kind !== "ok") throw new Error(material.kind);
+    expect(material.chars).toBeLessThan(full.chars);
+    // The untouched file goes, though it is the smaller of the two.
+    expect(material.leftOut).toEqual([expect.stringMatching(/^app\/src\/lib\/untouched\.ts [0-9a-f]{40}$/)]);
+    expect(material.blocks.map((b) => [b.label, b.path])).toEqual([
+      ["diff", "app/src/lib/x.test.ts"],
+      ["diff", "app/src/lib/touched.ts"],
+      ["test at head", "app/src/lib/x.test.ts"],
+      ["source", "app/src/lib/touched.ts"],
+      ["note", "(left out for size)"],
+    ]);
+    expect(material.blocks[1].text).toContain("+export const a = 2;");
+    expect(material.blocks[4].text).toContain("app/src/lib/untouched.ts");
+    const { provider } = standIn();
+    expect(renderComment(await run(where, provider, { cap: full.chars - 1 }))).toContain("The change is large: 1 file(s)");
   });
 });
 

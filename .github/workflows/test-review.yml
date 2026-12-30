@@ -1,21 +1,24 @@
 # Test review: sets the commit status **Test review** on every pull request into the default branch, and runs a paid review by
-# a model of another family when an approver asks for one (roadmap V.10; docs/decisions.md, 2026-12-18).
+# a model of another family when an approver asks for one (roadmap V.10; docs/decisions.md, 2026-12-18) or, up to TEST_REVIEW_DAILY
+# a day, by itself on an approver's own pull request (V.15; docs/decisions.md, 2026-12-30).
 #
 #   "Pull request checks" ends (a push, an open, a label taken off) ┐
 #   "Test review label" ends (a review label put on)                ┴▶ decide ─▶ review ─▶ finish
-#                                                                      always    only on an approver's label
+#                                                                      always    an approver's label, or green checks on
+#                                                                                an approver's own pull request
 #
 #   status                  state     when
 #   not configured          success   TEST_REVIEW_PROVIDER is unset or `off`; nothing is fetched and no secret is needed
 #   not needed              success   no test changed (docs, Dependabot's package updates)
-#   waiting                 pending   tests changed and nobody has asked for a review
+#   waiting                 pending   tests changed: nobody has asked for a review, or the checks are not green yet
+#   day full                pending   TEST_REVIEW_DAILY reviews used today: re-run the checks tomorrow, or an approver's label
 #   reviewing               pending   a paid review is running
 #   passed                  success   reviewed: no findings, or none a `blocker`
 #   findings                failure   a `blocker`: fix and ask again, or waive
 #   stale                   pending   since the review, a push changed the tests or the code they test
 #   failed                  failure   a review ended without an answer
 #   refused                 failure   TEST_REVIEW_MAX (2) paid reviews used: only `test-review-waived` clears it
-#   too large               failure   over the size cap: review by hand, then waive
+#   too large               failure   the tests' diffs alone are over the size cap: review by hand, then waive
 #   waived                  success   an approver put `test-review-waived` on this very commit
 #   misconfigured, broken   failure, error   a wrong TEST_REVIEW_PROVIDER, or GitHub or git failed: re-run the job
 #
@@ -98,6 +101,7 @@ jobs:
           TEST_REVIEW_PROVIDER: ${{ vars.TEST_REVIEW_PROVIDER }}
           TEST_REVIEW_APPROVERS: ${{ vars.TEST_REVIEW_APPROVERS }}
           TEST_REVIEW_MAX: ${{ vars.TEST_REVIEW_MAX }}
+          TEST_REVIEW_DAILY: ${{ vars.TEST_REVIEW_DAILY }}
         run: node app/scripts/test-review-gate.ts decide
 
   # The only job with the provider's key. It can write nothing.
@@ -139,6 +143,7 @@ jobs:
           CLAIM: ${{ needs.decide.outputs.claim }}
           RESULT: ${{ runner.temp }}/test-review-result.json
           AUTHOR: ${{ runner.temp }}/test-review-author.json
+          TEST_REVIEW_DAILY: ${{ vars.TEST_REVIEW_DAILY }}
         run: node app/scripts/test-review-gate.ts confirm
       # GitHub's own release file, one executable, by version and SHA-256 (docs.github.com: Installing GitHub Copilot CLI, "Download
       # from GitHub.com"). Not npm: no package script runs. To update: a release's SHA256SUMS.txt, copilot-linux-x64.tar.gz.
