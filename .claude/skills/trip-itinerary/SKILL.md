@@ -35,7 +35,7 @@ Commands run from `app/` on a claimed run (`.claude/skills/trip-README.md`, whic
 - **Shopping is a block**: one stop with `time`, `end` and `refs` (shops within a short walk of each other), never a time per shop.
 - A stop's row must exist (`plan add …`), and its `date` must be a day that has it. Every new sight, meal or activity gets a row; anything dropped from the plan is rejected, not deleted.
 - The day's text is optional and holds only what the stops do not: tips, a backup plan for bad weather, booking needs.
-- **Today and tomorrow change in the app.** Travelers edit days directly within the group rule (`group_rules.stop_edits`); triage writes those edits back. Do not undo or "correct" them.
+- **Travelers change days on the day itself.** Its title, summary and any stop, within the group rule (`group_rules.stop_edits`), past days included, live at once. `plan day <date>` prints the draft's day, and beside it the changes that are live and not in it yet: plan around them, and do not undo, "correct" or copy them in. The app writes them into the plan once the day is over.
 
 ## Photos
 

@@ -80,7 +80,7 @@ export const dayChangeWrite = defineWrite<DayChange, { edits: StopEdit[]; marks:
     for (const e of a.edits ?? []) s = withRow(s, { ...e, set_by: user, set_at: stamp() });
     return withMarks(s, a.marks ?? [], user);
   },
-  send: (a, key) => api("POST", "/api/stops/changes", { edits: (a.edits ?? []).map(body), undo: a.undo ?? [], redo: (a.redo ?? []).map((e) => e.id), marks: a.marks ?? [] }, writeHeaders(key)),
+  send: (a, key) => api("POST", "/api/stops/changes", { edits: (a.edits || []).map(body), undo: a.undo ?? [], redo: (a.redo || []).map((e) => e.id), marks: a.marks ?? [] }, writeHeaders(key)),
   // The stop (or the day's own words): a later change of the same one waits behind this one when it is set aside.
   entity: (a) => {
     const e = a.edits?.[0];

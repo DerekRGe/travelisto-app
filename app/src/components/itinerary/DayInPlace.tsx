@@ -8,7 +8,7 @@
  *   <DayHistory date name />                            // who changed what and when, and putting one change back
  */
 import clsx from "clsx";
-import { Plus } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useMemo, useState } from "react";
 import { Dialog, DialogCancel, useDirtyForm } from "@/components/Dialog";
 import { Segmented } from "@/components/ui/Segmented";
@@ -210,8 +210,8 @@ export function EditStopDialog({ view: v, date, onClose, onDrop }: { view: StopV
           <span className="mt-1 block text-meta font-normal text-ink-3">{t.itinerary.edits.noteForUsHint}</span>
         </label>
         {!more ? (
-          <button type="button" className="btn btn-ghost -ml-2 min-h-11 text-left whitespace-normal" aria-expanded={false} onClick={() => setMore(true)}>
-            {travelers.length > 1 ? w().more : w().moreAlone}
+          <button type="button" className="btn btn-ghost -ml-4 min-h-11 text-left whitespace-normal" aria-expanded={false} onClick={() => setMore(true)}>
+            <ChevronDown size={16} className="shrink-0" aria-hidden /> {travelers.length > 1 ? w().more : w().moreAlone}
           </button>
         ) : (
           <>
@@ -274,7 +274,7 @@ export function EditStopDialog({ view: v, date, onClose, onDrop }: { view: StopV
         <div className="border-t border-line pt-3">
           <button
             type="button"
-            className="btn btn-ghost -ml-2 min-h-11"
+            className="btn btn-ghost -ml-4 min-h-11"
             onClick={() => {
               onClose();
               onDrop();
@@ -315,7 +315,7 @@ export function QuickAddStop({ date, time: suggested, onList }: { date: string; 
   };
   return (
     <form onSubmit={submit} onKeyDown={(ev) => ev.key === "Escape" && setOpen(false)} className="card space-y-3 p-4" aria-label={t.itinerary.edits.add}>
-      <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_8.75rem] gap-3">
         <label className={LABEL}>
           {w().what}
           {/* biome-ignore lint/a11y/noAutofocus: opened by a tap on "Add a stop" */}

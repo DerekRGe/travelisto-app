@@ -588,7 +588,7 @@ export default function DayPage() {
             </div>
           </div>
         )}
-        <div className="mt-3 flex flex-wrap items-center gap-2 pl-12">
+        <div className={clsx("mt-3 flex flex-wrap items-center gap-2", here ? "-ml-2 sm:ml-0 sm:pl-10" : "pl-12")}>
           {!here && editing && canEdit && (
             <button type="button" onClick={() => openAdd(live.length - 1)} className="btn btn-secondary btn-sm min-h-11">
               <Plus size={14} aria-hidden className="text-accent" /> {t.itinerary.edits.add}

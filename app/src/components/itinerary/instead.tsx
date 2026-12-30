@@ -81,7 +81,7 @@ function InsteadForm({ stop, date, onClose }: { stop: MissedStop; date: string; 
   const box = useRef<HTMLFormElement>(null);
   useEffect(() => {
     // In braces: newer browsers give back a promise, and React would call it as this effect's clean-up.
-    box.current?.scrollIntoView?.({ block: "nearest" });
+    box.current?.scrollIntoView?.({ block: "center" });
   }, []);
   const near = useMemo(() => {
     const here = stop.ref ? index.get(stop.ref) : undefined;
@@ -148,7 +148,7 @@ function InsteadForm({ stop, date, onClose }: { stop: MissedStop; date: string; 
           </>
         )
       )}
-      <button type="button" className="btn btn-ghost mt-1 -ml-2 min-h-11" onClick={onClose}>
+      <button type="button" className="btn btn-ghost mt-1 -ml-4 min-h-11" onClick={onClose}>
         {w().insteadNo}
       </button>
     </form>

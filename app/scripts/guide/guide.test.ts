@@ -47,7 +47,7 @@ describe("the flow format", () => {
     });
 
     it("cover the flows the guide promises, a photo and the trip's life from creation included", () => {
-      expect(FLOWS.map((f) => f.id).sort()).toEqual(["add-event", "add-idea", "add-photo", "add-restaurant", "answer-proposal", "log-booking", "question-about-idea", "trip-life"]);
+      expect(FLOWS.map((f) => f.id).sort()).toEqual(["add-event", "add-idea", "add-photo", "add-restaurant", "answer-proposal", "change-day", "log-booking", "question-about-idea", "trip-life"]);
       const life = FLOWS.find((f) => f.id === "trip-life")?.steps.map((s) => s.id) ?? [];
       // Creating the trip from the portal's New trip form comes before the four phases, and each phase is shown.
       expect(life.indexOf("create-trip")).toBeGreaterThanOrEqual(0);

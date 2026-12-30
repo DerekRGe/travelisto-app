@@ -49,7 +49,7 @@ export const addEvent: Flow = {
       id: "on-the-day",
       lane: "app",
       label: "Puts it on the day at once",
-      words: "The app makes the same change as Edit day's typed-in stop. The event is on the day for everyone with its time and the address as typed, though not on the map yet: it has no pin.",
+      words: "The app makes the same change as Add a stop on the day itself. The event is on the day for everyone with its time and the address as typed, though not on the map yet: it has no pin.",
       screenshot: true,
       caption: "The day, with the event",
       action: async ({ page }) => {
