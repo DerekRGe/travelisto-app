@@ -489,6 +489,9 @@ export function registerTriageRoutes(app: App) {
       bookingAcks.push(a);
       stmts.push(bookingSyncedStatement(tripData(), a.id, a.version, ts));
     }
+    const emailAcks: { id: string; at: number }[] = [];
+    // An email an owner finished by hand while this run held the trip (roadmap G.11) stays as they left it: no booking, no result, no
+    // filed tickets. Each statement asks that itself, in one batch, so it holds whenever the owner's tap lands.
     for (const e of d.emails_synced ?? []) {
       const bookings = emailBookings.get(e.id);
       if (bookings) {
@@ -496,14 +499,15 @@ export function registerTriageRoutes(app: App) {
         const email = await tripData().prepare("SELECT user_id FROM inbound_emails WHERE id=? AND synced_at IS NULL").bind(e.id).first<{ user_id: string }>();
         if (email)
           for (const booking of bookings) {
-            const { b, stmt } = await prepareBooking(c.env, booking, asPersonId(email.user_id));
+            const { b, stmt } = await prepareBooking(c.env, booking, asPersonId(email.user_id), { waitingEmail: e.id });
             stmts.push(stmt, tripData().prepare("UPDATE booking_reports SET synced_at=? WHERE id=?").bind(ts, b.id));
           }
       }
       // Logged: drop the email body, keep only the subject and what was done with it.
-      stmts.push(tripData().prepare("UPDATE inbound_emails SET synced_at=?, result=?, body=NULL, target_id=COALESCE(?,target_id) WHERE id=?").bind(ts, e.result, e.target_id ?? null, e.id));
+      emailAcks.push({ id: e.id, at: stmts.length });
+      stmts.push(tripData().prepare("UPDATE inbound_emails SET synced_at=?, result=?, body=NULL, target_id=COALESCE(?,target_id) WHERE id=? AND finished_by_hand IS NULL").bind(ts, e.result, e.target_id ?? null, e.id));
       // The tickets stay: file them under the booked item so they show on its card.
-      if (e.target_id) stmts.push(tripData().prepare("UPDATE attachments SET target_id=? WHERE email_id=? AND target_id IS NULL").bind(e.target_id, e.id));
+      if (e.target_id) stmts.push(tripData().prepare("UPDATE attachments SET target_id=?1 WHERE email_id=?2 AND target_id IS NULL AND NOT EXISTS (SELECT 1 FROM inbound_emails WHERE id=?2 AND finished_by_hand IS NOT NULL)").bind(e.target_id, e.id));
     }
     const orderAcks: { date: string; at: number }[] = [];
     for (const a of d.stop_orders_applied ?? []) {
@@ -516,17 +520,19 @@ export function registerTriageRoutes(app: App) {
     const bookings_unmatched = bookingAcks.filter((a) => !results[a.at]?.meta.changes).map(({ id, version }) => ({ id, version }));
     // Backlog ids that matched no item (a typo or a wrong id): the item is still waiting.
     const backlog_unmatched = backlogAcks.filter((a) => !results[a.at]?.meta.changes).map((a) => a.id);
+    // Emails that matched nothing: an owner finished it by hand meanwhile, or a wrong id. Nothing of it was recorded.
+    const emails_unmatched = emailAcks.filter((a) => !results[a.at]?.meta.changes).map((a) => a.id);
     // Orders that matched nothing: someone moved a stop again after triage read it (or a wrong date). Triage re-reads it next run.
     const stop_orders_unmatched = orderAcks.filter((a) => !results[a.at]?.meta.changes).map((a) => a.date);
     // What this ack changed, so the run can see a count it didn't expect (0 items after closing one).
     const counts = {
       backlog: backlogAcks.length - backlog_unmatched.length,
       bookings: bookingAcks.length - bookings_unmatched.length,
-      emails: d.emails_synced?.length ?? 0,
+      emails: emailAcks.length - emails_unmatched.length,
       stop_orders: orderAcks.length - stop_orders_unmatched.length,
     };
     c.executionCtx.waitUntil(notifyAckedIdeas(c.env, backlogAcks.filter((a) => results[a.at]?.meta.changes).map((a) => a.id)));
-    return c.json({ ok: true, counts, bookings_unmatched, backlog_unmatched, stop_orders_unmatched });
+    return c.json({ ok: true, counts, bookings_unmatched, backlog_unmatched, emails_unmatched, stop_orders_unmatched });
   });
 
   // Every vote (★ first choice = 2, up = 1, down = -1), so triage can see what people starred in the app.

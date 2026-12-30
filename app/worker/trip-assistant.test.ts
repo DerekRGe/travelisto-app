@@ -125,6 +125,59 @@ describe("two trips on one copy, the assistant on for one and off for the other"
     expect(ctx.status).toBe(200);
   });
 
+  it("gives no run to a claim that was under way when the owner turned it off", async () => {
+    await choose(false);
+    const hold = h.hold(/INSERT INTO meta \(key,value,updated_at\) VALUES \('triage_lock'/);
+    const pending = claim("beta");
+    await hold.reached;
+    expect((await choose(true)).status).toBe(200);
+    hold.release();
+    expect((await pending).status).toBe(409);
+    expect(await h.tripDbFor("beta").prepare("SELECT value FROM meta WHERE key='triage_lock'").first()).toBeNull();
+    expect((await h.db.prepare("SELECT COUNT(*) AS n FROM agent_runs").first<{ n: number }>())!.n).toBe(0);
+  });
+
+  describe("an email the owner finishes by hand while a run still holds the trip", () => {
+    const finish = () => h.call("POST", "/api/emails/em-1/done", undefined, BETA_OWNER);
+    let ack: () => ReturnType<Harness["call"]>;
+    beforeEach(async () => {
+      const beta = h.tripDbFor("beta");
+      await beta.prepare("INSERT INTO inbound_emails (id,user_id,subject,body,attachments,received_at) VALUES ('em-1','seed-blair','Your stay','x','[]','2026-12-20T09:00:00Z')").run();
+      await beta.prepare("INSERT INTO attachments (id,email_id,user_id,filename,content_type,size,r2_key,created_at) VALUES ('at-1','em-1','seed-blair','stay.pdf','application/pdf',1,'k','2026-12-20T09:00:00Z')").run();
+      await choose(false);
+      const run = await claim("beta");
+      await choose(true);
+      const body = { emails_synced: [{ id: "em-1", result: "Logged by the run", target_id: "h-1", booking: { provider: "Trip.com", cost: 500, currency: "AUD", paid_on: "2026-12-20" } }] };
+      ack = () => h.call("POST", "/api/triage/ack", body, { host: BETA, headers: { authorization: `Bearer ${run.json.token}` } });
+    });
+    const leftAlone = async (r: Awaited<ReturnType<typeof ack>>) => {
+      expect(r.status, r.text).toBe(200);
+      expect(r.json).toMatchObject({ emails_unmatched: ["em-1"], counts: { emails: 0 } });
+      const beta = h.tripDbFor("beta");
+      expect(await beta.prepare("SELECT result, target_id, finished_by_hand FROM inbound_emails").first()).toEqual({ result: null, target_id: null, finished_by_hand: 1 });
+      expect((await beta.prepare("SELECT COUNT(*) AS n FROM booking_reports").first<{ n: number }>())!.n).toBe(0);
+      expect((await beta.prepare("SELECT target_id FROM attachments").first<{ target_id: string | null }>())!.target_id).toBeNull();
+    };
+
+    it("stays as they left it when the run acknowledges it after", async () => {
+      expect((await finish()).status).toBe(200);
+      await leftAlone(await ack());
+    });
+
+    it("stays as they left it when they are first by a moment, after the run looked", async () => {
+      h.beforeNextBatch(async () => {
+        expect((await finish()).status).toBe(200);
+      });
+      await leftAlone(await ack());
+    });
+
+    it("is the run's when the run is first, and the owner is told it is dealt with", async () => {
+      expect((await ack()).json).toMatchObject({ emails_unmatched: [], counts: { emails: 1 } });
+      expect((await finish()).status).toBe(409);
+      expect(await h.tripDbFor("beta").prepare("SELECT result, finished_by_hand FROM inbound_emails").first()).toEqual({ result: "Logged by the run", finished_by_hand: null });
+    });
+  });
+
   it("lets the other's owner finish a forwarded email by hand, and it stays marked so when the assistant is turned back on", async () => {
     for (const db of [h.tripDb, h.tripDbFor("beta")])
       await db.prepare("INSERT INTO inbound_emails (id,user_id,subject,body,attachments,received_at) VALUES ('em-1','seed-blair','Your stay','x','[]','2026-12-20T09:00:00Z')").run();
@@ -143,6 +196,17 @@ describe("who may change it", () => {
   ])("refuses %s, and the stored choice stands", async (_who, as) => {
     expect((await choose(false, { as, host: BETA })).status).toBe(403);
     expect((await stored()).assistantOff).toBe(true);
+  });
+
+  it("keeps both when another setting is saved at the same moment", async () => {
+    await choose(false);
+    const hold = h.hold(/^UPDATE trips SET settings=/);
+    const pending = choose(true);
+    await hold.reached;
+    expect((await h.call("PATCH", "/api/trip/settings", { languages: ["es-MX"] }, BETA_OWNER)).status).toBe(200);
+    hold.release();
+    expect((await pending).status).toBe(200);
+    expect(await stored()).toMatchObject({ assistantOff: true, languages: ["es-MX"] });
   });
 
   it("refuses the platform admin's route, on and off alike", async () => {
@@ -209,6 +273,9 @@ describe("asked when the trip is made", () => {
     expect(r.status, r.text).toBe(201);
     expect(r.json.status).toBe("live");
     expect((await stored(r.json.id)).assistantOff).toBe(assistantOff ? true : undefined);
+    expect(r.json.assistantOff).toBe(assistantOff);
+    // A retry that says the opposite is answered with what the trip was made with.
+    expect((await create({ assistantOff: !assistantOff })).json).toMatchObject({ id: r.json.id, existing: true, assistantOff });
     expect(nudges).toBe(assistantOff ? 0 : 1);
     // The outline waits either way, so turning the assistant on later picks it up.
     expect(await h.tripDbFor(r.json.id).prepare("SELECT value FROM meta WHERE key='triage_dirty_at'").first()).not.toBeNull();

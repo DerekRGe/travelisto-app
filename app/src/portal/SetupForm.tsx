@@ -59,8 +59,7 @@ const describedBy = (id: string, help: boolean, error: boolean) => [help ? `${id
 interface Props {
   setup: NewTripSetup;
   looksFailed: boolean;
-  /** `byHand`: no assistant will work on this trip, so the page after promises none of its work. */
-  onCreated: (trip: CreatedTrip, byHand: boolean) => void;
+  onCreated: (trip: CreatedTrip) => void;
 }
 
 const isProfileStep = (k: StepKey): k is (typeof PROFILE_STEPS)[number] => (PROFILE_STEPS as readonly string[]).includes(k);
@@ -177,7 +176,7 @@ export function SetupForm({ setup, looksFailed, onCreated }: Props) {
       }
       done.current = true;
       clearDraft();
-      onCreated(filesFailed ? { ...trip, filesFailed } : trip, byHand);
+      onCreated(filesFailed ? { ...trip, filesFailed } : trip);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "network";
       const fields = e instanceof ApiError ? e.fields : undefined;

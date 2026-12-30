@@ -143,7 +143,8 @@ export function toInput(s: FormState): TripSetupInput {
     ...(s.profile.constraints.notes?.trim() ? { notes: s.profile.constraints.notes } : {}),
     ownerNationalities: s.ownerNationalities,
     unavailableHours: s.unavailableHours === true,
-    assistantOff: s.assistantOff === true,
+    // Sent only when off: left out means the same, and is what a Worker without the choice accepts.
+    ...(s.assistantOff === true ? { assistantOff: true } : {}),
     resources: s.links,
     // The date window and the passports are made from the dates and the people above (src/shared/trip-setup.ts profileFromSetup).
     profile: (({ dateWindow: _d, passports: _p, ...rest }) => rest)(visibleProfile(s)),

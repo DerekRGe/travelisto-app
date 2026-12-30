@@ -68,6 +68,8 @@ async function liveTrips(env: Env) {
   return (await allTrips(env)).filter((t) => live.has(t.id) && t.life !== "archived");
 }
 
+const NO_ASSISTANT = "No assistant runs for this trip: its owner turned it off, or this copy runs none (ASSISTANT=none)";
+
 const claimBody = z.object({ trip: z.string().min(1).max(100) }).strict();
 const releaseBody = z.object({ failed: z.boolean().optional() }).strict();
 
@@ -120,7 +122,7 @@ export function registerAgentRoutes(app: App) {
     // left to finish its hour: its token is not revoked, and what it writes is what it was claimed to do.
     if (!(await runWithTrip(c.env, trip, () => tripAssistant(c.env)))) {
       log.warn("agent.run_refused", { reason: "assistant_off" });
-      return err(c, 409, "No assistant runs for this trip: its owner turned it off, or this copy runs none (ASSISTANT=none)");
+      return err(c, 409, NO_ASSISTANT);
     }
     const run = `run_${b64url(crypto.getRandomValues(new Uint8Array(12)))}`;
     // Everything from taking the lock to the answer is one claim: if any step after (or inside) the lock fails, this request lets go of
@@ -130,6 +132,13 @@ export function registerAgentRoutes(app: App) {
       if (!lock) {
         log.warn("agent.run_refused", { reason: "locked" });
         return err(c, 409, "Another run holds this trip");
+      }
+      // Read again now the lock is held: an owner who turned it off since the check above gets no new run.
+      const kept = await c.env.DB.prepare("SELECT json_extract(settings,'$.assistantOff') AS off FROM trips WHERE id=?").bind(trip.id).first<{ off: number | null }>();
+      if (kept?.off) {
+        await runWithTrip(c.env, trip, () => releaseLock(run, true));
+        log.warn("agent.run_refused", { reason: "assistant_off" });
+        return err(c, 409, NO_ASSISTANT);
       }
       const token = TOKEN_PREFIX + b64url(crypto.getRandomValues(new Uint8Array(32)));
       const expires_at = new Date(Date.parse(lock.at) + RUN_TTL_MS).toISOString();

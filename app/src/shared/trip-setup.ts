@@ -366,6 +366,8 @@ export interface CreatedTrip {
   notInvited: NotInvited[];
   /** True when this is the trip an earlier request of the same account made at this address. */
   existing: boolean;
+  /** The assistant is turned off for the trip as it is stored (roadmap G.11): for an existing trip, what it was made with, not what was just sent. */
+  assistantOff: boolean;
   /** Set by the form, not the Worker: how many of the files picked for the trip could not be sent after it was made (roadmap 5.6). */
   filesFailed?: number;
 }

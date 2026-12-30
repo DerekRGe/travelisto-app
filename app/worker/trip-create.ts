@@ -245,7 +245,8 @@ export async function ownedCount(env: Pick<Env, "DB">, userId: string): Promise<
   return r?.n ?? 0;
 }
 
-type Settled = Pick<CreatedTrip, "status" | "invited" | "notInvited">;
+type Settled = Pick<CreatedTrip, "status" | "invited" | "notInvited" | "assistantOff">;
+const assistantOffIn = (settings: string): boolean => (JSON.parse(settings) as { assistantOff?: boolean }).assistantOff === true;
 
 /** A trip this account already made at this address: finish what was left (the address, the people), and answer with it. */
 async function resume(env: Env, by: UserRow, row: TripRow, opts: CreateOptions, attacher: HostnameAttacher): Promise<CreateResult> {
@@ -278,9 +279,10 @@ async function settle(env: Env, by: UserRow, row: TripRow, opts: CreateOptions, 
     }
     clearTripCache();
   }
-  if (status !== "live") return { status, invited: [], notInvited: [] };
+  const assistantOff = assistantOffIn(row.settings);
+  if (status !== "live") return { status, assistantOff, invited: [], notInvited: [] };
   const people = await invitePeople(env, by, row, opts);
-  return { status, ...people };
+  return { status, assistantOff, ...people };
 }
 
 /**
@@ -299,7 +301,7 @@ async function wakeForKickoff(env: Env, row: TripRow, at: string): Promise<void>
     return;
   }
   // Made with the assistant off (roadmap G.11): the mark stays, so turned on later the outline is picked up, but nothing is woken.
-  if ((JSON.parse(row.settings) as { assistantOff?: boolean }).assistantOff) return;
+  if (assistantOffIn(row.settings)) return;
   await wakeSoon(env);
 }
 

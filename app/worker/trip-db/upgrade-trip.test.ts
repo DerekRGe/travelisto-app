@@ -309,4 +309,22 @@ describe("a populated trip database upgrades to the current schema (H.15)", () =
     expect(result.revisions).toEqual([0, 0]); // 0074: rows written before it have revision 0 until their next write
     expect(result.fingerprints).toEqual([null, null]); // 0076: receipts written before it are compared by req_hash
   });
+
+  it("0107 marks the emails closed by hand, and only those", async () => {
+    const rows = await runInDurableObject(scratch("upgrade-0107"), async (_inst, ctx) => {
+      const sql = ctx.storage.sql;
+      core(ctx.storage, upTo(MIGRATIONS, "0106")).open();
+      const add = (id: string, synced: string | null, result: string | null) => sql.exec("INSERT INTO inbound_emails (id,user_id,subject,attachments,received_at,synced_at,result) VALUES (?,'u-ana','Your stay','[]','t0',?,?)", id, synced, result);
+      add("by-hand", "t1", null);
+      add("by-a-run", "t1", "Logged");
+      add("waiting", null, null);
+      core(ctx.storage, MIGRATIONS).open();
+      return sql.exec("SELECT id, synced_at, result, finished_by_hand FROM inbound_emails ORDER BY id").toArray();
+    });
+    expect(rows).toEqual([
+      { id: "by-a-run", synced_at: "t1", result: "Logged", finished_by_hand: null },
+      { id: "by-hand", synced_at: "t1", result: null, finished_by_hand: 1 },
+      { id: "waiting", synced_at: null, result: null, finished_by_hand: null },
+    ]);
+  });
 });

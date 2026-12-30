@@ -10,18 +10,18 @@ import { profile as p } from "@/i18n/en/profile";
 import type { NewTripSetup, PortalTrips } from "@/shared/portal";
 import { createMemoryRouter, RouterProvider } from "react-router";
 
-const server = vi.hoisted(() => ({ byHand: false, choice: false, sent: [] as unknown[] }));
+const server = vi.hoisted(() => ({ byHand: false, choice: false, sent: [] as unknown[], /** What the trip is stored with, when an earlier request already made it. */ storedOff: undefined as boolean | undefined }));
 const setup = (): NewTripSetup => ({ looks: [], parent: "example.test", rateCurrencies: null, by_hand: server.byHand, assistant_choice: server.choice });
 const made = { id: "t1", name: "Coast trip", hostname: "coast.example.test", url: "https://coast.example.test", status: "live", invited: [], notInvited: [] };
 vi.mock("./api", async (orig) => {
   const real = await orig<typeof import("./api")>();
-  return { ...real, portalApi: { ...real.portalApi, newTrip: async () => setup(), invitations: async () => ({ invitations: [] }), addressCheck: async () => ({ status: "free" }), createTrip: async (input: unknown) => (server.sent.push(input), made) } };
+  return { ...real, portalApi: { ...real.portalApi, newTrip: async () => setup(), invitations: async () => ({ invitations: [] }), addressCheck: async () => ({ status: "free" }), createTrip: async (input: unknown) => (server.sent.push(input), { ...made, assistantOff: server.storedOff ?? (input as { assistantOff?: boolean }).assistantOff === true }) } };
 });
 import { PortalData, portalRoutes } from "./PortalApp";
 
 beforeEach(() => {
   sessionStorage.clear();
-  Object.assign(server, { byHand: false, choice: false, sent: [] });
+  Object.assign(server, { byHand: false, choice: false, sent: [], storedOff: undefined });
 });
 afterEach(() => {
   cleanup();
@@ -103,11 +103,19 @@ describe("starting a trip", () => {
     const on = await start(words);
     expect(on).toContain(`${review}: ${yes}`);
     expect(on).toContain(words.next1);
-    expect(server.sent).toMatchObject([{ assistantOff: false }]);
+    expect(server.sent).toHaveLength(1);
+    expect(server.sent[0]).not.toHaveProperty("assistantOff");
+  });
+
+  it("promises no outline when the trip was already made with it off, whatever this try says", async () => {
+    Object.assign(server, { choice: true, storedOff: true });
+    const said = await start();
+    expect(said).toContain(byHand.newTripNext);
+    expect(said).not.toContain(nt.next1);
   });
 
   it("does not ask where the choice is not offered", async () => {
     expect(await start()).not.toContain("Should Robotita help plan this trip?");
-    expect(server.sent).toMatchObject([{ assistantOff: false }]);
+    expect(server.sent[0]).not.toHaveProperty("assistantOff");
   });
 });

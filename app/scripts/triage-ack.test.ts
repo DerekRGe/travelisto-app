@@ -23,6 +23,13 @@ describe("triage-client ack output", () => {
     expect(r.text).toMatch(/re-read/i);
   });
 
+  it("lists emails an owner finished by hand meanwhile, and says no booking came of them", () => {
+    const r = ackReport({ ok: true, counts: { backlog: 0, bookings: 0, emails: 0 }, emails_unmatched: ["em-1"] });
+    expect(r.unmatched).toBe(1);
+    expect(r.text).toContain("NOT acknowledged: 1 email(s), and no booking was made from them");
+    expect(r.text).toContain("em-1");
+  });
+
   it("lists backlog ids that matched no item", () => {
     const r = ackReport({ ok: true, counts: { backlog: 0, bookings: 0, emails: 0 }, backlog_unmatched: ["bl-typo"] });
     expect(r.unmatched).toBe(1);

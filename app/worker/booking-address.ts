@@ -201,7 +201,7 @@ export async function tripForEmail(env: Env, message: Pick<ForwardableEmailMessa
 // ---------- routes ----------
 
 export function registerBookingAddressRoutes(app: App) {
-  // A run that held the lock when the assistant was turned off may still acknowledge the same email: its `result` then shows.
+  // A run that held the lock when the assistant was turned off may still acknowledge the same email: whoever is first keeps it (worker/triage.ts).
   // With no assistant nothing else ever closes a forwarded email (roadmap G.10). As the triage ack does it (worker/triage.ts): the body
   // goes, the subject and files stay. `result` is left empty, so each reader gets the words in their own language, and
   // `finished_by_hand` says who closed it, whatever the trip's assistant setting becomes.
