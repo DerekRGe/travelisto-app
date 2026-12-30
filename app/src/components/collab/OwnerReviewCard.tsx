@@ -13,6 +13,7 @@ import { useContent } from "@/lib/content";
 import { useNow } from "@/lib/clock";
 import { fmtDate } from "@/lib/dates";
 import { useItemIndex, type IndexedItem } from "@/lib/items";
+import { noAssistant } from "@/lib/assistant";
 import { usePeople } from "@/lib/people";
 import { ApiError, api } from "@/lib/people-api";
 import type { TripLookState } from "@/shared/portal";
@@ -99,6 +100,10 @@ export function OwnerReviewCard({ cs }: { cs: Changeset }) {
   const st = changesetState(cs, people, now);
   const r = st.rule;
   const o = t.collab.ownerReview;
+  const byHand = noAssistant(people.state?.triage) ? t.byHand.approvals : undefined;
+  // A look or an icon is saved as it is approved, and an applied change is in the plan already: no edit is left for the owner.
+  const nothingLeft = st.rule.applied || (!!(cs.look || cs.icon) && !cs.changes?.length);
+  const said = !byHand ? o : nothingLeft ? { approvedToast: byHand.doneToast, approvedBy: byHand.doneBy, approvedByOwner: byHand.doneByOwner } : byHand;
   const owner = !!people.me?.admin;
   const open = !r.closed;
   const [declining, setDeclining] = useState(false);
@@ -141,7 +146,7 @@ export function OwnerReviewCard({ cs }: { cs: Changeset }) {
       }
     }
     try {
-      await people.approve(cs.id, decision, decision === "changes" ? note.trim() || undefined : undefined, undefined, { toast: decision === "approve" ? o.approvedToast : o.declinedToast });
+      await people.approve(cs.id, decision, decision === "changes" ? note.trim() || undefined : undefined, undefined, { toast: decision === "approve" ? said.approvedToast : o.declinedToast });
       setDeclining(false);
       setNote("");
     } catch {
@@ -152,7 +157,7 @@ export function OwnerReviewCard({ cs }: { cs: Changeset }) {
   };
 
   let status: string;
-  if (r.applied || r.why === "owner-approved") status = decider ? o.approvedBy(decider) : o.approvedByOwner;
+  if (r.applied || r.why === "owner-approved") status = decider ? said.approvedBy(decider) : said.approvedByOwner;
   else if (r.why === "owner-declined") status = decider ? o.declinedBy(decider) : o.declinedByOwner;
   else if (r.closed) status = o.dayPassed;
   else status = owner ? o.yours : o.theirs;

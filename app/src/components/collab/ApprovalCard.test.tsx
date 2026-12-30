@@ -13,7 +13,7 @@ import type { ContentData, ContentMock, ContentResult, ItemsMock, PeopleData, Pe
 const PUB = "2026-12-05T02:00:00.000Z";
 const H = 3_600_000;
 const clock = vi.hoisted(() => ({ now: 0 }));
-const state = vi.hoisted(() => ({ approvals: [] as Approval[], me: "Blair" as string | null, write: vi.fn(), approve: vi.fn(), changesets: [] as ContentData["changesets"], legacy: false, triage: undefined as { enabled: boolean; scheduled?: boolean } | undefined }));
+const state = vi.hoisted(() => ({ approvals: [] as Approval[], me: "Blair" as string | null, write: vi.fn(), approve: vi.fn(), changesets: [] as ContentData["changesets"], legacy: false, triage: undefined as { enabled: boolean; scheduled?: boolean; by_hand?: boolean } | undefined }));
 
 vi.mock("@/lib/clock", () => ({ useNow: () => clock.now, useToday: () => "2026-12-05", onClock: () => () => {}, onWake: () => () => {} }));
 vi.mock("@/lib/people", () => ({
@@ -168,6 +168,7 @@ describe("ApprovalCard", () => {
   it.each([
     ["a change wakes the assistant", { enabled: true }, "That's everyone: Alpha. It goes into the draft shortly."],
     ["only its schedule runs it", { enabled: false, scheduled: true }, "That's everyone: Alpha. Next, it goes into the draft."],
+    ["no assistant runs", { enabled: false, by_hand: true }, "That's everyone: Alpha. A trip owner adds it to the draft next."],
   ])("the pick that matches everyone's says when it goes in: %s", (_how, triage, message) => {
     clock.now = Date.parse(PUB) + H;
     state.triage = triage;
@@ -191,6 +192,51 @@ describe("ApprovalCard", () => {
     const { container } = card(cs({ options: [{ id: "a", title: "Alpha", affects: [] }, { id: "b", title: "Beta", affects: [] }] }));
     expect(rule(container)?.textContent).toBe("Tied: Alpha and Beta. It stays open until someone changes their pick.");
     expect(screen.getAllByRole("button", { name: /Choose/ }).length).toBe(2);
+  });
+});
+
+describe("where no assistant runs (roadmap G.9)", () => {
+  it("an open proposal and Home's strip say when it passes, never that it goes into the draft", () => {
+    clock.now = Date.parse(PUB) + H;
+    const said = () => {
+      const texts = [[], [ans("Casey", "changes")]].map((answers) => {
+        state.approvals = answers;
+        const text = rule(card(cs()).container)?.textContent;
+        cleanup();
+        return text;
+      });
+      state.approvals = [];
+      state.changesets = [cs()];
+      const home = render(<MemoryRouter><PendingApprovals /></MemoryRouter>).container.querySelector("[data-deadline]")?.textContent;
+      cleanup();
+      return [...texts, home];
+    };
+    const mask = (texts: (string | null | undefined)[]) => texts.map((x) => x?.replace(/by .*?(?=, this|$)/, "by DAY"));
+    expect(mask(said())).toEqual([
+      "If more of you approve than ask for changes by DAY, this goes into the draft. If nobody has answered, it waits.",
+      "On hold: Casey asked for changes, and as many asked as approved. It goes into the draft once more of you approve.",
+      "Next one can go into the draft by DAY",
+    ]);
+    state.triage = { enabled: false, by_hand: true };
+    expect(mask(said())).toEqual([
+      "If more of you approve than ask for changes by DAY, this passes. If nobody has answered, it waits.",
+      "On hold: Casey asked for changes, and as many asked as approved. It passes once more of you approve.",
+      "Next one can pass by DAY",
+    ]);
+  });
+
+  it("the last approval, and a proposal that passed days ago, name the trip owner", () => {
+    state.triage = { enabled: false, by_hand: true };
+    clock.now = Date.parse(PUB) + H;
+    state.approvals = [ans("Alex", "approve"), ans("Casey", "approve")];
+    card(cs());
+    fireEvent.click(screen.getByRole("button", { name: /Approve/ }));
+    expect(state.approve.mock.calls[0].at(-1)).toEqual({ toast: "Approved. That's all three: it passes. A trip owner adds it to the draft next." });
+    cleanup();
+    state.approvals.push(ans("Blair", "approve"));
+    clock.now = Date.parse("2026-12-09T04:00:00Z");
+    const waiting = card(cs()).container.querySelector("[data-passed-waiting]");
+    expect(waiting?.textContent).toBe("Passed more than 3 days ago, and it is not in the draft yet. A trip owner can make the change in Edit plan, then publish.");
   });
 });
 

@@ -11,8 +11,9 @@ import { GALLERY } from "@/shared/theme-presets";
 import { emptyProfileFields } from "@/shared/trip-profile";
 import { installFixtureSettings } from "@/test/trip-settings";
 
+const host = vi.hoisted(() => ({ byHand: false }));
 vi.mock("@/lib/people", () => ({
-  usePeople: () => ({ me: { name: "Alex", admin: true }, myId: "u1", online: true, readOnly: false, roster: [{ id: "u1", name: "Alex" }], personName: (_id: string, n?: string) => n ?? "Alex" } satisfies PeopleData),
+  usePeople: () => ({ state: { triage: { enabled: false, running: false, by_hand: host.byHand } }, me: { name: "Alex", admin: true }, myId: "u1", online: true, readOnly: false, roster: [{ id: "u1", name: "Alex" }], personName: (_id: string, n?: string) => n ?? "Alex" } satisfies PeopleData),
 } satisfies PeopleMock));
 vi.mock("@/lib/content", () => ({ useContent: () => ({ data: { changesets: [] }, status: "ready", reload: () => {} } satisfies ContentResult)} satisfies ContentMock));
 vi.mock("@/lib/people-api", () => ({
@@ -20,7 +21,7 @@ vi.mock("@/lib/people-api", () => ({
   request: async () => ({}),
   api: async (_m: string, url: string) => {
     if (url === "/api/trip/theme") return { theme: GALLERY[0].theme, looks: GALLERY.map((g) => ({ id: g.id, name: g.name, theme: g.theme, builtIn: true })), canSave: true };
-    if (url === "/api/trip/profile") return { profile: { ...emptyProfileFields(), version: 1, updatedAt: "2026-11-24T00:00:00Z", updatedBy: "u1" }, canEdit: true };
+    if (url === "/api/trip/profile") return { profile: { ...emptyProfileFields(), sources: [{ url: "https://example.org/eat", label: "The city guide", kinds: ["food"] }], version: 1, updatedAt: "2026-11-24T00:00:00Z", updatedBy: "u1" }, canEdit: true, sources_looked_at: "2026-11-26T10:00:00.000Z" };
     if (url === "/api/trip/resources") return { resources: [] };
     return {};
   },
@@ -68,5 +69,39 @@ describe("heading order", () => {
       expect(document.querySelectorAll("h2").length, b.textContent ?? "").toBeGreaterThan(0);
       expect(skipped(), b.textContent ?? "").toEqual([]);
     }
+  });
+});
+
+describe("Trip profile where no assistant runs (roadmap G.9)", () => {
+  afterEach(() => {
+    host.byHand = false;
+  });
+
+  /** The page's text with each of its parts opened in turn. */
+  const everyPart = async () => {
+    await draw(<ProfilePage />);
+    const parts = await screen.findByRole("group", { name: t.profile.parts });
+    const texts = [document.body.textContent];
+    for (const b of parts.querySelectorAll("button")) {
+      await act(async () => {
+        fireEvent.click(b);
+      });
+      texts.push(document.body.textContent);
+    }
+    return texts.join("\n");
+  };
+
+  it("no part promises planning help, a search of the sites, or a day they were last looked at", async () => {
+    const promises = [t.profile.lede, t.profile.notesHelp, t.profile.sources.lede, t.profile.sources.title, t.profile.resources.panelLede];
+    const withOne = await everyPart();
+    for (const p of promises) expect(withOne).toContain(p);
+    expect(withOne).toContain("Last looked: ");
+    cleanup();
+    host.byHand = true;
+    const byHand = await everyPart();
+    expect(byHand).toContain(t.byHand.profile.sourcesTitle);
+    expect(byHand).not.toContain("Last looked");
+    for (const p of promises) expect(byHand).not.toContain(p);
+    for (const p of [t.byHand.profile.lede, t.byHand.profile.notesHelp, t.byHand.profile.sourcesLede, t.byHand.profile.resourcesPanelLede]) expect(byHand).toContain(p);
   });
 });

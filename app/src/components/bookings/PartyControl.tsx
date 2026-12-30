@@ -6,6 +6,7 @@
 import clsx from "clsx";
 import { useId, useState } from "react";
 import { t } from "@/i18n";
+import { noAssistant } from "@/lib/assistant";
 import { bookingPartyWrite } from "@/lib/booking-party-write";
 import { expectedParty, itemTravelers } from "@/lib/booked";
 import { usePeople } from "@/lib/people";
@@ -89,7 +90,7 @@ export function PartyControl({ entry }: { entry: IndexedItem }) {
         </p>
       ) : (
         <p id={`${uid}-note`} className="mt-1.5 text-xs text-ink-3">
-          {b.partyHint}
+          {noAssistant(people.state?.triage) ? t.byHand.partyHint : b.partyHint}
         </p>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">

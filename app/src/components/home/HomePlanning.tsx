@@ -16,6 +16,7 @@ import { useContent } from "@/lib/content";
 import { fmtDay } from "@/lib/dates";
 import { cityName, routeCities, useCities } from "@/lib/items";
 import { useTripJourney } from "@/lib/trip-journey";
+import { noAssistant } from "@/lib/assistant";
 import { usePeople } from "@/lib/people";
 import { FamilyRequests } from "@/components/home/Family";
 import { DocumentsRow } from "@/components/home/DocumentsRow";
@@ -127,11 +128,13 @@ function QuickActions() {
 }
 
 /** "Forward a booking": the address as a tap-to-copy row. Links to Bookings instead when the address isn't known (offline). */
-function ForwardBooking() {
+export function ForwardBooking() {
   const state = usePeople().state;
   const address = state?.triage?.bookings_email;
   // The worker answered and has no address for this trip (email is not set up): say nothing about email.
   if (!address && state?.triage) return null;
+  // Where nobody reads it, an email is forwarded for its files: with nowhere to keep them there is nothing to offer.
+  if (noAssistant(state?.triage) && !state?.triage?.files_enabled) return null;
   const icon = (
     <span className="grid size-[44px] shrink-0 place-items-center rounded-full bg-sunken text-ink-2" aria-hidden>
       <Mail size={20} />
@@ -161,7 +164,7 @@ function ForwardBooking() {
       {icon}
       <div className="min-w-0 flex-1">
         <p className="font-semibold text-ink">{t.home.forwardTitle}</p>
-        <p className="mt-0.5 text-sm leading-snug text-ink-2">{t.home.forwardBody}</p>
+        <p className="mt-0.5 text-sm leading-snug text-ink-2">{noAssistant(state?.triage) ? t.byHand.forward.home : t.home.forwardBody}</p>
         <button
           type="button"
           onClick={copy}

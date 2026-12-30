@@ -11,7 +11,7 @@ const people = vi.hoisted(() => ({ value: {} as PeopleData }));
 const write = vi.hoisted(() => vi.fn());
 const content = vi.hoisted(() => ({ value: {} as ContentData }));
 vi.mock("@/lib/content", () => ({ useContent: () => ({ data: content.value } satisfies ContentResult) } satisfies ContentMock));
-vi.mock("@/lib/people", () => ({ usePeople: () => people.value } satisfies PeopleMock));
+vi.mock("@/lib/people", () => ({ useOptionalPeople: () => null, usePeople: () => people.value } satisfies PeopleMock));
 const navigate = vi.hoisted(() => vi.fn());
 vi.mock("react-router", async (orig) => ({ ...(await orig<typeof import("react-router")>()), useNavigate: () => navigate }));
 const renameSwitch = vi.hoisted(() => ({ value: true }));

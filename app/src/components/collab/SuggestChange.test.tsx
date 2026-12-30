@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 /** The Suggest button (2026-12-02): short words on a phone, the whole phrase from 640px, and the whole phrase always its name. */
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const people = vi.hoisted(() => ({ readOnly: false, addBacklog: vi.fn(async () => ({})) }));
-vi.mock("@/lib/people", () => ({ usePeople: () => ({ readOnly: people.readOnly, addBacklog: people.addBacklog, state: { backlog: [] } } satisfies PeopleData) } satisfies PeopleMock));
+const people = vi.hoisted(() => ({ readOnly: false, byHand: false, addBacklog: vi.fn(async () => ({})) }));
+vi.mock("@/lib/people", () => ({ usePeople: () => ({ readOnly: people.readOnly, addBacklog: people.addBacklog, state: { backlog: [], triage: { enabled: false, running: false, by_hand: people.byHand } } } satisfies PeopleData) } satisfies PeopleMock));
+
+const said = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/toast", () => ({ toast: Object.assign(vi.fn(), { success: said, error: vi.fn() }) }));
 
 import { fireEvent } from "@testing-library/react";
 import { en } from "@/i18n/en";
@@ -80,6 +83,20 @@ describe("SuggestChangeDialog", () => {
     expect(send).toBeDisabled();
     fireEvent.submit(document.getElementById(send.getAttribute("form")!)!);
     expect(people.addBacklog).not.toHaveBeenCalled();
+  });
+
+  it.each([[false, "It becomes a proposal for all of you"], [true, "Everyone can see it on Ideas."]])("once saved, says what happens to it (no assistant: %s; roadmap G.9)", async (byHand, words) => {
+    people.byHand = byHand;
+    try {
+      show(dialog());
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "Stay a night longer" } });
+      fireEvent.submit(document.getElementById(screen.getByRole("button", { name: c.send }).getAttribute("form")!)!);
+      await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
+      expect(said.mock.calls[0][0]).toContain(words);
+    } finally {
+      people.byHand = false;
+      said.mockClear();
+    }
   });
 
   it("sends the suggestion while the person may", () => {

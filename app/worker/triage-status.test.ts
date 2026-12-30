@@ -38,5 +38,15 @@ describe("the assistant in the trip's state", () => {
     expect(got).toMatchObject(expected);
     // Missing altogether with `none`.
     expect(got.assistant).toBe((expected as Partial<TriageStatus>).assistant);
+    // Only `none` says that people do its work by hand (roadmap G.9): a wake-up not set up yet does not.
+    expect(got.by_hand).toBe(!("assistant" in expected));
+  });
+});
+
+describe("a trip that waits for its first outline", () => {
+  it("does not wait where no assistant runs", async () => {
+    await h.tripDb.prepare("INSERT INTO meta (key,value,updated_at) VALUES ('setup','{}','t') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+    expect((await status({})).kickoff_waiting).toBe(true);
+    expect((await status({ ASSISTANT: "none" })).kickoff_waiting).toBe(false);
   });
 });

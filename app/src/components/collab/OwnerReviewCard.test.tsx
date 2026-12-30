@@ -15,7 +15,7 @@ import type { ContentMock, ContentResult, ItemsMock, PeopleData, PeopleMock } fr
 
 const PUB = "2026-12-05T02:00:00.000Z";
 const clock = vi.hoisted(() => ({ now: 0 }));
-const state = vi.hoisted(() => ({ approvals: [] as Approval[], me: "Blair" as string | null, admin: false, approve: vi.fn() }));
+const state = vi.hoisted(() => ({ approvals: [] as Approval[], me: "Blair" as string | null, admin: false, byHand: false, approve: vi.fn() }));
 
 vi.mock("@/lib/clock", () => ({ useNow: () => clock.now, useToday: () => "2026-12-05", onClock: () => () => {}, onWake: () => () => {} }));
 vi.mock("@/lib/people", () => ({
@@ -26,7 +26,7 @@ vi.mock("@/lib/people", () => ({
     isTraveler: !!state.me,
     travelers: ["Alex", "Blair", "Casey"],
     readOnly: false,
-    state: { backlog: [], proposals: [], people: { "u-blair": { name: "Blair" } } },
+    state: { backlog: [], proposals: [], people: { "u-blair": { name: "Blair" } }, triage: { enabled: false, running: false, by_hand: state.byHand } },
     approvalsFor: (id: string) => state.approvals.filter((a) => a.changeset_id === id),
     commentsFor: () => [],
     approve: state.approve,
@@ -60,6 +60,7 @@ afterEach(() => {
   state.approvals = [];
   state.me = "Blair";
   state.admin = false;
+  state.byHand = false;
   state.approve.mockReset();
   net.api.mockReset();
   net.toastError.mockReset();
@@ -151,6 +152,20 @@ describe("OwnerReviewCard", () => {
     fireEvent.click(screen.getByRole("button", { name: /Ask for changes/ }));
     fireEvent.click(screen.getByRole("button", { name: "Send request" }));
     expect(state.approve).toHaveBeenLastCalledWith("2026-12-05-01", "changes", undefined, undefined, expect.anything());
+  });
+
+  it("where no assistant runs, tells the owner to make the change, and the others that the owner will (roadmap G.9)", async () => {
+    clock.now = Date.parse(PUB) + 3_600_000;
+    state.byHand = true;
+    state.me = "Alex";
+    state.admin = true;
+    card(cs());
+    fireEvent.click(screen.getByRole("button", { name: /Approve/ }));
+    expect(state.approve.mock.calls[0].at(-1)).toEqual({ toast: "Approved. It is not in the plan yet: add it in Edit plan, then publish." });
+    await act(async () => {});
+    cleanup();
+    state.approvals = [{ changeset_id: "2026-12-05-01", user: "Alex", decision: "approve", created_at: "2026-12-05T03:00:00Z" }];
+    expect(card(cs()).container.querySelector("[data-rule]")?.textContent).toBe("Alex approved it. A trip owner adds it to the draft next.");
   });
 
   it("says who decided once an owner has answered", () => {
@@ -274,6 +289,26 @@ describe("a suggested trip icon (roadmap 5.13)", () => {
     expect(net.api).toHaveBeenCalledWith("PUT", "/api/trip/icon", { id: ICON });
     expect(state.approve).toHaveBeenCalledWith("2026-12-05-01", "approve", undefined, undefined, expect.anything());
     expect(order).toEqual(["icon", "approve"]);
+  });
+
+  it("where no assistant runs, an icon is in use once approved: no edit is asked for (roadmap G.9)", async () => {
+    clock.now = Date.parse(PUB) + 3_600_000;
+    state.byHand = true;
+    state.me = "Alex";
+    state.admin = true;
+    net.api.mockResolvedValue({});
+    card(cs({ icon: ICON, changes: undefined }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Use this icon and approve/ }));
+    });
+    expect(state.approve.mock.calls[0].at(-1)).toEqual({ toast: "Approved." });
+    cleanup();
+    state.approvals = [{ changeset_id: "2026-12-05-01", user: "Alex", decision: "approve", created_at: "2026-12-05T03:00:00Z" }];
+    const status = (over: Partial<Changeset>) => card(cs(over)).container.querySelector("[data-rule]")?.textContent;
+    expect(status({ icon: ICON, changes: undefined })).toBe("Alex approved it.");
+    cleanup();
+    // A change that is in the plan already has nothing left either.
+    expect(status({ accepted_on: "2026-12-06" })).toBe("Alex approved it.");
   });
 
   it("an icon that is no longer stored: said plainly, and no approval is recorded for it", async () => {

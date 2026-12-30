@@ -1,7 +1,8 @@
 import { Link } from "react-router";
 import { withAssistantName } from "@/components/AssistantName";
 import { t } from "@/i18n";
-import { ASSISTANT_DISPLAY_NAME } from "@/lib/assistant";
+import { ASSISTANT_DISPLAY_NAME, noAssistant } from "@/lib/assistant";
+import { useOptionalPeople } from "@/lib/people";
 import { editHref } from "@/lib/plan-links";
 
 /**
@@ -11,6 +12,7 @@ import { editHref } from "@/lib/plan-links";
  */
 export function FirstStep({ kickoffWaiting }: { kickoffWaiting: boolean }) {
   const f = t.planEdit.firstStep;
+  const byHand = noAssistant(useOptionalPeople()?.state?.triage);
   return (
     <section className="card mb-2 flex flex-col gap-3 p-4 sm:p-5" aria-labelledby="first-step">
       <h2 id="first-step" className="font-display text-xl font-medium text-ink">
@@ -23,7 +25,7 @@ export function FirstStep({ kickoffWaiting }: { kickoffWaiting: boolean }) {
         </Link>
         {!kickoffWaiting && (
           <Link to="/profile" className="hit text-sm font-medium text-accent underline underline-offset-2">
-            {f.profile(ASSISTANT_DISPLAY_NAME)}
+            {byHand ? t.byHand.firstStep : f.profile(ASSISTANT_DISPLAY_NAME)}
           </Link>
         )}
       </div>

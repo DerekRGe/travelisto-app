@@ -106,6 +106,17 @@ describe("a new trip's currencies", () => {
     expect(r.status, r.text).toBe(200);
     expect(r.json.rateCurrencies).toEqual(expect.arrayContaining(["JPY", "GBP"]));
   });
+
+  it("the form is told when the host runs no assistant", async () => {
+    const byHand = async () => (await h.call("GET", "/api/portal/new-trip", undefined, ALEX_PORTAL)).json.by_hand;
+    expect(await byHand()).toBe(false);
+    h.env.ASSISTANT = "none";
+    try {
+      expect(await byHand()).toBe(true);
+    } finally {
+      delete h.env.ASSISTANT;
+    }
+  });
 });
 
 describe("POST /api/trip/currencies", () => {

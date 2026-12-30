@@ -15,6 +15,9 @@ import { admin as adminEn } from "@/i18n/en/admin";
 import { admin as adminEs } from "@/i18n/es-MX/admin";
 import { profile as profileEn } from "@/i18n/en/profile";
 import { profile as profileEs } from "@/i18n/es-MX/profile";
+import { byHand as handEn } from "@/i18n/en/byHand";
+import { byHand as handEs } from "@/i18n/es-MX/byHand";
+import { handProfile } from "@/lib/by-hand-profile";
 
 export type PortalLang = "en" | "es-MX";
 export type PortalText = typeof en;
@@ -31,7 +34,13 @@ export const newTripText = (): typeof newEn => (portalLang() === "es-MX" ? newEs
 export const lookText = (): typeof lookEn => (portalLang() === "es-MX" ? lookEs : lookEn);
 
 /** The trip profile's text in the page's language (profile.ts in src/i18n/en and src/i18n/es-MX): the setup form's profile steps. */
-export const profileText = (): typeof profileEn => (portalLang() === "es-MX" ? profileEs : profileEn);
+export const profileText = (byHand = false): typeof profileEn => {
+  const p = portalLang() === "es-MX" ? profileEs : profileEn;
+  return byHand ? handProfile(p, byHandText().profile) : p;
+};
+
+/** What the portal says where the host runs no assistant (byHand.ts, roadmap G.9). */
+export const byHandText = (): typeof handEn => (portalLang() === "es-MX" ? handEs : handEn);
 
 /** The admin section's text in the page's language (admin.ts in src/i18n/en and src/i18n/es-MX, roadmap U.5). */
 export const adminText = (): typeof adminEn => (portalLang() === "es-MX" ? adminEs : adminEn);

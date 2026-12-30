@@ -7,7 +7,7 @@ import type { BacklogType } from "@/shared/api";
 import { AutoTextarea } from "@/components/AutoTextarea";
 import { Disclosure } from "@/components/Disclosure";
 import { tripSettings } from "@/shared/trip-settings";
-import { ASSISTANT_DISPLAY_NAME, assistantRuns } from "@/lib/assistant";
+import { ASSISTANT_DISPLAY_NAME, assistantRuns, noAssistant } from "@/lib/assistant";
 import { useDraft } from "@/lib/drafts";
 import { useItineraryCities } from "@/lib/items";
 import { isImeComposing } from "@/lib/keys";
@@ -156,7 +156,7 @@ export function BacklogComposer({ onAdded, bare, initialText, autoFocus, heading
       {!bare && (
         <div>
           <h2 className="font-display text-xl font-medium text-ink">{c.title}</h2>
-          <p className="mt-0.5 text-sm text-ink-3">{byRule(passRule, { majority: t.collab.flowMajority, "no-objection": t.collab.flow, everyone: t.collab.flowEveryone })}</p>
+          <p className="mt-0.5 text-sm text-ink-3">{noAssistant(people.state?.triage) ? t.byHand.flow : byRule(passRule, { majority: t.collab.flowMajority, "no-objection": t.collab.flow, everyone: t.collab.flowEveryone })}</p>
         </div>
       )}
 

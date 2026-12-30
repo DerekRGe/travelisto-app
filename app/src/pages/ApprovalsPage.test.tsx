@@ -10,17 +10,17 @@ import { t } from "@/i18n";
 import type { Changeset } from "@/shared/schema";
 import { installFixtureSettings } from "@/test/trip-settings";
 
-const state = vi.hoisted(() => ({ admin: true, changesets: [] as ContentData["changesets"], legacy: false }));
+const state = vi.hoisted(() => ({ admin: true, byHand: false, changesets: [] as ContentData["changesets"], legacy: false }));
 
 vi.mock("@/lib/people", () => ({
-  useOptionalPeople: () => null,
+  useOptionalPeople: () => ({ state: { triage: { enabled: false, running: false, by_hand: state.byHand } } } as PeopleData),
   usePeople: () => ({
     me: { name: "Alex", admin: state.admin },
     viewer: { admin: state.admin },
     isMe: () => false,
     travelers: ["Alex", "Blair", "Casey"],
     readOnly: false,
-    state: { backlog: [], proposals: [], people: {} },
+    state: { backlog: [], proposals: [], people: {}, triage: { enabled: false, running: false, by_hand: state.byHand } },
     approvalsFor: () => [],
     commentsFor: () => [],
   } satisfies PeopleData),
@@ -41,6 +41,7 @@ import type { ContentData, ContentMock, ContentResult, PeopleData, PeopleMock } 
 afterEach(() => {
   cleanup();
   state.admin = true;
+  state.byHand = false;
   state.changesets = [];
   state.legacy = false;
 });
@@ -79,6 +80,19 @@ describe("Approvals", () => {
     cleanup();
     state.admin = false;
     expect(page().container.textContent).toContain("Robotita turns ideas into proposals, and they show up here for all of us to answer.");
+  });
+
+  it("where no assistant runs, the owner and the group are told who changes the plan (roadmap G.9)", () => {
+    state.byHand = true;
+    const owner = page();
+    expect(owner.container.textContent).toContain("Read the group's ideas on Ideas, and change the plan yourself in Edit plan.");
+    expect(owner.container.textContent).toContain("Talk it overEveryone can react and comment there. A trip owner decides what goes further.");
+    expect(owner.container.textContent).not.toContain("Robotita");
+    cleanup();
+    state.admin = false;
+    const traveler = page().container.textContent;
+    expect(traveler).toContain("A trip owner reads the group's ideas and changes the plan.");
+    expect(traveler).not.toContain("Robotita");
   });
 
   it("How it works lists the group's rule a sentence at a time, and the older-proposal rule only when one is here", () => {

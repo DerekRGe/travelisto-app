@@ -226,9 +226,9 @@ export function SetupForm({ setup, looksFailed, onCreated }: Props) {
       {step === "when" && <WhenStep s={s} set={set} errors={errors} />}
       {step === "who" && <WhoStep s={s} set={set} setS={setS} errors={errors} />}
       {step === "money" && <MoneyStep s={s} set={set} setS={setS} errors={errors} rateCodes={setup.rateCurrencies ?? null} />}
-      {step === "resources" && <ResourcesStep s={s} set={set} errors={errors} files={files} setFiles={setFiles} />}
+      {step === "resources" && <ResourcesStep s={s} set={set} errors={errors} files={files} setFiles={setFiles} byHand={setup.by_hand} />}
       {isProfileStep(step) && (
-        <ProfileFields text={profileText()} value={s.profile} onChange={(p) => set("profile", p)} sections={[step]} errorAt={(path) => say(profileErrorKey(errors, path))} currency={tripCurrency(s, portalLocale())} headings={false} context={conditionContext(s)} />
+        <ProfileFields text={profileText(setup.by_hand)} value={s.profile} onChange={(p) => set("profile", p)} sections={[step]} errorAt={(path) => say(profileErrorKey(errors, path))} currency={tripCurrency(s, portalLocale())} headings={false} context={conditionContext(s)} />
       )}
       {step === "look" && (
         <ThemeChoice
@@ -607,8 +607,8 @@ function WhoStep({ s, set, setS, errors }: StepProps & { setS: React.Dispatch<Re
   );
 }
 
-function ResourcesStep({ s, set, errors, files, setFiles }: StepProps & { files: File[]; setFiles: React.Dispatch<React.SetStateAction<File[]>> }) {
-  const p = profileText();
+function ResourcesStep({ s, set, errors, files, setFiles, byHand }: StepProps & { byHand?: boolean; files: File[]; setFiles: React.Dispatch<React.SetStateAction<File[]>> }) {
+  const p = profileText(byHand);
   const r = p.resources;
   const e = (k: string) => say(errors[k]);
   return (

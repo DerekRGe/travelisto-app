@@ -76,6 +76,8 @@ export default defineConfig(({ command }) => ({
         // The local preview's developer panel (`npm run preview:local`, worker/dev.ts devPanelAllowed): on only when that command asks for it,
         // so `npm run dev` and the browser suite's servers draw no panel over the pages they test.
         if (command === "serve" && process.env.DEV_PANEL === "1") worker.vars = { ...worker.vars, DEV_PANEL: "1" };
+        // `npm run preview:local -- --no-assistant`: the app as a host with no assistant has it (roadmap G.9).
+        if (command === "serve" && process.env.DEV_PANEL === "1" && process.env.DEV_NO_ASSISTANT === "1") worker.vars = { ...worker.vars, ASSISTANT: "none" };
         // The field guide's server (`npm run guide`) reaches no outside service: worker/dev.ts devOutboundOff, worker/log.ts outbound.
         if (command === "serve" && process.env.DEV_PANEL === "1" && process.env.DEV_NO_OUTBOUND === "1") worker.vars = { ...worker.vars, DEV_NO_OUTBOUND: "1" };
       },

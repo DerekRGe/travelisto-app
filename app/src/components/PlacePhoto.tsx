@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "@/i18n";
 import type { Photo as PhotoInfo } from "@/lib/images";
+import { noAssistant } from "@/lib/assistant";
 import { usePeople } from "@/lib/people";
 import { cancelPhotoRequestWrite, requestPhotoWrite, tempPhotoRequest } from "@/lib/photo-request-writes";
 import { PhotoUnreadable, uploadedPhotoRow, uploadPlacePhoto } from "@/lib/place-photo-upload";
@@ -40,6 +41,7 @@ export function PlacePhoto({
 }) {
   const people = usePeople();
   const w = t.common.photoRequest;
+  const byHand = noAssistant(people.state?.triage);
   const [open, setOpen] = useState(false);
   // What the dialog was opened about: the request names this item and photo, even if the sheet's photo changes while it is open.
   const [about, setAbout] = useState<{ itemId: string | undefined; file: string | undefined }>({ itemId: undefined, file: undefined });
@@ -136,7 +138,7 @@ export function PlacePhoto({
       ) : (
         <button ref={trigger} type="button" onClick={show} aria-haspopup="dialog" className="btn btn-ghost -ml-2 min-h-11 gap-1.5 px-2 text-sm text-ink-2">
           {request ? <RefreshCw size={16} aria-hidden /> : <ImagePlus size={16} aria-hidden />}
-          {request ? requestedWords : w.requestFirst}
+          {request ? requestedWords : byHand ? w.upload : w.requestFirst}
         </button>
       )}
       {photo && <PhotoCredit photo={photo} className="mt-1" />}
@@ -145,10 +147,10 @@ export function PlacePhoto({
           <Dialog
             open={open}
             onClose={close}
-            title={photo ? w.title : w.requestFirst}
+            title={photo ? w.title : byHand ? w.upload : w.requestFirst}
             dirty={reason.trim() !== ""}
             footer={
-              mayAsk && !request ? (
+              mayAsk && !request && !byHand ? (
                 <>
                   <DialogCancel />
                   <button type="button" onClick={send} className="btn btn-primary">
@@ -178,7 +180,7 @@ export function PlacePhoto({
                     {mine ? w.byYou : w.by(request.requested_by_name)}
                     {request.reason && ` ${w.reasonGiven(request.reason)}`}
                   </p>
-                  <p className="mt-1 text-ink-3">{w.nextRun}</p>
+                  <p className="mt-1 text-ink-3">{byHand ? t.byHand.photo : w.nextRun}</p>
                   {mayCancel && (
                     <button type="button" onClick={cancel} className="btn btn-ghost mt-2 -ml-2 min-h-11 px-2">
                       {w.cancel}
@@ -216,7 +218,7 @@ export function PlacePhoto({
                   )}
                 </section>
               )}
-              {mayAsk && !request && (
+              {mayAsk && !request && !byHand && (
                 <section>
                   <h3 className="text-sm font-semibold text-ink">{photo ? w.request : w.requestFirst}</h3>
                   <p className="mt-1 text-sm text-ink-3">{w.nextRun}</p>

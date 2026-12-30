@@ -5,7 +5,7 @@ import type { CreatedTrip } from "@/shared/trip-setup";
 import { canCreate, usePortal } from "./PortalApp";
 import { SetupForm } from "./SetupForm";
 import { portalApi } from "./api";
-import { newTripText, profileText, text } from "./text";
+import { byHandText, newTripText, profileText, text } from "./text";
 
 /**
  * New trip (roadmap 4.1): the setup form for an account that may create trips, and, once it is made, a page with the trip's address,
@@ -51,6 +51,7 @@ export function NewTripPage() {
     return (
       <Created
         trip={done}
+        byHand={!!setup && setup !== "failed" && setup.by_hand === true}
         onChanged={(c) => {
           setDone(c);
           refresh();
@@ -93,7 +94,7 @@ export function NewTripPage() {
 }
 
 /** The page after a trip is made: its address, who was invited, who was not, and what comes next. */
-function Created({ trip, onChanged }: { trip: CreatedTrip; onChanged: (c: CreatedTrip) => void }) {
+function Created({ trip, byHand, onChanged }: { trip: CreatedTrip; byHand: boolean; onChanged: (c: CreatedTrip) => void }) {
   const t = newTripText();
   const roles = text().roles;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -196,7 +197,7 @@ function Created({ trip, onChanged }: { trip: CreatedTrip; onChanged: (c: Create
           {t.nextHeading}
         </h2>
         <ul className="grid list-disc gap-1 pl-5 text-copy text-ink-2">
-          <li>{t.next1}</li>
+          <li>{byHand ? byHandText().newTripNext : t.next1}</li>
           <li>{t.next2}</li>
           <li>{t.next3}</li>
         </ul>
