@@ -1927,6 +1927,14 @@ describe("the test review workflow (V.10)", () => {
     expect(code).not.toContain("--model");
   });
 
+  it("gives the steps that spend, decide and confirm, every limit", () => {
+    for (const steps of [review.decide.steps.filter((s) => s.includes("test-review-gate.ts decide")), review.review.steps.filter((s) => s.includes("test-review-gate.ts confirm"))]) {
+      expect(steps).toHaveLength(1);
+      expect(steps[0]).toContain("TEST_REVIEW_DAILY: ${{ vars.TEST_REVIEW_DAILY }}\n");
+      expect(steps[0]).toContain("TEST_REVIEW_MAX: ${{ vars.TEST_REVIEW_MAX }}\n");
+    }
+  });
+
   it("calls only after the claim is confirmed, and drops the 'nothing was called' file before the call", () => {
     const at = (marker: string) => review.review.steps.findIndex((s) => s.includes(marker));
     expect(at("test-review-gate.ts confirm")).toBeLessThan(at("The Copilot CLI"));

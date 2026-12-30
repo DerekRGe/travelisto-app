@@ -125,6 +125,10 @@ export function gather(repo: string, base: string, head: string, cap = MAX_INPUT
     if (chars > cap) throw TOO_BIG;
     blocks.push({ label, path: file, text });
   };
+  /** A note is a help, never a reason to refuse: `leftOut` and `stepUp` hold what it says. */
+  const addNote = (file: string, text: string): void => {
+    if (chars + text.length <= cap) add("note", file, text);
+  };
   const sizeOf = (entry: Entry): number => Number(git(repo, ["cat-file", "-s", entry.oid]));
   const checkSize = (entry: Entry): void => {
     // The size is checked before the read, so a huge file is never loaded. A UTF-8 character is at most 4 bytes.
@@ -194,7 +198,7 @@ export function gather(repo: string, base: string, head: string, cap = MAX_INPUT
       if (kept.has(w)) add(w.label, w.file, w.text);
       else leftOut.push(`${w.file} ${w.oid}`);
     }
-    if (leftOut.length) add("note", "(left out for size)", leftOutNote(leftOut));
+    if (leftOut.length) addNote("(left out for size)", leftOutNote(leftOut));
 
     const paths = changes.flatMap((c) => (c.previous ? [c.previous, c.file] : [c.file]));
     const weakened = findWeakened(changedFiles);
@@ -204,7 +208,7 @@ export function gather(repo: string, base: string, head: string, cap = MAX_INPUT
       ...(paths.some((p) => MONEY.test(p)) ? ["touches money"] : []),
       ...(weakened.length ? ["weakens a test"] : []),
     ];
-    if (weakened.length) add("note", "(automated count)", weakened.map((w) => `${w.file}: ${w.reasons.join("; ")}`).join("\n"));
+    if (weakened.length) addNote("(automated count)", weakened.map((w) => `${w.file}: ${w.reasons.join("; ")}`).join("\n"));
     const journey = tests.some((c) => /^app\/e2e\//.test(c.file) || (c.previous !== undefined && /^app\/e2e\//.test(c.previous)));
     const reaches = journey ? [...new Set(paths)].filter((p) => /^app\/(src|worker|migrations)\//.test(p) && !isTestPath(p)).sort().map((p) => `${p} ${headTree.get(p)?.oid ?? "removed"}`) : [];
     return { kind: "ok", blocks, chars, stepUp, leftOut, reaches };

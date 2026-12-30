@@ -149,6 +149,17 @@ describe("what the review reads", () => {
     expect(roomy.kind === "ok" && roomy.leftOut).toEqual([]);
   });
 
+  it("reviews on the tests' diffs alone when they leave no room for even a note", async () => {
+    const where = change({ "app/src/lib/sum.ts": `${SUM}//${"x".repeat(5000)}\n` }, { "app/src/lib/sum.test.ts": testOf("") });
+    const full = gather(where.repo, where.base, where.head);
+    const diffs = full.kind === "ok" ? full.blocks.filter((b) => b.label === "diff").reduce((n, b) => n + b.text.length, 0) : 0;
+    const { provider, asked } = standIn();
+    expect((await run(where, provider, { cap: diffs + 5 })).leftOut).toBe(1);
+    expect(asked).toHaveLength(1);
+    expect((await run(where, provider, { cap: diffs - 1 })).status).toBe("too-large");
+    expect(asked).toHaveLength(1);
+  });
+
   it("over the cap, keeps the tests' diffs, then the tests, then changed code, and names what it left out", async () => {
     const pad = (n: number) => `//${"x".repeat(n)}\n`;
     const lines = `// ${"x".repeat(36)}\n`.repeat(110);

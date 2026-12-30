@@ -16,7 +16,7 @@
  *     which nobody can sign in as. (Someone with write access can edit such a comment, but could as well run a workflow that
  *     sets the status, so they are trusted already.)
  *
- * A review that starts by itself. When TEST_REVIEW_DAILY is above 0, the green end of "Pull request checks" claims a review with no
+ * A review that starts by itself. When TEST_REVIEW_DAILY is above 0, a commit whose newest "Pull request checks" run is green gets a review with no
  * label, on a pull request an approver opened from a branch of this repository (a stranger can do neither, so cannot spend). It is
  * held by TEST_REVIEW_MAX for the pull request and by TEST_REVIEW_DAILY for the repository: every paid review of the UTC day
  * counts, a labelled one too, but a label is never refused for the day's count. Two pull requests can claim the last place at once, so
@@ -145,7 +145,7 @@ export type Facts = {
   /** The newest `labeled` event of each label that is on now. `event` 0: none was found. */
   review: Label | null;
   waiver: Label | null;
-  /** A review may start with no label: an approver opened this from the repository itself. `green`: so are the checks of `head`. `today`: the day's paid reviews, counted only when green. */
+  /** A review may start with no label: an approver opened this from the repository itself. `green`: so are the checks of `head`. `today`: the day's paid reviews, 0 until it is counted. */
   auto: { daily: number; today: number; green: boolean } | null;
   /** When the newest checks run of `head` in this pull request was created. */
   pushedAt: string | null;
@@ -274,11 +274,11 @@ export type Git = { base(): string; fetch(sha: string): void; gather(base: strin
 
 export type Event = {
   repository: { id: number; full_name: string; default_branch: string; owner: { login: string } };
-  workflow_run: { event: string; path: string; conclusion: string | null; head_sha: string; head_branch: string | null; head_repository: { id: number; full_name: string; owner: { login: string } } | null };
+  workflow_run: { event: string; head_sha: string; head_branch: string | null; head_repository: { id: number; full_name: string; owner: { login: string } } | null };
 };
 type Pull = { number: number; state: string; user: { login: string } | null; body: string | null; head: { sha: string; ref: string; repo: { id: number } | null }; base: { ref: string }; labels: { name: string }[] };
 type TimelineEvent = { event?: string; id?: number; created_at?: string; actor?: { login: string } | null; label?: { name: string } };
-type Run = { created_at: string; head_sha: string; head_branch: string | null; head_repository: { id: number } | null };
+type Run = { created_at: string; conclusion: string | null; head_sha: string; head_branch: string | null; head_repository: { id: number } | null };
 
 export type Context = { api: Api; git: Git; env: NodeJS.ProcessEnv; log: (line: string) => void };
 
@@ -293,10 +293,10 @@ async function all<T>(api: Api, url: string): Promise<T[]> {
   throw new Error("a list on this pull request is too long to read");
 }
 
-/** The first moment of the UTC day. */
-const dayStart = (): string => `${new Date().toISOString().slice(0, 10)}T00:00:00Z`;
+/** The first moment of a time's UTC day. */
+const dayStart = (at: string): string => `${at.slice(0, 10)}T00:00:00Z`;
 /** `since` is by the last edit, so an older comment edited today comes too: paidSince looks at when each was made. */
-const paidToday = async (api: Api, repo: string): Promise<number[]> => paidSince(await all<Comment>(api, `repos/${repo}/issues/comments?since=${dayStart()}`), dayStart());
+const paidOnDayOf = async (api: Api, repo: string, at: string): Promise<number[]> => paidSince(await all<Comment>(api, `repos/${repo}/issues/comments?since=${dayStart(at)}`), dayStart(at));
 
 const setStatus = (api: Api, repo: string, sha: string, d: Pick<Decision, "state" | "description">, url: string) =>
   api("POST", `repos/${repo}/statuses/${sha}`, { state: d.state, context: CONTEXT, description: clip(d.description), target_url: url });
@@ -345,14 +345,22 @@ export async function decideRun({ api, git, env, log }: Context, event: Event): 
       facts.material = fingerprint(git.gather(base, head));
       facts.records = readRecords(await all<Comment>(api, `${issue}/comments`));
       const daily = readDaily(env);
-      const green = run.path.split("@")[0] === `.github/workflows/${CHECKS}` && run.conclusion === "success" && facts.current;
-      if (daily > 0 && from.id === event.repository.id && facts.approvers.includes(pull.user?.login.toLowerCase() ?? "")) facts.auto = { daily, green, today: green ? (await paidToday(api, repo)).length : 0 };
-      if (facts.waiver) {
+      const checksRuns = async (): Promise<Run[]> => {
         const { workflow_runs: runs } = (await api("GET", `repos/${repo}/actions/workflows/${CHECKS}/runs?event=pull_request&head_sha=${head}&per_page=100`)) as { workflow_runs: Run[] };
-        facts.pushedAt = runs.filter((r) => r.head_sha === head && r.head_branch === run.head_branch && r.head_repository?.id === from.id).map((r) => r.created_at).sort().at(-1) ?? null;
+        return runs.filter((r) => r.head_sha === head && r.head_branch === run.head_branch && r.head_repository?.id === from.id).sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
+      };
+      // Asked of GitHub, not of the run that woke this: a waiting run is replaced by a later one (the concurrency group), which may be a label's.
+      if (daily > 0 && from.id === event.repository.id && facts.approvers.includes(pull.user?.login.toLowerCase() ?? "")) facts.auto = { daily, green: (await checksRuns()).at(-1)?.conclusion === "success", today: 0 };
+      if (facts.waiver) {
+        facts.pushedAt = (await checksRuns()).at(-1)?.created_at ?? null;
       }
     }
-    const decision = decide(facts);
+    let decision = decide(facts);
+    // The day is counted only when a review would start by itself, so a failed count holds up nothing else.
+    if (facts.auto && decision.claim?.event === NO_LABEL) {
+      facts.auto.today = (await paidOnDayOf(api, repo, new Date().toISOString())).length;
+      decision = decide(facts);
+    }
     let url = decision.url ?? runUrl(env, repo);
     let claimed: Claimed | null = null;
     if (decision.waive) {
@@ -403,13 +411,16 @@ export type Confirmed = { go: true; author: { body: string; commits: string[] } 
 /** Reads only. `base` is the commit `decide` compared with. */
 export async function confirmClaim({ api, git, env }: Context, base: string): Promise<Confirmed> {
   const job = readJob(env);
-  const records = readRecords(await all<Comment>(api, `repos/${job.repo}/issues/${job.pull}/comments`));
+  const comments = await all<Comment>(api, `repos/${job.repo}/issues/${job.pull}/comments`);
+  const records = readRecords(comments);
   const { record } = claimOf(records, job.claim);
   // A re-run of this job alone: the first attempt may have called the model already.
   if (record.state !== "started" || record.run !== job.run || record.attempt !== job.attempt) return { go: false };
   if (paidReviews(records) > readMax(env) || (record.event !== NO_LABEL && records.some((r) => r.comment !== job.claim && r.record.event === record.event))) return { go: false, unpaid: "another review was claimed at the same time" };
   if (record.event === NO_LABEL) {
-    const before = (await paidToday(api, job.repo)).filter((id) => id < job.claim).length;
+    // The day it was claimed on, so two that claim before midnight are still counted together after it.
+    const claimedAt = comments.find((c) => c.id === job.claim)?.created_at ?? new Date().toISOString();
+    const before = (await paidOnDayOf(api, job.repo, claimedAt)).filter((id) => id < job.claim).length;
     if (before >= readDaily(env)) return { go: false, unpaid: "the day's paid reviews were used by another pull request; re-run this one's checks after 00:00 UTC" };
   }
   const pull = (await api("GET", `repos/${job.repo}/pulls/${job.pull}`)) as Pull;
@@ -468,7 +479,7 @@ export async function finishRun({ api, env, log }: Context, text: string | null)
       result ? postable(result.comment) : `**Test review:** the review stopped without an answer. The model may have been called, so it counts as paid. See [its run](${runUrl(env, job.repo)}).`,
       "",
       `Commit ${record.head}, ${startedBy(record)}. Paid reviews used: ${paid} of ${max}.`,
-      ...(state === "blocked" ? [`A \`blocker\` holds the merge. ${record.event === NO_LABEL ? "Fix it and push: the next review starts by itself" : `Fix it and ask again with \`${REVIEW_LABEL}\``}, or an approver puts \`${WAIVER_LABEL}\` on.`] : []),
+      ...(state === "blocked" ? [`A \`blocker\` holds the merge. ${paid >= max ? "No paid review is left. Fix it, then" : record.event === NO_LABEL ? "Fix it and push: the next review starts by itself. Or" : `Fix it and ask again with \`${REVIEW_LABEL}\`, or`} an approver puts \`${WAIVER_LABEL}\` on.`] : []),
     ].join("\n");
     await api("PATCH", `repos/${job.repo}/issues/comments/${job.claim}`, { body });
     records.splice(0, records.length, ...records.map((r) => (r.comment === job.claim ? { ...r, record } : r)));
