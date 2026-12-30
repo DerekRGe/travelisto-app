@@ -4,25 +4,15 @@
 [![Browser tests](https://github.com/DerekRGe/travelisto-app/actions/workflows/browser-tests.yml/badge.svg?branch=main)](https://github.com/DerekRGe/travelisto-app/actions/workflows/browser-tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**The self-hosted trip planner for groups.** For friends, families and partners, even when you live in different countries: one place to plan the trip together, with the itinerary, bookings, budget and ideas everyone can find.
-
-A group chat loses things. The hotel link, the flight times and what you all agreed on scroll away. Here they stay in one plan that everyone sees, on your own account.
-
-- **No travel-app subscription.** Hosting it costs about US$5 a month plus a domain, however many trips you plan.
-- **No charge per person or per trip.** Invite everyone.
-- **No app maker who can shut it down mid-plan.** The code and the data are yours.
-- **Bring your own AI, if you like.** Connect your Claude subscription and it reads the links and booking emails your group sends in, does the research and drafts the plan for you.
+**Travelisto is a self-hosted trip planner for friends, families and partners.** Plan the itinerary together, compare options, keep track of bookings and split expenses. Everyone can find the latest plan in one place.
 
 ![The itinerary on a laptop: each day of a trip to Portugal and Spain as a card, with the weather to expect, transport and what is still to book, beside a map of the route.](docs/media/itinerary.webp)
 
 ## Why host your own
 
-- **One small bill, whatever you plan.** Hosting costs US$5 a month on Cloudflare, plus a domain (about US$10 a year). That covers every trip and everyone you invite; a few travelers stay well inside what is included.
-- **Every feature is included.** There is no premium tier, no ads and no analytics. The code is MIT-licensed, so you can change anything.
-- **Your plans stay yours.** They live in your own database and storage. You can export a trip's data to a plain SQL file, and its photos and files sit in your own storage bucket.
-- **Nothing changes until you say so.** Updates are releases you choose to take.
-
-You do the setup, and you choose when to update. It runs only on Cloudflare.
+- **No per-person or per-trip fee.** Cloudflare Workers Paid starts at US$5 a month, plus your domain and any usage above included allowances. [Cloudflare pricing](https://developers.cloudflare.com/workers/platform/pricing/)
+- **Open source.** The app is MIT-licensed and has no premium tier, ads or analytics.
+- **Control your data and updates.** You run Travelisto on your own Cloudflare account and choose when to install updates. You can export a trip's database as SQL, and its photos and files sit in your own storage bucket.
 
 ## What it does
 
@@ -32,20 +22,18 @@ You do the setup, and you choose when to update. It runs only on Cloudflare.
 
 ![Three numbered phone screens: 1, a group choosing between two places to stay; 2, the next stop during a trip; 3, who owes whom.](docs/media/phones.webp)
 
-### The AI assistant
+### Optional AI assistant
 
-It is optional, and it runs on your own Claude subscription. People send in a link, a restaurant or a booking email; the assistant looks it up and updates the plan. Big changes, such as a different hotel or new dates, wait for approval. It can also draft a first plan for a new trip.
+With a Claude subscription that supports Claude Code routines, you can set up a routine to research shared links and draft plans. To have it read forwarded booking confirmations, also set up Cloudflare Email Routing. Big changes, such as a different hotel or new dates, wait for approval. You can also add places, log bookings and update the plan by hand in the app.
 
-It works with Claude only for now. A Gemini or OpenAI key can be added to make trip icons, nothing more.
+A Gemini or OpenAI API key is optional for generating trip icons. [Optional features and setup](docs/hosting/self-hosting.md#optional-extras)
 
-Without the assistant, you do those jobs yourself in the app: adding places, logging bookings and putting the group's decisions into the plan. The rest works the same.
+### More features
 
-### Additionally...
-
-- **Works with poor signal.** The plan is kept on your phone, and the app says when something is waiting to send.
+- **Works with poor signal.** Open your trip while connected so you can read the saved itinerary offline. Supported changes, such as logging expenses, queue until you reconnect.
 - **Family can follow along.** Followers see the trip and its journal, without the bookings or the money. Afterwards, the journal becomes a keepsake.
 - **Private by default.** People join by invitation, sign in with a code sent by email, and see only their own trips.
-- **English and Mexican Spanish.** The app's own text comes in both, with no AI needed. What you write in the plan stays as you wrote it unless you use the assistant, which translates it.
+- **English and Mexican Spanish.** The interface is available in both languages. New trips start in English, and the trip owner can enable Mexican Spanish. The optional assistant can translate the plan itself.
 - **Every trip in one place, each with its own look:** its own address, people, colours and drawings.
 
 ![The portal on a laptop: six trips, each with its own icon and countdown, and a button to make a new one.](docs/media/your-trips.webp)
@@ -59,23 +47,19 @@ npm ci && npm run preview:local
 
 ## Run your own copy
 
-You need:
+Before running setup, enable R2 on your **Workers Paid** account and make sure your domain's DNS is on that account. Verify a sending domain in Resend and create a sending API key for sign-in email. Resend's free tier includes 3,000 emails per month and 100 per day. You'll also need Git and the Node version in `app/.nvmrc`. [Resend pricing](https://resend.com/pricing)
 
-- a Cloudflare account on **Workers Paid** (US$5 a month);
-- a domain whose DNS is on that account;
-- a [Resend](https://resend.com) account for sign-in emails (the free tier is enough);
-- a computer with Git and the Node version in `app/.nvmrc`.
-
-Fork this repository on GitHub, then:
+Clone Travelisto and check out the tag shown under [Latest release](https://github.com/DerekRGe/travelisto-app/releases/latest). If you want a GitHub fork for your own changes, fork first and substitute `https://github.com/YOUR-GITHUB-USERNAME/travelisto-app.git` in the clone command.
 
 ```sh
-git clone <your fork> trips && cd trips
+git clone https://github.com/DerekRGe/travelisto-app.git trips && cd trips
 git remote add upstream https://github.com/DerekRGe/travelisto-app.git
-git fetch upstream --tags && git checkout v1.0.0   # or a newer release, if there is one
+git fetch upstream --tags
+git checkout v1.0.1  # Example tag. Use the latest release shown on GitHub.
 cd app && npm ci && npm run setup
 ```
 
-`npm run setup` signs you in to Cloudflare, asks a few questions, creates the database and storage, deploys the app and makes your account. It then lists the steps left to do by hand: attaching your address and verifying your email domain. It is safe to run again.
+`npm run setup` signs you in to Cloudflare if needed, creates the database and storage, deploys the app and creates your owner account. It is safe to run again. After setup, attach the portal's hostname in Cloudflare. Each trip gets its own hostname, which you attach when you create the trip.
 
 **To update,** fetch the newest release, check it out, and run `npm ci && npm run setup` again.
 
