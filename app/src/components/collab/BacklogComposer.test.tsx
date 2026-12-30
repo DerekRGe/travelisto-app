@@ -44,8 +44,8 @@ describe("what adding an idea says", () => {
   it.each([
     ["a change wakes it", "en", { enabled: true }, "Added. It'll be worked into the plan within about half an hour."],
     ["a change wakes it", "es-MX", { enabled: true }, "Listo. Se integra al plan en una media hora."],
-    ["only its schedule runs it", "en", { enabled: false, scheduled: true }, "Added. It'll be worked into the plan the next time Robotita runs."],
-    ["only its schedule runs it", "es-MX", { enabled: false, scheduled: true }, "Listo. Se integra al plan la próxima vez que corra Robotita."],
+    ["only its schedule runs it", "en", { enabled: false, scheduled: true }, "Added. It'll be worked into the plan the next time Robotita checks the trip."],
+    ["only its schedule runs it", "es-MX", { enabled: false, scheduled: true }, "Listo. Se integra al plan la próxima vez que Robotita revise el viaje."],
     ["neither", "en", { enabled: false, scheduled: false }, "Added. The trip owner will work it into the plan."],
     ["neither", "es-MX", { enabled: false, scheduled: false }, "Listo. Quien organiza el viaje la va a integrar al plan."],
     ["an older saved answer", "en", { enabled: false }, "Added. The trip owner will work it into the plan."],

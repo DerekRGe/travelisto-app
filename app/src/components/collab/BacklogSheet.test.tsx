@@ -123,7 +123,7 @@ describe("a time is promised only where a change wakes the assistant (roadmap G.
 
   it("on a schedule: the next time it runs, and no time", () => {
     const text = shown({ enabled: false, scheduled: true }, question);
-    expect(text).toContain("Anyone can answer in the comments below. The plan updates the next time Robotita runs.");
+    expect(text).toContain("Anyone can answer in the comments below. The plan updates the next time Robotita checks the trip.");
     expect(text).not.toMatch(/minutes/);
     cleanup();
     expect(shown({ enabled: false, scheduled: true }, video)).not.toMatch(/within a day/);
