@@ -24,9 +24,11 @@ export function FinishIdea({ item }: { item: BacklogItem }) {
   }, [declining]);
   if (!allowed || !OPEN.includes(item.status) || item.id.startsWith("tmp-")) return null;
   const f = t.byHand.finish;
+  // What this person is looking at: the Worker refuses the close once someone else has decided (a write can wait on the phone).
+  const seen = { status: item.status, resolution_note: item.resolution_note ?? "" };
   const inPlan = () =>
     // A question still on the idea has been settled: it must not read as the closing note.
-    void people.updateBacklog(item.id, { status: "done", ...(item.resolution_note ? { resolution_note: "" } : {}) }, { toast: f.inPlanDone }).catch(() => {});
+    void people.updateBacklog(item.id, { status: "done", seen, ...(item.resolution_note ? { resolution_note: "" } : {}) }, { toast: f.inPlanDone }).catch(() => {});
 
   if (!declining)
     return (
@@ -47,7 +49,7 @@ export function FinishIdea({ item }: { item: BacklogItem }) {
         if (!reason.trim()) return;
         // Closed here, so an Undo brings back the two buttons, not this form.
         setDeclining(false);
-        void people.updateBacklog(item.id, { status: "declined", resolution_note: reason.trim() }, { toast: f.declinedDone }).catch(() => {});
+        void people.updateBacklog(item.id, { status: "declined", resolution_note: reason.trim(), seen }, { toast: f.declinedDone }).catch(() => {});
       }}
     >
       <label className="flex flex-col gap-1 text-xs font-semibold text-ink-3">

@@ -20,6 +20,20 @@ export type BacklogType = (typeof BACKLOG_TYPES)[number];
 // needs-local: the cloud run couldn't download the video; the trip owner runs /process-videos on their computer.
 export const BACKLOG_STATUSES = ["new", "triaging", "question", "needs-local", "needs-owner", "in-changeset", "accepted", "declined", "done"] as const;
 export type BacklogStatus = (typeof BACKLOG_STATUSES)[number];
+/** What `PATCH /api/backlog/:id` takes. */
+export interface BacklogPatch {
+  status?: BacklogStatus;
+  resolution_note?: string;
+  question_for?: "group";
+  question_at?: string;
+  /**
+   * The status and note the person saw when closing an idea by hand (roadmap G.10): the change is refused (409) once either has moved
+   * on, so a close made offline never writes over a newer decision. A close sent with it can be taken back with `reopen`.
+   */
+  seen?: { status: BacklogStatus; resolution_note: string };
+  /** Take back your own last such close: the Worker restores the status, note and author it recorded. Sent with `seen`, alone. */
+  reopen?: true;
+}
 
 /**
  * Who can do what. traveler: everything. family: view the plan only (the people layer, tickets and

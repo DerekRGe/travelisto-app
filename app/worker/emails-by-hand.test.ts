@@ -1,5 +1,6 @@
 /** Roadmap G.10: where no assistant runs, a trip owner is done with a forwarded email: its body goes, its subject and files stay. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { fixtureSettings } from "../src/test/trip-settings";
 import { createHarness, type Harness } from "./test-harness";
 
 const OWNER = { as: "alex@example.com" };
@@ -8,15 +9,18 @@ const key = (k: string) => ({ "x-idempotency-key": k });
 let h: Harness;
 beforeAll(async () => {
   h = await createHarness();
+  await h.addTrip("beta", "beta.test", fixtureSettings());
 });
 afterAll(() => h.dispose());
 beforeEach(async () => {
   await h.reset();
   h.env.ASSISTANT = "none";
-  await h.tripDb
-    .prepare("INSERT INTO inbound_emails (id,user_id,subject,body,attachments,received_at,synced_at,result) VALUES ('em-1',?,'Your stay','SECRET BODY','[\"stay.pdf\"]','2026-12-20T09:00:00Z',NULL,NULL)")
-    .bind(h.id("Blair"))
-    .run();
+  // A second waiting email, and another trip's email of the same id: neither is touched by closing the first.
+  for (const [db, id] of [[h.tripDb, "em-1"], [h.tripDb, "em-2"], [h.tripDbFor("beta"), "em-1"]] as const)
+    await db
+      .prepare("INSERT INTO inbound_emails (id,user_id,subject,body,attachments,received_at,synced_at,result) VALUES (?,?,'Your stay','SECRET BODY','[\"stay.pdf\"]','2026-12-20T09:00:00Z',NULL,NULL)")
+      .bind(id, h.id("Blair"))
+      .run();
 });
 
 const row = () => h.tripDb.prepare("SELECT subject,body,attachments,synced_at,result FROM inbound_emails WHERE id='em-1'").first<Record<string, string | null>>();
@@ -27,6 +31,9 @@ describe("done with a forwarded email", () => {
     const r = await done();
     expect(r.status).toBe(200);
     expect(await row()).toEqual({ subject: "Your stay", body: null, attachments: '["stay.pdf"]', synced_at: r.json.synced_at, result: null });
+    const waiting = { body: "SECRET BODY", synced_at: null };
+    for (const [db, id] of [[h.tripDb, "em-2"], [h.tripDbFor("beta"), "em-1"]] as const)
+      expect(await db.prepare("SELECT body,synced_at FROM inbound_emails WHERE id=?").bind(id).first()).toEqual(waiting);
   });
 
   it.each([

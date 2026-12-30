@@ -3,7 +3,7 @@
  * (worker/idempotency.ts): each stores its change and its receipt in one batch, and a row it adds takes `entityId`.
  */
 import { z } from "zod";
-import { type Approval, BACKLOG_STATUSES, BACKLOG_TYPES, type BacklogItem, type Comment } from "../src/shared/api";
+import { type Approval, BACKLOG_STATUSES, BACKLOG_TYPES, type BacklogItem, CHANGED_MEANWHILE, type Comment } from "../src/shared/api";
 import { isAdmin } from "./auth";
 import { loadTargetCatalog, requireKnownTarget } from "./catalog";
 import { all, markDirty, now } from "./db";
@@ -47,7 +47,16 @@ const patchBacklog = z.object({
   question_for: z.literal("group").optional(),
   // It names the question as the person saw it (the item's `updated_at`), so a question that has since changed is not sent on by an old tap.
   question_at: z.string().min(1).max(40).optional(),
+  // A close by hand and its undo (roadmap G.10; BacklogPatch in src/shared/api.ts).
+  seen: z.object({ status: z.enum(BACKLOG_STATUSES), resolution_note: z.string().max(5000) }).strict().optional(),
+  reopen: z.literal(true).optional(),
 });
+
+/** `change_events.entity` of what an idea was before a close by hand: its undo restores from it, so no client names an author. */
+const IDEA_CLOSE = "idea_close";
+const CLOSING = new Set<string>(["done", "declined"]);
+/** The idea is still as this person saw it. A comment or a reaction changes neither. */
+const AS_SEEN = "id=? AND status=? AND COALESCE(resolution_note,'')=?";
 
 const voteBody = z.object({ value: z.union([z.literal(2), z.literal(1), z.literal(-1), z.literal(0)]) });
 
@@ -125,11 +134,36 @@ export function registerBacklogRoutes(app: App) {
       if (sent.kind === "stored") c.executionCtx.waitUntil(onBacklogChange(c.env, { item: { ...item, question_for: "group" }, actor: user, actorId: c.get("userId") }));
       return sent.response;
     }
+    const movedOn = () => c.json({ error: "This idea changed since you looked. Open it again to see where it stands.", code: CHANGED_MEANWHILE }, 409);
+    const asSeen = d.seen ? [id, d.seen.status, d.seen.resolution_note] : [];
+    if (d.reopen) {
+      if (!d.seen || !CLOSING.has(d.seen.status) || d.status !== undefined || d.resolution_note !== undefined) return err(c, 400, "reopen takes seen (the closed idea as you saw it) and nothing else");
+      const record = await tripData().prepare("SELECT before FROM change_events WHERE entity=? AND entity_id=? AND user_id=? ORDER BY id DESC LIMIT 1").bind(IDEA_CLOSE, id, c.get("userId")).first<{ before: string }>();
+      if (!record) return movedOn();
+      const was = JSON.parse(record.before) as { status: BacklogItem["status"]; note: string | null; by: string | null; at: string };
+      // Its time goes back too, so answers given to a question before the close still count.
+      const back = { status: was.status, resolution_note: was.note, resolution_note_by_id: was.by, updated_at: was.at };
+      const row = backlogOut({ ...stored, ...back });
+      const restore = tripData().prepare(`UPDATE backlog SET status=?, resolution_note=?, resolution_note_by_id=?, updated_at=? WHERE ${AS_SEEN}`).bind(back.status, back.resolution_note, back.resolution_note_by_id, back.updated_at, ...asSeen);
+      const undone = await commitIfChanged(c, [restore], { status: 200, body: row });
+      if (undone.kind === "unchanged") return movedOn();
+      if (undone.kind === "stored" && row.status !== item.status) c.executionCtx.waitUntil(onBacklogChange(c.env, { item: row, actor: user, actorId: c.get("userId") }));
+      return undone.response;
+    }
     const noteBy = d.resolution_note !== undefined ? c.get("userId") : ((stored.resolution_note_by_id as string | null | undefined) ?? null);
     const next = { ...stored, status: d.status ?? item.status, resolution_note: d.resolution_note ?? item.resolution_note ?? null, resolution_note_by_id: noteBy, updated_at: now() };
     const row = backlogOut(next);
-    const update = tripData().prepare("UPDATE backlog SET status=?, resolution_note=?, resolution_note_by_id=?, updated_at=? WHERE id=?").bind(next.status, next.resolution_note, next.resolution_note_by_id, next.updated_at, id);
-    const done = await commit(c, [update], { status: 200, body: row });
+    const update = tripData()
+      .prepare(`UPDATE backlog SET status=?, resolution_note=?, resolution_note_by_id=?, updated_at=? WHERE ${d.seen ? AS_SEEN : "id=?"}`)
+      .bind(next.status, next.resolution_note, next.resolution_note_by_id, next.updated_at, ...(d.seen ? asSeen : [id]));
+    // What it was, kept in the same batch and only if the close goes through (same condition, read before the update).
+    const keep =
+      d.seen && d.status && CLOSING.has(d.status)
+        ? [tripData().prepare(`INSERT INTO change_events (at,user_id,entity,entity_id,action,before) SELECT ?,?,?,id,'change',json_object('status',status,'note',resolution_note,'by',resolution_note_by_id,'at',updated_at) FROM backlog WHERE ${AS_SEEN}`).bind(next.updated_at, c.get("userId"), IDEA_CLOSE, ...asSeen)]
+        : [];
+    // The update is last: with `seen`, the receipt is stored only if it changed the row.
+    const done = d.seen ? await commitIfChanged(c, [...keep, update], { status: 200, body: row }) : await commit(c, [update], { status: 200, body: row });
+    if (done.kind === "unchanged") return movedOn();
     if (done.kind === "stored" && row.status !== item.status) c.executionCtx.waitUntil(onBacklogChange(c.env, { item: row, actor: user, actorId: c.get("userId") }));
     return done.response;
   });
