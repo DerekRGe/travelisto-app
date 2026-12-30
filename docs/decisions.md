@@ -2,6 +2,10 @@
 
 Newest first. Add an entry whenever the maintainer decides something (`/record-decision`), and update every doc it affects in the same commit. Do not rewrite old entries; add a new one that replaces them and say which.
 
+## 2026-12-30 — Phase A is closed on one day's backup
+
+- **The maintainer: phase A closes now.** Its done-when asks for backups written each day. He saw one dated 2026-12-30 on the admin trips page and did not want to wait for a second day. A backup that stops shows as "overdue" there after two days.
+
 ## 2026-12-30 — A task that waits on another project does not hold a phase open
 
 - **The maintainer: H.14b (taking the npm overrides out) moves to a list of its own in the roadmap, "Waiting on other projects",** so phase H is closed. Its text and its done-when are unchanged.
