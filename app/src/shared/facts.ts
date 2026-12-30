@@ -27,20 +27,20 @@ const DAY = `${D}{1,2}(?:st|nd|rd|th)?(?![:：.]${D})`;
 const NOT_QUANTITY = "(?!\\s+(?:nights?|days?|weeks?|hours?|people|km|min|noches?|d[ií]as?|semanas?|horas?|personas?))";
 /** A further day in a list or range is 1–31, so a count after a date ("May 1, 50 boats") stays out of it. */
 const NEXT_DAY = `(?=(?:[0０]?[1-9１-９]|[1１2２]${D}|[3３][0０1１])(?!${D}))${DAY}`;
-const DAY_TAIL = `(?:(?:\\s?${DASH}\\s?|\\s*,\\s*|\\s*&\\s*|\\s+(?:and|y|al|a|to|through)\\s+)${NEXT_DAY}${NOT_QUANTITY})*`;
+const DAY_TAIL = `(?:(?:\\s*${DASH}\\s*|\\s*,\\s*|\\s*&\\s*|\\s+(?:and|y|al|a|to|through)\\s+)${NEXT_DAY}${NOT_QUANTITY})*`;
 /** What may follow a listed day; any other lower-case word makes the number a count ("March 1, 20 boats", "Mar 3 and 4 hotels"). */
 const AFTER_DAY = ci("and|or|to|through|at|in|on|for|from|with|by|if|when|only|is|are|was|were|will|we|you|they|it|the|y|e|o|u|a|al|en|de|del|con|por|para|desde|hasta|si|es|son|el|la|los|las|se");
 const NOT_COUNTED = `(?!\\s+(?!(?:${AFTER_DAY})${R})\\p{Ll})`;
 /** A day with a month of its own is another date: the 14 of "Mar 9 – 14 April". */
 const NO_OWN_MONTH = `(?!\\s+(?:(?:de|of)\\s+)?${MONTH}${R})`;
 /** The days after "Nov 8": a range as it is, a list only while each number can be a day. */
-const LIST_TAIL = `(?:(?:\\s?${DASH}\\s?|\\s+(?:al|a|to|through)\\s+)${NEXT_DAY}${NOT_QUANTITY}${NO_OWN_MONTH}|(?:\\s*[,&]\\s*|\\s+(?:and|y)\\s+)${NEXT_DAY}${NOT_QUANTITY}${NOT_COUNTED}${NO_OWN_MONTH})*`;
+const LIST_TAIL = `(?:(?:\\s*${DASH}\\s*|\\s+(?:al|a|to|through)\\s+)${NEXT_DAY}${NOT_QUANTITY}${NO_OWN_MONTH}|(?:\\s*[,&]\\s*|\\s+(?:and|y)\\s+)${NEXT_DAY}${NOT_QUANTITY}${NOT_COUNTED}${NO_OWN_MONTH})*`;
 const WEEKDAY = `(?:${ci("mon|tue|wed|thu|fri|sat|sun|lun|mar|mi[eé]|jue|vie|s[aá]b|dom|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo")})`;
 const ES_DAYNAME = ci("lun(?:es)?|mar(?:tes)?|mi[eé](?:rcoles)?|jue(?:ves)?|vie(?:rnes)?|s[aá]b(?:ado)?|dom(?:ingo)?");
 const DAYNAME = `(?:${ES_DAYNAME}|${ci("mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?")})`;
-const UNTIL = `(?:\\s?${DASH}\\s?|\\s+${ci("(?:to|through|al|a)")}\\s+)`;
+const UNTIL = `(?:\\s*${DASH}\\s*|\\s+${ci("(?:to|through|al|a)")}\\s+)`;
 /** The end of a range whose month is said once, after its second weekday: " – Sun 14 February", " – Sun Apr 4", " al dom 14 de febrero". */
-const untilDay = (dayname: string) => `${UNTIL}(?:${dayname})\\.?,?\\s+(?:${DAY}\\s+(?:(?:de|of)\\s+)?${MONTH}|${MONTH}\\.?\\s?${DAY})${R}`;
+const untilDay = (dayname: string) => `${UNTIL}(?:${dayname})\\.?,?\\s+(?:${DAY}\\s+(?:(?:de|of)\\s+)?${MONTH}|${MONTH}\\.?\\s*${DAY})${R}`;
 /** Its first day has no month beside it, so it is a fact of its own: the 9 of "Tue 9 – Sun 14 February", the 30 of "Tue 30 – Sun Apr 4". */
 const RANGE_START = `(?<=${L}${DAYNAME}\\.?,?\\s+)${DAY}(?=${untilDay(DAYNAME)})`;
 /** Month names that are only Spanish, and the short ones both languages share when they are lower-case ("feb"): English writes "Feb". */
@@ -49,9 +49,9 @@ const ES_MONTH = `(?:${ci("enero|ene|febrero|marzo|abril|abr|mayo|junio|julio|ag
  * Spanish "mar" is also Tuesday: when a month follows its day ("mar 9 de febrero", "mar 9 feb"), when a month written the Spanish way
  * follows its days ("mar 9–11 de febrero", "mar 9–11 feb"), or when a Spanish weekday ends its range. "Mar 9 – 14 April" and "Mar 9 – Sun 14 April" are March.
  */
-const NOT_TUESDAY = `(?!${ci("mar")}\\.?\\s${DAY}(?:\\s+(?:de\\s+)?${MONTH}${R}|${DAY_TAIL}\\s+(?:de\\s+${MONTH}|${ES_MONTH})${R}|${untilDay(ES_DAYNAME)}))`;
+const NOT_TUESDAY = `(?!${ci("mar")}\\.?\\s+${DAY}(?:\\s+(?:de\\s+)?${MONTH}${R}|${DAY_TAIL}\\s+(?:de\\s+${MONTH}|${ES_MONTH})${R}|${untilDay(ES_DAYNAME)}))`;
 const YEAR = `(?:\\.?,?\\s*(?:de\\s+)?${D}{4})?`;
-const MONTH_FIRST = `${NOT_TUESDAY}${MONTH}\\.?\\s?${DAY}${LIST_TAIL}${YEAR}`; // Nov 8, Nov 8–18, Nov 15th, Nov 8, 2026
+const MONTH_FIRST = `${NOT_TUESDAY}${MONTH}\\.?\\s*${DAY}${LIST_TAIL}${YEAR}`; // Nov 8, Nov 8–18, Nov 15th, Nov 8, 2026
 const DAY_FIRST = `${DAY}${DAY_TAIL}\\s*(?:(?:de|of)\\s+)?${MONTH}${YEAR}`; // 9 Nov, 8–11 de noviembre
 
 const CUR = "(?:US\\$|CA?\\$|A\\$|NZ\\$|MX\\$|\\$|¥|￥|€|£)";
