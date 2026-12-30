@@ -60,8 +60,8 @@ const same = (a: string, b: string) => a.replace(/\/+$/, "") === b.replace(/\/+$
  */
 export function withClaim(env: Env, now = Date.now()): Env {
   if (env.TRIP_RUN_TOKEN) return env;
-  const c = readClaim(env);
-  if (!c || Date.parse(c.expires_at) <= now) return env;
+  const c = liveClaim(env, now);
+  if (!c) return env;
   if (env.TRIP_API_URL && !same(env.TRIP_API_URL, c.api_url)) return env;
   if (env.TRIP_RUN_ID && env.TRIP_RUN_ID !== c.run) return env; // an explicit other run is not the saved one
   return { ...env, TRIP_API_URL: c.api_url, TRIP_RUN_ID: env.TRIP_RUN_ID || c.run, TRIP_RUN_TOKEN: c.token };

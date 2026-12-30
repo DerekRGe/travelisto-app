@@ -54,6 +54,11 @@ describe("a claimed run kept for the run", () => {
     writeClaim({ ...claim, token: undefined as unknown as string }, env);
     expect(readClaim(env)).toBeNull();
   });
+
+  it.each(["", "soon"])("is not used when its expiry is no date (%j)", (expires_at) => {
+    writeClaim({ ...claim, expires_at }, env);
+    expect(withClaim(env).TRIP_RUN_TOKEN).toBeUndefined();
+  });
 });
 
 it.each([
@@ -85,6 +90,12 @@ describe("agent claim and release keep and drop the claim", () => {
     expect(withClaim(env)).toMatchObject({ TRIP_RUN_TOKEN: "tok-9", TRIP_RUN_ID: "run-9" });
     await run(["release", "run-9", "--failed"]);
     expect(readClaim(env)).toBeNull();
+  });
+
+  it("a trip claimed at a local portal is saved with its local address", async () => {
+    const fetch = (async () => Response.json({ run: "run-9", token: "tok-9", expires_at: "2099-01-01T00:00:00Z", trip: { id: "t", hostname: "a.localhost" } })) as unknown as typeof globalThis.fetch;
+    await agent(["claim", "t"], { base: "https://x", env: { ...env, AGENT_TOKEN: "a", PORTAL_URL: "http://portal.localhost:5199" }, fetch }, { out: () => {} });
+    expect(readClaim(env)?.api_url).toBe("http://a.localhost:5199");
   });
 
   it("the old routine prompt still releases: `release \"$TRIP_RUN_ID\"` with the variable unset passes an empty id, and the saved run is used", async () => {
