@@ -2,6 +2,10 @@
 
 Newest first. Add an entry whenever the maintainer decides something (`/record-decision`), and update every doc it affects in the same commit. Do not rewrite old entries; add a new one that replaces them and say which.
 
+## 2026-12-30 — Release 1.1.0 goes out before the maintainer's app is updated
+
+- **The maintainer: what has merged since 1.0.1 ships as v1.1.0, and his app takes it in the same update.** Home in fewer boxes, the line about what changed in a document, and finishing by hand are switched to 1.1, so an update still numbered 1.0.1 would have left them off.
+
 ## 2026-12-30 — Home loses its drawing and its Documents card, and its pattern starts at the top
 
 - **The maintainer: the trip's drawing at the far right of Home looks awkward and does not belong there.** It is gone from the top of Home in every phase, a trip day's included (replaces that part of 2026-12-14's "The trip-day masthead runs behind the map"). Page headers, empty states and the small one beside a trip day's route strip keep it.
