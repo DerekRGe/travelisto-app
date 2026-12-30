@@ -1,6 +1,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useMemo, useReducer, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
+import { useSwitch } from "@/lib/switches";
 import { t } from "@/i18n";
 import { usePeople } from "@/lib/people";
 import { type DraftData, type PlanOp, useDraft } from "@/lib/plan-draft";
@@ -84,7 +85,12 @@ function DocForm({ kind, docKey, found, source }: { kind: DocKind; docKey: strin
   const write = usePlanWrite();
   const isNew = docKey === "";
   const fields = useMemo<Field[]>(() => (kind === "days" ? dayFields() : kind === "pages" ? pageFields() : kind === "changesets" ? changesetFields() : []), [kind]);
-  const flat = fields.filter((f) => f.control !== "stops" && f.control !== "options" && f.control !== "kept" && !f.hidden);
+  // Where a day is changed on the day itself (roadmap E.7), this form asks only for what the Day page does not: the stops, title and
+  // summary are kept as they are. A draft the Check found a mistake in opens whole from the Check's link, so its stops can be put right.
+  const whole = (useLocation().state as { whole?: boolean } | null)?.whole;
+  const inPlace = useSwitch("day-in-place");
+  const aside = inPlace && kind === "days" && !whole;
+  const flat = fields.filter((f) => !(aside && ((f.key === "title" && !isNew) || f.key === "summary")) && f.control !== "stops" && f.control !== "options" && f.control !== "kept" && !f.hidden);
   const optFields = useMemo(() => optionFields(), []);
   const formId = useRef(`pe-${Math.random().toString(36).slice(2, 8)}`).current;
   const owned = kind !== "notes" || !!people.viewer?.admin;
@@ -124,7 +130,8 @@ function DocForm({ kind, docKey, found, source }: { kind: DocKind; docKey: strin
       else if (f.key === "order" && kind === "pages") out[f.key] = Number(v);
       else out[f.key] = v;
     }
-    if (kind === "days") out.stops = stops.map(cleanStop);
+    // The short form has no stops to show: a day someone else changed meanwhile keeps theirs.
+    if (kind === "days" && (!aside || isNew)) out.stops = stops.map(cleanStop);
     if (kind === "changesets") {
       const o = options.filter((x) => x.id || x.title);
       if (o.length) out.options = o.map((x) => ({ id: x.id.trim(), title: x.title.trim(), ...(x.summary.trim() ? { summary: x.summary.trim() } : {}), affects: asList(x.affects) }));
@@ -153,8 +160,12 @@ function DocForm({ kind, docKey, found, source }: { kind: DocKind; docKey: strin
     say("", wrongFields(flat.filter((f) => f.control !== "lines"), words, stopText(found?.data)));
     // A stop has no name of its own to find its old self by: one that was in the day as it is now is not judged again.
     const before = new Set((found ? stopsOf(found.data) : []).map((s) => JSON.stringify(cleanStop(s))));
+    const old = (found ? stopsOf(found.data) : []).map((s) => stopText(s));
     stops.forEach((s, i) => {
-      if (!before.has(JSON.stringify(cleanStop(s)))) say(`stops.${i}.`, wrongFields(STOP_FORM, stopText(s)));
+      if (before.has(JSON.stringify(cleanStop(s)))) return;
+      // What a stop of this day already said is not judged again either: only a value typed now is.
+      const typed = Object.entries(wrongFields(STOP_FORM, stopText(s))).filter(([k]) => !old.some((o) => o[k] === stopText(s)[k]));
+      say(`stops.${i}.`, Object.fromEntries(typed));
     });
     for (const f of flat) if (f.required && !(values[f.key] ?? "").trim() && !(f.key === "date" && !isNew)) out[f.key] = t.planEdit.form.fillIn;
     if ((kind === "pages" || kind === "notes") && !keyNow.trim()) out.path = t.planEdit.form.fillIn;
@@ -212,7 +223,7 @@ function DocForm({ kind, docKey, found, source }: { kind: DocKind; docKey: strin
   const differences = conflict?.current
     ? [
         ...flat.filter((f) => asText(theirs[f.key]) !== (values[f.key] ?? "")).map((f) => ({ label: fieldLabel(f.key, kind === "pages" ? "page" : undefined), now: asText(theirs[f.key]), mine: values[f.key] ?? "" })),
-        ...(kind === "days" && JSON.stringify(stopsOf(theirs).map(cleanStop)) !== JSON.stringify(stops.map(cleanStop)) ? [{ label: t.planEdit.stops.title, now: stopLines(stopsOf(theirs)), mine: stopLines(stops) }] : []),
+        ...(kind === "days" && !aside && JSON.stringify(stopsOf(theirs).map(cleanStop)) !== JSON.stringify(stops.map(cleanStop)) ? [{ label: t.planEdit.stops.title, now: stopLines(stopsOf(theirs)), mine: stopLines(stops) }] : []),
         ...(kind === "changesets" && JSON.stringify(optionsIn(theirs)) !== JSON.stringify(options) ? [{ label: t.planEdit.changeset.optionsTitle, now: optionsIn(theirs).map((o) => o.title).join("\n"), mine: options.map((o) => o.title).join("\n") }] : []),
         ...((conflict.current.body ?? "") !== body ? [{ label: t.planEdit.form.body, now: conflict.current.body ?? "", mine: body }] : []),
       ]
@@ -320,7 +331,17 @@ function DocForm({ kind, docKey, found, source }: { kind: DocKind; docKey: strin
 
       {main.length > 0 && fieldGrid(main)}
 
-      {kind === "days" && <StopsEditor stops={stops} dispatch={dispatch} errors={problems.byField} />}
+      {aside && (
+        <p className="text-sm text-ink-2">
+          {t.planEdit.day.onTheDay}{" "}
+          {!isNew && (
+            <Link to={`/itinerary/${docKey}`} className="hit font-medium text-accent underline underline-offset-2">
+              {t.planEdit.day.openDay}
+            </Link>
+          )}
+        </p>
+      )}
+      {kind === "days" && !aside && <StopsEditor stops={stops} dispatch={dispatch} errors={problems.byField} />}
 
       {kind === "changesets" && (
         <section className="grid grid-cols-1 gap-3" aria-labelledby={`${formId}-opts`}>

@@ -11,9 +11,9 @@
  */
 import matter from "gray-matter";
 import { applyStopOrder, sameLegAsFile } from "../src/shared/stop-order";
-import { stopKeys } from "../src/shared/stops";
+import { pinStops, stopKeys } from "../src/shared/stops";
 
-type Stop = { time?: string; title: string; kind?: string; ref?: string; travel?: string; travel_ref?: string };
+type Stop = { id?: string; time?: string; title: string; kind?: string; ref?: string; travel?: string; travel_ref?: string };
 export interface LegToResearch {
   /** Position in the new order (0 = first stop of the day: the way there from the hotel). */
   i: number;
@@ -103,7 +103,6 @@ export function reorderDayStops<S extends Stop>(stops: readonly S[], date: strin
     }
     return s;
   });
-  const after = stopKeys(date, r.stops);
-  const renames = Object.fromEntries(r.from.flatMap((f, i) => (keys[f] !== after[i] ? [[keys[f], after[i]]] : [])));
-  return { stops: out, legs, renames, times };
+  // Each stop keeps its key (the plan's own writes do the same), so its Went / Skip stays with it and no key changes.
+  return { stops: pinStops(date, stops, out.map((s, i) => ({ ...s, id: keys[r.from[i]].slice(date.length + 1) }))), legs, renames: {}, times };
 }

@@ -4,10 +4,11 @@
  */
 import { useMemo } from "react";
 import type { Changeset, ContentBundle, Day } from "@/shared/schema";
-import type { PeopleApi } from "./people";
+import { type PeopleApi, useOptionalPeople } from "./people";
 import { phaseFor } from "./phase";
 import { proposalStatus } from "@/shared/proposals";
 import { groupRulesOf } from "@/shared/group-rules";
+import { dayWords, type StopEdit } from "@/shared/stop-edits";
 import { useContent } from "./content";
 import { dateRange, dayNumber, tripToday } from "./dates";
 import { tripSettings } from "@/shared/trip-settings";
@@ -21,11 +22,14 @@ export interface TripDay {
   city?: string;
   title?: string;
   status?: Day["status"];
+  /** The day's one short line, as last changed on the day. */
+  summary?: string;
   /** The itinerary/days/<date>.md file when it exists */
   day?: Day;
 }
 
-export function buildTripDays(c: ContentBundle | undefined): TripDay[] {
+/** `edits`: the group's changes, for the title and summary of a day the plan has no row for yet (the others carry theirs, lib/content.ts). */
+export function buildTripDays(c: ContentBundle | undefined, edits?: readonly StopEdit[]): TripDay[] {
   const files = new Map((c?.days ?? []).map((d) => [d.date, d]));
   const extra = [...files.keys()].filter((d) => d >= tripSettings().dates.windowStart && d <= tripSettings().dates.windowEnd);
   const start = [tripSettings().dates.start, ...extra].sort()[0];
@@ -33,12 +37,14 @@ export function buildTripDays(c: ContentBundle | undefined): TripDay[] {
   const dests = (c?.destinations ?? []).filter((d) => isDecided(d.status) && d.arrive && d.depart);
   return dateRange(start, end).map((date) => {
     const day = files.get(date);
+    const words = day || !edits ? undefined : dayWords(date, edits, c?.generatedAt);
     const dest = dests.find((d) => d.arrive! <= date && date < d.depart!) ?? dests.find((d) => d.depart === date);
     return {
       date,
       n: dayNumber(date),
       city: day?.city ?? (dest && destSlug(dest)),
-      title: day?.title,
+      title: day?.title ?? (words?.title?.title || undefined),
+      summary: day?.summary ?? (words?.summary?.summary || undefined),
       status: day?.status,
       day,
     };
@@ -47,7 +53,8 @@ export function buildTripDays(c: ContentBundle | undefined): TripDay[] {
 
 export function useTripDays(): TripDay[] {
   const { data } = useContent();
-  return useMemo(() => buildTripDays(data), [data]);
+  const edits = useOptionalPeople()?.stopEdits;
+  return useMemo(() => buildTripDays(data, edits), [data, edits]);
 }
 
 /** Today's trip date, re-evaluated every minute (for countdowns). Lives in lib/clock.ts. */

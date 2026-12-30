@@ -36,7 +36,7 @@ function Finding({ message, source, budgetIds, tone }: { message: string; source
         {found.at && (
           <>
             {" "}
-            <Link to={editHref(found.at.coll, found.at.key)} className="hit font-medium text-accent underline underline-offset-2">
+            <Link to={editHref(found.at.coll, found.at.key)} state={{ whole: true }} className="hit font-medium text-accent underline underline-offset-2">
               {t.planEdit.check.open}
               <span className="sr-only"> {place}</span>
             </Link>

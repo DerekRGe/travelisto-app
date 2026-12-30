@@ -327,6 +327,7 @@ export const DAY_FIELDS: FieldSpec[] = [
 
 /** One stop of a day. `ref` is the item it is about; `refs` the places of a block. */
 export const STOP_FIELDS: FieldSpec[] = [
+  hide("id"),
   f("time"),
   f("end"),
   f("title"),

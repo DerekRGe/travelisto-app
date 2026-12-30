@@ -39,7 +39,7 @@ import { convertDraftPeople } from "../../src/shared/plan/people-convert";
 import type { PlanSource } from "../../src/shared/plan/source";
 import { checkDraft, type Draft, publishPlan, readDraft } from "./publish";
 import { forgetPublishedVersion, PLAN_FILE_NAMES, PLAN_SOURCE, versionFileKey } from "./published";
-import { DRAFT_CHANGED, DraftChanged, PlanStoreError, writePlanSource } from "./store";
+import { DRAFT_CHANGED, DraftChanged, keepStopKeys, PlanStoreError, writePlanSource } from "./store";
 import { planCounts } from "./write";
 
 const noStore = { "cache-control": "no-store" };
@@ -196,7 +196,8 @@ async function replaceDraftWith(db: D1Database, source: PlanSource, draft: Draft
   const line = db
     .prepare("INSERT INTO plan_changes (at, by_id, tbl, row_id, action, before, after, version) VALUES (?, ?, 'plan', ?, 'change', ?, ?, ?)")
     .bind(now, by, rowId, JSON.stringify(planCounts(draft.source)), JSON.stringify(planCounts(source)), stampLine ? 0 : null);
-  await writePlanSource(db, source, by, now, [stamp, line], draft.generation);
+  // A reset goes back to the published keys, which are what the marks name. A restored version takes the keys the stops have now.
+  await writePlanSource(db, stampLine ? source : (await keepStopKeys(db, source)).source, by, now, [stamp, line], draft.generation);
 }
 
 /** The optional `{ generation }` a reset or restore may send: the draft's generation the owner saw. Another one is a 409 before anything is read. */

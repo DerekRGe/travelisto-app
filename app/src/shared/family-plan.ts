@@ -25,7 +25,7 @@ import {
   type TransportLeg,
 } from "./schema";
 import { type NameLookup, nameForToken, nameText } from "./plan/people";
-import { editApplies, planDay, type StopEdit } from "./stop-edits";
+import { editApplies, planDay, type StopEdit, withDayWords } from "./stop-edits";
 import { isoCurrencies } from "./currencies";
 import { perTrip, tripCurrencies, type TripSettings } from "./trip-settings";
 import type { StopOrder } from "./stop-order";
@@ -90,8 +90,10 @@ function familyStops(day: Day, legs: Set<string>, airports: Set<string>, kept: S
  * family may see, worker/presence.ts). Never sent to a phone that way.
  */
 export function withDoneDetours(plan: unknown, done: ReadonlySet<string>, orders: readonly StopOrder[] = [], skipped: ReadonlySet<string> = new Set(), edits: readonly StopEdit[] = [], { keepKeys = false } = {}): unknown {
-  const days = (plan as { days?: unknown } | null)?.days;
-  if (!Array.isArray(days)) return plan;
+  if (!Array.isArray((plan as { days?: unknown } | null)?.days)) return plan;
+  // The day's title and summary as people changed them, unless the words read like a price or a booking detail.
+  const worded = withDayWords(plan as Parameters<typeof withDayWords>[0], edits, (text) => !familyLeaks({ title: text }).length);
+  const days: unknown[] = worded.days;
   const generatedAt = (plan as { generatedAt?: unknown }).generatedAt;
   const built = typeof generatedAt === "string" ? generatedAt : undefined;
   type Keyed = { key?: unknown; optional_key?: unknown; time?: string; end?: string; kind?: string; title: string; ref?: string; places?: string[]; group?: string };
@@ -122,9 +124,13 @@ export function withDoneDetours(plan: unknown, done: ReadonlySet<string>, orders
   const rows = ["hotels", "restaurants", "experiences", "shopping", "places"].flatMap((g) => (Array.isArray(p[g]) ? (p[g] as { id?: unknown; name_en?: unknown }[]) : []));
   const known = new Set(rows.flatMap((r) => (typeof r?.id === "string" ? [r.id] : [])));
   const names = new Map(rows.flatMap((r) => (typeof r?.id === "string" && typeof r.name_en === "string" ? [[r.id, r.name_en] as const] : [])));
+  const followersTitle = (words: string): string | null => {
+    const title = withoutTravelersNote(words);
+    return title && !familyLeaks({ title }).length ? title : null;
+  };
   const make = (e: StopEdit): Keyed | null => {
-    const title = withoutTravelersNote(e.title ?? "");
-    if (!title || familyLeaks({ title }).length) return null;
+    const title = followersTitle(e.title ?? "");
+    if (!title) return null;
     return {
       title,
       ...(e.time ? { time: e.time } : {}),
@@ -147,7 +153,7 @@ export function withDoneDetours(plan: unknown, done: ReadonlySet<string>, orders
     days: days.map((d) => {
       const date = (d as { date?: unknown } | null)?.date as string;
       const mine = kept.get(date);
-      const stops = mine ? planDay(date, (x) => kept.get(x), overlay, { make, hideSkipped: true, keys: (_, s) => s.map((x) => x.key as string) }).stops.map((r) => r.stop) : keptOf(d);
+      const stops = mine ? planDay(date, (x) => kept.get(x), overlay, { make, followersTitle, hideSkipped: true, keys: (_, s) => s.map((x) => x.key as string) }).stops.map((r) => r.stop) : keptOf(d);
       if (!stops) return d;
       return {
         ...(d as object),

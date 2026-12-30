@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { parseSegments } from "./segments";
 import { MAP_LABEL_MAX } from "./map-label";
+import { STOP_ID } from "./stops";
 import { ThemeSchema } from "./theme";
 import { IconId } from "./trip-icon";
 import { type PersonField, personShapeProblem } from "./plan/people";
@@ -549,6 +550,8 @@ const planLink = z
   .refine(isPlanLink, "an app address like /documents/<id>, or an http(s) link");
 
 export const DayStop = z.object({
+  // What its key says after the day (src/shared/stops.ts pinStops): written by the engine, only where a reorder would change the key. Nobody types it.
+  id: z.string().regex(STOP_ID, "not a stop id").optional(),
   // "09:00" or "morning".
   time: yamlClock,
   // When it ends ("18:00", after `time`): a planned length ("14:00–16:00") and every block's range (src/shared/blocks.ts).

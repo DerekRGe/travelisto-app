@@ -334,6 +334,10 @@ describe("which routes take a key", () => {
         send: (v, k, as) => h.call("DELETE", `/api/availability/${v.id}`, undefined, { as, headers: key(k) }),
       },
       { name: "POST /api/stops/edits", send: json("POST", "/api/stops/edits", { id: "se-op000001", date: TODAY, action: "drop", stop_key: `${TODAY}~n0` }) },
+      { name: "POST /api/stops/changes", setup: async () => {
+        await h.db.prepare("INSERT OR IGNORE INTO trip_switches (trip_id,name,turned_on_at,turned_on_by) VALUES (?,'day-in-place','2026-12-31T00:00:00Z','x')").bind(FIXTURE_TRIP.id).run();
+        return {};
+      }, send: json("POST", "/api/stops/changes", { edits: [{ id: "se-op000004", date: TODAY, action: "day_title", title: "A changed day" }] }) },
       {
         name: "POST /api/stops/edits/:id/revert",
         setup: async () => ({ id: (await post("/api/stops/edits", { id: "se-op000002", date: TODAY, action: "drop", stop_key: `${TODAY}~n2` })).id }),

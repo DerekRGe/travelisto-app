@@ -19,7 +19,7 @@
 import type { PlanSource } from "../../src/shared/plan/source";
 import { metaStmt } from "../db";
 import { type Coll, type Input, type IsMember, type Json, isTracked, pages, statusOf, type View, type WriteContext } from "./collections";
-import { nextRevision, REVISION, writePlanSource } from "./store";
+import { keepStopKeys, nextRevision, REVISION, writePlanSource } from "./store";
 
 export interface Stored {
   view: View;
@@ -307,7 +307,9 @@ export async function replaceDraft(db: D1Database, source: PlanSource, by: strin
   const log = db
     .prepare("INSERT INTO plan_changes (at, by_id, tbl, row_id, action, before, after, version, triage_run) VALUES (?, ?, 'plan', '*', 'change', ?, ?, NULL, ?)")
     .bind(now, by, JSON.stringify(before), JSON.stringify(after), run);
-  await writePlanSource(db, source, by, now, [log], generation);
+  // Stops keep their keys; read together with the draft's generation, so nothing lands between the two.
+  const kept = await keepStopKeys(db, source);
+  await writePlanSource(db, kept.source, by, now, [log], generation ?? (kept.changed ? kept.generation : undefined));
   return { before, after };
 }
 

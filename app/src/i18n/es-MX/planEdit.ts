@@ -272,6 +272,8 @@ export const planEdit: typeof en = {
   day: {
     bodyTitle: "El día en palabras",
     dateLocked: "La fecha es la dirección del día, así que no se puede cambiar. Agrega un día nuevo y mueve las paradas.",
+    onTheDay: "El título, el resumen y las paradas de un día se cambian en el día mismo.",
+    openDay: "Abrir el día",
     inFlight: "En vuelo",
     checkText: "Cambiaste las paradas. El resumen y el día en palabras, en Más, pueden seguir diciendo el plan anterior.",
   },

@@ -9,6 +9,7 @@
  */
 import { z } from "zod";
 import { routeFor } from "../../src/shared/plan/build";
+import { pinStops } from "../../src/shared/stops";
 import { PUBLISHED_DIRS, toRegExp } from "../../src/shared/plan/date-checks";
 import { ASSISTANT, dayPeopleProblems, notOnTrip, type RecordKind, recordMembershipProblems } from "../../src/shared/plan/people";
 import { type PhotoRule, photoRuleProblems } from "../../src/shared/photo-rule";
@@ -296,7 +297,7 @@ export const days: Coll = {
   columns: ["body"],
   tracked: false,
   keyParts: (raw) => (raw.length === 1 && DATE.test(raw[0]) ? [raw[0]] : null),
-  check(keys, input, _existing, isMember) {
+  check(keys, input, existing, isMember) {
     if (!isRecord(input.data)) return fail("data: the day's front matter is required");
     const body = bodyOf(input);
     if (!body.ok) return { ok: false, problems: body.problems };
@@ -305,9 +306,15 @@ export const days: Coll = {
     const parsed = DayFrontMatter.safeParse(input.data);
     if (!parsed.success) problems.push(...issues(parsed.error));
     if (input.data.date !== keys[0]) problems.push(`date: must be "${keys[0]}", the day in the address`);
-    return problems.length ? { ok: false, problems } : { ok: true, view: { data: input.data, body: body.body } };
+    return problems.length ? { ok: false, problems } : { ok: true, view: { data: pinned(keys[0], existing?.data, input.data), body: body.body } };
   },
 };
+
+/** The day as it is stored: each stop keeps the key it had, so what people marked and changed on it stays with it. */
+function pinned(date: string, before: Record<string, unknown> | undefined, data: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(before?.stops) || !Array.isArray(data.stops)) return data;
+  return { ...data, stops: pinStops(date, before.stops.filter(isRecord), data.stops.filter(isRecord)) };
+}
 
 const OPTION_KEYS = z.object({ id: z.string(), title: z.string(), summary: z.string().optional(), affects: z.array(z.string()).optional() });
 export const changesets: Coll = {

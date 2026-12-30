@@ -15,6 +15,7 @@
  *    plan with an empty hotels table, not one "missing" its hotels file. Only a plan folder can lack a file (scripts/plan-folder.ts).
  *  - `parseErrors`: a CSV that did not parse cleanly is refused (nothing is stored), so a stored plan has none.
  */
+import { pinStops } from "../../src/shared/stops";
 import { byText, CSV_FILES, emptyPlanSource, ITEM_COLLECTIONS, ITEM_KIND, type CsvTable, type DocFile, type ItemCollection, type PlanSource, type Row } from "../../src/shared/plan/source";
 
 /**
@@ -196,6 +197,29 @@ export async function writePlanSource(
 
 interface DataRow {
   data: string;
+}
+
+const records = (v: unknown): v is Record<string, unknown>[] => Array.isArray(v) && v.every((x) => typeof x === "object" && x !== null && !Array.isArray(x));
+
+/**
+ * `source` with each day's stops keeping the keys they have in the draft it replaces (roadmap E.3; `pinStops`), so what people marked and
+ * changed on a stop stays with it when a whole plan is written over the draft. `generation` is the draft's as its days were read.
+ */
+export async function keepStopKeys(db: D1Database, source: PlanSource): Promise<{ source: PlanSource; generation: string; changed: boolean }> {
+  const [days, at] = await db.batch([db.prepare("SELECT date, data FROM plan_days"), db.prepare(`SELECT ${DRAFT_GENERATION} AS generation`)]);
+  const before = new Map(((days.results ?? []) as { date: string; data: string }[]).map((r) => [r.date, (JSON.parse(r.data) as { stops?: unknown }).stops]));
+  let changed = false;
+  const next = source.days.map((d) => {
+    const date = String(d.name).slice(0, 10);
+    const had = before.get(date);
+    const stops = (d.data as { stops?: unknown } | null)?.stops;
+    if (!records(had) || !records(stops)) return d;
+    const kept = pinStops(date, had, stops);
+    if (kept.every((s, i) => s.id === stops[i].id)) return d;
+    changed = true;
+    return { ...d, data: { ...d.data, stops: kept } };
+  });
+  return { source: changed ? { ...source, days: next } : source, generation: String((at.results?.[0] as { generation: string }).generation), changed };
 }
 
 /** A CSV-shaped table from its rows: the header is the keys in the order they first appear. */

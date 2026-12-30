@@ -31,8 +31,17 @@ import { tripSettings } from "./trip-settings";
  * `block` puts one place (`item_id`) into a block or takes it out (`member`), the latest per place winning.
  */
 /** `optional` (migration 0047) marks a stop optional (a detour, as `optional: true` in a day file) or not; the latest per stop wins. */
-/** `rename` (migration 0105) retitles a stop added in the app (`title`, and optionally `title_local`, `kind`, `address`); the latest per stop wins. */
-export const STOP_EDIT_ACTIONS = ["add", "drop", "move", "retime", "note", "block", "optional", "rename"] as const;
+/** `rename` (migration 0105) retitles a stop (`title`, and optionally `title_local`, `kind`, `address`); the latest per stop wins. */
+/**
+ * Changing a day on the day (migration 0109, docs/development/architecture.md section 6): `day_title` (`title`) and `day_summary`
+ * (`summary`) are the day's own words and name no stop; `people` (`stop_group`, "" = everyone), `travel` (the way there, "" = none) and
+ * `notes` (`note`, "" = none) each replace what the stop had. `notes` replaces where the older `note` adds to it. Latest per stop wins.
+ */
+export const STOP_EDIT_ACTIONS = ["add", "drop", "move", "retime", "note", "block", "optional", "rename", "day_title", "day_summary", "people", "travel", "notes"] as const;
+/** The actions about the day itself: they take no stop key. */
+export const DAY_WORD_ACTIONS: readonly string[] = ["day_title", "day_summary"];
+/** The actions that came with changing a day in place (switch `day-in-place`). */
+export const IN_PLACE_ACTIONS: readonly string[] = [...DAY_WORD_ACTIONS, "people", "travel", "notes"];
 export type StopEditAction = (typeof STOP_EDIT_ACTIONS)[number];
 /** The kinds a typed-in stop can have (a subset of a day file's stop kinds). */
 export const ADDED_STOP_KINDS = ["meal", "sight", "activity", "shopping", "free"] as const;
@@ -70,6 +79,10 @@ export interface StopEdit {
   note?: string | null;
   /** add: where an event is, as a traveler typed it (travelers only); triage makes it a place with a pin (migration 0102). */
   address?: string | null;
+  /** day_summary: the day's one short line; "" takes it away. */
+  summary?: string | null;
+  /** travel: how to get to the stop, in words; "" takes it away. */
+  travel?: string | null;
   /** move: the other of today and tomorrow. */
   to_date?: string | null;
   set_by: string;
@@ -88,6 +101,8 @@ export interface StopEdit {
 
 /** A stop as the day file has it (the parts this needs). */
 export interface EditableStop {
+  /** Its name in its key, when the engine gave it one (stops.ts pinStops). */
+  id?: string;
   time?: string;
   end?: string;
   refs?: string[];
@@ -196,8 +211,12 @@ export interface PlannedStop<S> {
   noted?: StopEdit;
   /** Marked optional or not in the app (the latest `optional` edit). */
   optionalSet?: StopEdit;
-  /** An added stop retitled in the app (the latest `rename` edit). */
+  /** Retitled in the app (the latest `rename` edit). */
   renamed?: StopEdit;
+  /** Who it is for, the way there, or its notes replaced in the app (the latest edit of each). */
+  peopleSet?: StopEdit;
+  travelSet?: StopEdit;
+  notesSet?: StopEdit;
   /** Shown struck through (only with `ghosts`): dropped, or moved to the other day. */
   dropped?: StopEdit;
   movedOut?: StopEdit;
@@ -222,6 +241,8 @@ export interface PlanOptions<S> {
   hideSkipped?: boolean;
   /** The stop an add makes; null leaves it out. Default: its name, time, kind, item and group. */
   make?: (e: StopEdit) => S | null;
+  /** The followers' plan: the title a renamed stop may show them (null: it keeps the one it had), and no notes and no way there at all. */
+  followersTitle?: (title: string) => string | null;
   /** The keys of a day's stops in file order. Default: stopKeys(date, stops); family stops carry theirs. */
   keys?: (date: string, stops: readonly S[]) => string[];
 }
@@ -348,6 +369,9 @@ export function planDay<S extends EditableStop>(
   const drops = latestBy(edits, "drop");
   const optionals = latestBy(edits, "optional");
   const renames = latestBy(edits, "rename");
+  const peoples = latestBy(edits, "people");
+  const travels = latestBy(edits, "travel");
+  const noteSets = latestBy(edits, "notes");
   const adds = new Map(edits.filter((e) => e.action === "add").map((e) => [addedStopKey(e), e]));
   /** The day a stop is on now. */
   const dayOf = (key: string) => {
@@ -356,11 +380,12 @@ export function planDay<S extends EditableStop>(
   };
   const used = new Set<StopEdit>();
   /** An added stop's add with its latest rename laid over it (a rename of a stop that was not added in the app matches no add: an orphan). */
-  const renamedAdd = (key: string, e: StopEdit): StopEdit => {
+  const renamedAdd = (key: string, e0: StopEdit): StopEdit => {
+    const who = peoples.get(key);
+    const said = noteSets.get(key);
+    const e: StopEdit = { ...e0, ...(who ? { stop_group: who.stop_group || null, stop_group_ids: who.stop_group_ids ?? null } : {}), ...(said ? { note: said.note ?? null } : {}) };
     const r = renames.get(key);
     if (!r) return e;
-    // Older renames of the same stop were overtaken, not lost: they aren't orphans.
-    for (const x of edits) if (x.action === "rename" && x.stop_key === key) used.add(x);
     // A new address on an event (an add with its own address): the old address's place no longer fits, so the stop goes
     // without one (the address shows as text) until triage links the new place (the rename's item_id).
     // A rename's "" takes the address away: that too leaves the old place behind.
@@ -369,6 +394,45 @@ export function planDay<S extends EditableStop>(
     const base = placeGone ? rest : e;
     return { ...base, title: r.title ?? e.title, title_local: r.title_local ?? e.title_local, kind: r.kind ?? e.kind, address: r.address ?? e.address, ...(r.item_id ? { item_id: r.item_id } : {}) };
   };
+
+  /** The words of a stop as people left them: its name, who it is for, the way there and its notes. An added stop's name, people and note are in its add already (renamedAdd). */
+  const dress = (r: PlannedStop<S>): PlannedStop<S> => {
+    const name = renames.get(r.key);
+    const who = peoples.get(r.key);
+    const way = travels.get(r.key);
+    const said = noteSets.get(r.key);
+    if (!name && !who && !way && !said) return r;
+    // Older ones of the same kind were overtaken, not lost: they aren't orphans.
+    for (const x of edits) if (x.stop_key === r.key && (x.action === "rename" || x.action === "people" || x.action === "travel" || x.action === "notes")) used.add(x);
+    const stop = { ...r.stop } as EditableStop;
+    const put = <K extends keyof EditableStop>(k: K, v: EditableStop[K] | null | undefined | "") => {
+      if (v) stop[k] = v;
+      else delete stop[k];
+    };
+    if (!r.added) {
+      const said1 = [name?.title?.trim(), name?.title_local?.trim()].filter(Boolean).join(" ");
+      const title = said1 && opts.followersTitle ? opts.followersTitle(said1) : said1;
+      if (name && title) {
+        // "(optional)" in the old title marked it optional: a new name without the word keeps it so.
+        if (isOptionalTitle(stop.title) && !isOptionalTitle(title)) stop.optional = true;
+        stop.title = title;
+        if (name.kind && stop.kind !== "transport" && stop.kind !== "hotel") stop.kind = name.kind;
+      }
+      if (who) {
+        put("group", who.stop_group);
+        if (who.stop_group_ids?.length) stop.group_ids = [...who.stop_group_ids];
+        else delete stop.group_ids;
+      }
+      if (said && !opts.followersTitle) put("notes", said.note);
+    }
+    if (way && !opts.followersTitle) {
+      put("travel", way.travel);
+      // The drive those words went with goes when the words do.
+      if (!way.travel) delete stop.travel_ref;
+    }
+    return { ...r, stop: stop as S, ...(name ? { renamed: name } : {}), ...(who ? { peopleSet: who } : {}), ...(way ? { travelSet: way } : {}), ...(said ? { notesSet: said } : {}) };
+  };
+  list = list.map(dress);
 
   // 2. Stops moved to the other day leave (or stay as a ghost).
   list = list.flatMap((r) => {
@@ -381,8 +445,14 @@ export function planDay<S extends EditableStop>(
   // 3. New times: the stop takes its new time and its place by it.
   const retime = (r: PlannedStop<S>): PlannedStop<S> => {
     const e = retimes.get(r.key);
-    if (!e?.time) return r;
+    if (!e || (!e.time && e.time !== "")) return r;
     used.add(e);
+    // "" takes the time away (a block keeps its own: it is a time range).
+    if (!e.time) {
+      if (Array.isArray(r.stop.refs)) return r;
+      const { time: _time, end: _end, ...rest } = r.stop;
+      return { ...r, stop: rest as S, retimed: e };
+    }
     // The end: a new one, none ("" — a block keeps its own, it can't be open-ended), or the one it had while it's still after the start.
     let end = e.end_time === "" ? (Array.isArray(r.stop.refs) ? r.stop.end : undefined) : (e.end_time ?? r.stop.end);
     if (end && !(end > e.time)) end = undefined;
@@ -394,7 +464,7 @@ export function planDay<S extends EditableStop>(
   const toPlace: PlannedStop<S>[] = [];
   for (const r of list) {
     const n = retime(r);
-    if (n.retimed && n.stop.time !== r.stop.time && !n.movedOut) toPlace.push(n);
+    if (n.retimed && n.stop.time && n.stop.time !== r.stop.time && !n.movedOut) toPlace.push(n);
     else placed.push(n);
   }
   list = placed;
@@ -410,7 +480,7 @@ export function planDay<S extends EditableStop>(
     const stop = make(renamedAdd(key, e));
     used.add(e);
     if (!stop) continue;
-    const r = retime({ stop, key, file: null, reordered: false, travelKept: false, added: e, ...(renames.has(key) ? { renamed: renames.get(key) } : {}) });
+    const r = retime(dress({ stop, key, file: null, reordered: false, travelKept: false, added: e }));
     insertByTime(list, r);
     known.add(key);
   }
@@ -421,7 +491,7 @@ export function planDay<S extends EditableStop>(
     const at = keysOf(home, homeStops).indexOf(key);
     if (at < 0) continue; // the stop has gone from its day: an orphan
     used.add(m);
-    insertByTime(list, retime({ stop: homeStops[at], key, file: null, reordered: false, travelKept: false, movedIn: m }));
+    insertByTime(list, retime(dress({ stop: homeStops[at], key, file: null, reordered: false, travelKept: false, movedIn: m })));
     known.add(key);
   }
   // An added stop moved here from the other day.
@@ -432,7 +502,7 @@ export function planDay<S extends EditableStop>(
     used.add(e);
     if (m) used.add(m);
     if (!stop) continue;
-    insertByTime(list, retime({ stop, key, file: null, reordered: false, travelKept: false, added: e, movedIn: m, ...(renames.has(key) ? { renamed: renames.get(key) } : {}) }));
+    insertByTime(list, retime(dress({ stop, key, file: null, reordered: false, travelKept: false, added: e, movedIn: m })));
     known.add(key);
   }
 
@@ -465,9 +535,11 @@ export function planDay<S extends EditableStop>(
     const opt = optionals.get(r0.key);
     if (opt) used.add(opt);
     const r = opt ? { ...r0, stop: withOptional(r0.stop, !!opt.optional), optionalSet: opt } : r0;
-    const note = notes.get(r.key);
+    // A note added before the notes were last replaced is part of what was replaced.
+    const noted = notes.get(r.key);
+    if (noted) used.add(noted);
+    const note = noted && !(r.notesSet && (r.notesSet.set_at > noted.set_at || (r.notesSet.set_at === noted.set_at && r.notesSet.id > noted.id))) ? noted : undefined;
     const drop = drops.get(r.key);
-    if (note) used.add(note);
     if (drop) used.add(drop);
     let memberOutcomes: Record<string, StopOutcomeState> | undefined;
     if (Array.isArray(r.stop.refs))
@@ -501,13 +573,14 @@ export function planDay<S extends EditableStop>(
   let first = true;
   for (const r of list) {
     if (r.dropped || r.movedOut) continue;
-    r.travelKept = r.file !== null && (first ? r.file === 0 : prev !== null && prev === r.file - 1);
+    // Words a person wrote for the way there hold until someone changes them.
+    r.travelKept = !!r.travelSet?.travel || (r.file !== null && (first ? r.file === 0 : prev !== null && prev === r.file - 1));
     prev = r.outcome === "skipped" ? null : r.file;
     first = false;
   }
 
-  const orphans = edits.filter((e) => !used.has(e) && (e.date === date || e.to_date === date) && e.action !== "add");
-  const changed = !!ordered || fullOrder || list.some((r) => r.file === null || r.dropped || r.movedOut || r.retimed || r.noted || r.optionalSet || r.members) || list.length !== fileStops.length;
+  const orphans = edits.filter((e) => !used.has(e) && (e.date === date || e.to_date === date) && e.action !== "add" && !DAY_WORD_ACTIONS.includes(e.action));
+  const changed = !!ordered || fullOrder || list.some((r) => r.file === null || r.dropped || r.movedOut || r.retimed || r.noted || r.optionalSet || r.members || r.renamed || r.peopleSet || r.travelSet || r.notesSet) || list.length !== fileStops.length;
   return { stops: list, orphans, changed };
 }
 
@@ -527,6 +600,45 @@ export function editedStops<S extends EditableStop>(date: string, stopsOf: (date
     const { travel_ref, ...rest } = p.stop;
     return { ...rest, travel: undefined, ...(travel_ref && driveKept(p) ? { travel_ref } : {}) } as S;
   });
+}
+
+/** A day's own title and summary as people last changed them (`day_title`, `day_summary`), with who did; empty when nobody has. */
+export interface DayWords {
+  title?: StopEdit;
+  summary?: StopEdit;
+}
+export function dayWords(date: string, edits: readonly StopEdit[] | undefined, generatedAt?: string): DayWords {
+  const out: DayWords = {};
+  for (const e of edits ?? []) {
+    if (e.date !== date || !DAY_WORD_ACTIONS.includes(e.action) || !editApplies(e, generatedAt)) continue;
+    const k = e.action === "day_title" ? "title" : "summary";
+    const had = out[k];
+    if (!had || had.set_at < e.set_at || (had.set_at === e.set_at && had.id < e.id)) out[k] = e;
+  }
+  return out;
+}
+
+/** The plan with each day's title and summary as people last changed them. `may`: whether these words may be shown (the followers' guard). */
+export function withDayWords<B extends { generatedAt?: string; days: { date: string; title?: string; summary?: string }[] }>(bundle: B, edits: readonly StopEdit[] | undefined, may: (text: string) => boolean = () => true): B {
+  if (!edits?.some((e) => DAY_WORD_ACTIONS.includes(e.action) && editApplies(e, bundle.generatedAt))) return bundle;
+  return {
+    ...bundle,
+    days: bundle.days.map((d) => {
+      if (!d) return d;
+      const { title, summary } = dayWords(d.date, edits, bundle.generatedAt);
+      const next = { ...d };
+      if (title?.title && may(title.title)) next.title = title.title;
+      if (summary && !summary.summary) delete next.summary;
+      else if (summary?.summary && may(summary.summary)) next.summary = summary.summary;
+      return next;
+    }),
+  };
+}
+
+/** A stop's notes as a person sees and edits them: what the plan (or whoever added it) says, then a note added since. */
+export function notesOf(p: PlannedStop<EditableStop>): string {
+  const own = p.added ? (p.notesSet ? p.notesSet.note : p.added.note) : p.stop.notes;
+  return [own, p.noted?.note].filter(Boolean).join(" · ");
 }
 
 /** Whether any overlay could change a plan: nothing to do without one. */
@@ -560,6 +672,9 @@ export function lastChange<S>(p: PlannedStop<S>): { action: StopEditAction; edit
     ["optional", p.optionalSet],
     ["add", p.added],
     ["rename", p.renamed],
+    ["people", p.peopleSet],
+    ["travel", p.travelSet],
+    ["notes", p.notesSet],
     ...(p.members ?? []).map((e): [StopEditAction, StopEdit] => ["block", e]),
   ];
   const hit = all.filter((x): x is [StopEditAction, StopEdit] => !!x[1]).sort((a, b) => (a[1].set_at < b[1].set_at ? 1 : -1))[0];
@@ -580,7 +695,7 @@ export function describeStopEdit(e: StopEdit, stopTitle: (key?: string | null) =
     case "move":
       return `MOVE ${stopTitle(e.stop_key)} to ${e.to_date}`;
     case "retime":
-      return `RETIME ${stopTitle(e.stop_key)} to ${e.time}${e.end_time ? ` until ${e.end_time}` : e.end_time === "" ? " (no set end)" : ""}`;
+      return !e.time ? `RETIME ${stopTitle(e.stop_key)}: remove its time and end` : `RETIME ${stopTitle(e.stop_key)} to ${e.time}${e.end_time ? ` until ${e.end_time}` : e.end_time === "" ? " (no set end)" : ""}`;
     case "block":
       return `BLOCK ${stopTitle(e.stop_key)}: ${e.member === "out" ? "take out" : "put in"} ${e.item_id}`;
     case "optional":
@@ -589,6 +704,16 @@ export function describeStopEdit(e: StopEdit, stopTitle: (key?: string | null) =
         : `NOT OPTIONAL ${stopTitle(e.stop_key)} (remove optional: true and any "(optional)" / "Optional:" from its title)`;
     case "rename":
       return `RENAME ${stopTitle(e.stop_key)} to "${[e.title, e.title_local].filter(Boolean).join(" ")}"${e.kind ? ` kind ${e.kind}` : ""}${e.address ? ` -- address: ${e.address}` : ""}`;
+    case "day_title":
+      return `DAY TITLE of ${e.date}: "${e.title}"`;
+    case "day_summary":
+      return e.summary ? `DAY SUMMARY of ${e.date}: "${e.summary}"` : `DAY SUMMARY of ${e.date}: remove it`;
+    case "people":
+      return `PEOPLE of ${stopTitle(e.stop_key)}: ${e.stop_group ? `for ${e.stop_group} (group)` : "for everyone (remove group)"}`;
+    case "travel":
+      return `TRAVEL to ${stopTitle(e.stop_key)}: ${e.travel ? `"${e.travel}"` : "remove travel and travel_ref"}`;
+    case "notes":
+      return `NOTES of ${stopTitle(e.stop_key)}, replacing what is there: ${e.note ? `"${e.note}"` : "remove them"}`;
     default:
       return `NOTE on ${stopTitle(e.stop_key)}: ${e.note}`;
   }

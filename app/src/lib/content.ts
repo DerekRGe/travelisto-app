@@ -35,6 +35,7 @@
  * its prices and pages are keyed by id and slug and an older copy beats nothing abroad, but the
  * status is "mismatch" so pages can say the costs may be out of date and offer Retry.
  */
+import { withDayWords } from "@/shared/stop-edits";
 import { useEffect, useMemo } from "react";
 import { type ExploreAdded, keepAdded, withExploreAdded } from "@/shared/explore-added";
 import { mergePrivate, mergePrivatePages, type PrivatePlan } from "@/shared/plan-split";
@@ -282,12 +283,14 @@ export function useContent() {
   const publishedAt = byName ? people?.state?.plan_published_at : undefined;
   // Place photos travelers uploaded since the last publish (roadmap O.9): shown at once, in their item's place.
   const uploads = byName ? people?.state?.photo_uploads : undefined;
+  // A day's title and summary as changed on the day (src/shared/stop-edits.ts): laid over here, so every page reads them. Followers' plan has them already.
+  const dayEdits = byName ? people?.state?.stop_edits : undefined;
   const data = useMemo(() => {
     const published = r.data && mergePrivate(r.data, priv.data);
     if (byName && published) keptAdded = keepAdded(keptAdded, added, published.generatedAt, publishedAt);
-    const merged = published && withPhotoUploads(withExploreAdded(published, byName ? keptAdded : undefined), uploads);
+    const merged = published && withPhotoUploads(withExploreAdded(withDayWords(published, dayEdits), byName ? keptAdded : undefined), uploads);
     return withBookings(merged && byName ? withPlanNames(merged, planLookup(roster), t.common.someone) : merged, bookings, partiesOf(parties));
-  }, [r.data, priv.data, bookings, byName, roster, parties, added, publishedAt, uploads]);
+  }, [r.data, priv.data, bookings, byName, roster, parties, added, publishedAt, uploads, dayEdits]);
   return r.status === "ready" ? { ...r, data: data ?? r.data, private: priv } : { ...r, private: priv };
 }
 

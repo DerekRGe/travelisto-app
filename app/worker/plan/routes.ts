@@ -4,6 +4,7 @@
  *
  *   GET    /plan/draft                      the whole draft, the published version, how many changes it is ahead, why the last publish failed (`last_publish_failure`, or null),
  *                                           and the deployment's photo rule (`photo_rule`: open or credited, src/shared/photo-rule.ts)
+ *                                           The triage token also gets `day_edits`: what people changed on the days themselves and is not in the plan yet
  *   GET    /triage/plan/draft/triage-status  generation, the Quick Add ids still to fill in (`quickAdds`) with each one's Quick Add line (`quickAddChanges`), how many Quick Adds are unpublished, and the count of
  *                                           unpublished changes that are not the asking run's (`otherUnpublished`), each named in `others`
  *   POST   /triage/plan/quick-adds/filled   { items: [{ id, change, revision }] }: the routine has filled these hand-added options in, each named by its Quick Add line and the
@@ -38,6 +39,7 @@ import type { App, Ctx } from "../env";
 import { BodyTooLarge, err, parse, readAtMost } from "../http";
 import { operation, receiptFor } from "../idempotency";
 import { log } from "../log";
+import { stopEditState } from "../stop-edits";
 import { noteWaitingWork, tripData } from "../trip-context";
 import { currentLock } from "../triage";
 import { planPeopleProblems } from "../../src/shared/plan/people-check";
@@ -259,7 +261,9 @@ export function registerPlanRoutes(app: App) {
     const db = tripData();
     const { source, version, unpublished, generation } = await readDraft(db);
     // `photo_rule`: which new photos this deployment stores (src/shared/photo-rule.ts), so scripts/images.ts refuses one before uploading it.
-    return c.json({ source, version, unpublished, generation, last_publish_failure: await readFailure(db), photo_rule: photoRuleOf(c.env.PHOTO_RULE), ...(await readStamps(db)) }, 200, noStore);
+    // The assistant writes days: it reads them with the live changes that lie over them (roadmap E.7). The app has those already.
+    const live = c.req.path.startsWith("/api/triage/") ? { day_edits: (await stopEditState(db)).stop_edits.filter((e) => !e.applied_at) } : {};
+    return c.json({ source, version, unpublished, generation, ...live, last_publish_failure: await readFailure(db), photo_rule: photoRuleOf(c.env.PHOTO_RULE), ...(await readStamps(db)) }, 200, noStore);
   });
   // What this run wrote is its own, not "other" work (the publish makes the same distinction, from the run's starting generation).
   app.get("/triage/plan/draft/triage-status", async (c) => c.json(await readTriageDraftStatus(tripData(), { change: 0, run: await runOf(c, TRIAGE) }), 200, noStore));

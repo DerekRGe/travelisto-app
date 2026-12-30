@@ -29,6 +29,7 @@ export const SWITCHES = {
   "document-change-note": { release: "1.1", what: "Whoever replaces a document's file can say what changed in one short line, which its readers see on the document." },
   "trip-assistant-choice": { release: "1.2", what: "A trip owner turns the assistant on or off for their own trip, in Settings and when the trip is made." },
   "past-days-open": { release: "1.2", what: "Any traveler can correct a day that has passed, during the trip and after it, unless a trip owner locks past days; an owner always can." },
+  "day-in-place": { release: "1.2", what: "Travelers change a day on the day itself: its title and summary, and every stop, planned or added, at once and with Undo. After Didn't go the app asks where you went instead, and a day shows who changed what." },
 } as const satisfies SwitchList;
 
 /** A switch's name, as `useSwitch` takes it: only a declared switch, so removing one is a type error wherever it was still read. */

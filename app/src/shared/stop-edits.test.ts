@@ -108,7 +108,7 @@ describe("planDay", () => {
     expect(planDay(D2, stopsOf, { edits: [a, m] }).stops.at(-1)).toMatchObject({ stop: { title: "Tea" }, added: a, movedIn: m });
   });
 
-  it("renames an added stop: the latest rename wins, Undo restores the old title, and a rename of a file stop is ignored", () => {
+  it("renames an added stop: the latest rename wins, Undo restores the old title, and a stop of the plan is renamed too", () => {
     const a = edit({ action: "add", title: "Cafe Rose", title_local: "玫瑰", time: "16:00", kind: "meal" });
     const key = `${D1}~${a.id}`;
     const one = edit({ action: "rename", stop_key: key, title: "Cafe Roseto", set_at: "2027-02-11T05:00:00Z" });
@@ -126,8 +126,8 @@ describe("planDay", () => {
     // A rename of a stop that was not added in the app changes nothing, and is listed.
     const file = edit({ action: "rename", stop_key: `${D1}~sh-bund`, title: "Not the Bund" });
     const f = planDay(D1, stopsOf, { edits: [file] });
-    expect(titles(f)).toEqual(["Yu Garden", "Lunch", "The Bund", "Drinks"]);
-    expect(f.orphans).toEqual([file]);
+    expect(titles(f)).toEqual(["Yu Garden", "Lunch", "Not the Bund", "Drinks"]);
+    expect(f.orphans).toEqual([]);
   });
 
   it("a new address on a renamed event leaves its old place until the new one is linked; a catalogue item keeps its ref", () => {
