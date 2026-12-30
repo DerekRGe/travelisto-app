@@ -534,6 +534,24 @@ describe("which assistant", () => {
     expect(saved(dir)).toBe("no");
   });
 
+  it("a Claude wired by hand, which setup was never told of, is not turned off by a rerun", async () => {
+    const fake = fakeCloudflare();
+    const dir = appDir();
+    await setup(FLAGS, deps(fake, dir).d);
+    // As a copy set up before ASSISTANT existed: nothing in the configuration, "no" only assumed, and Claude's address set by hand.
+    const file = join(dir, "wrangler.deploy.jsonc");
+    writeFileSync(file, readFileSync(file, "utf8").replace(/\n\s*"ASSISTANT": "none",?/, ""));
+    expect(vars(dir)).not.toHaveProperty("ASSISTANT");
+    fake.world.secrets.set("ROUTINE_FIRE_URL", "https://routine.test/fire");
+    const { d, out } = deps(fake, dir);
+    await setup(["--yes"], d);
+    expect(vars(dir)).not.toHaveProperty("ASSISTANT");
+    expect(out.join("\n")).toMatch(/it was left as it is: Claude/);
+    expect(out.join("\n")).not.toMatch(/secret delete/);
+    await setup(["--yes", "--assistant", "no"], deps(fake, dir).d);
+    expect(vars(dir).ASSISTANT).toBe("none");
+  });
+
   it("with no assistant on a new deployment, says nothing about secrets", async () => {
     const { d, out } = deps(fakeCloudflare(), appDir());
     await setup(FLAGS, d);

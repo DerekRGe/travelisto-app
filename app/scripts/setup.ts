@@ -408,6 +408,8 @@ export interface Ctx {
   configFile: string;
   /** For every wrangler and npm child: the chosen account, no metrics. */
   childEnv: Record<string, string>;
+  /** "No assistant" was never chosen, only assumed, and the configuration says nothing: it is left so, or a Claude wired by hand would stop. */
+  assistantAssumed: boolean;
 }
 
 const wrangler = (deps: Deps) => join(deps.appDir, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
@@ -597,8 +599,9 @@ export function stepConfig(c: Ctx): void {
     throw new SetupError(
       `${c.configFile} names account_id ${fileAccount}, but setup is working on account ${c.answers.accountId}, and Wrangler would use the file's. Remove that account_id line (or set it to ${c.answers.accountId}), or run setup with --account-id ${fileAccount}, then run setup again.`,
     );
-  const vars = configVars(c.answers);
-  const text = renderConfig(vars.ASSISTANT ? base : withoutOtherAssistant(base), { ...names(c.answers), dbId: c.state.d1Id ?? EXAMPLE_D1_ID, region: PLACEMENT[c.answers.location], vars });
+  const { ASSISTANT, ...rest } = configVars(c.answers);
+  const vars: Record<string, string> = ASSISTANT && !c.assistantAssumed ? { ...rest, ASSISTANT } : rest;
+  const text = renderConfig(ASSISTANT ? base : withoutOtherAssistant(base), { ...names(c.answers), dbId: c.state.d1Id ?? EXAMPLE_D1_ID, region: PLACEMENT[c.answers.location], vars });
   if (!existsSync(file) || readFileSync(file, "utf8") !== text) writeFileSync(file, text);
   c.deps.io.log(`  config: ${c.configFile}`);
 }
@@ -831,18 +834,19 @@ const ASSISTANT_SECRETS = ["AGENT_TOKEN", "ROUTINE_FIRE_URL", "ROUTINE_FIRE_TOKE
 const shellWord = (value: string): string => (/^[A-Za-z0-9_./-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`);
 
 /** What to say when no assistant was chosen but the Worker still holds an earlier one's secrets. */
-function leftoverSteps(a: Answers, secrets: ReadonlySet<string>, configFile: string): string[] {
+function leftoverSteps(a: Answers, secrets: ReadonlySet<string>, configFile: string, assumed: boolean): string[] {
   // The account is named as setup's own commands name it (childEnv).
   const account = a.accountId ? `CLOUDFLARE_ACCOUNT_ID=${shellWord(a.accountId)} ` : "";
   const left = a.assistant === "no" ? ASSISTANT_SECRETS.filter((n) => secrets.has(n)) : [];
   if (!left.length) return [];
+  if (assumed) return ["Setup was never told which assistant you run, and the Worker holds an assistant's secrets, so it was left as it is: Claude, if you set that up by hand. Say which with `npm run setup -- --assistant claude`, or turn it off with `--assistant no`."];
   return [
     "You chose no assistant, so nothing wakes one. The Worker keeps the secrets of one set up earlier, and with AGENT_TOKEN it can still work on your trips. To stop that, run from app/:",
     ...left.map((n) => `  ${account}npx wrangler secret delete ${n} --config ${shellWord(configFile)}`),
   ];
 }
 
-export function nextSteps(a: Answers, workerName: string, secrets: ReadonlySet<string>, configFile: string): string[] {
+export function nextSteps(a: Answers, workerName: string, secrets: ReadonlySet<string>, configFile: string, assistantAssumed = false): string[] {
   const mailDomain = (a.signInFrom.match(/<([^>]+)>\s*$/)?.[1] ?? a.signInFrom).split("@")[1];
   return [
     "",
@@ -853,7 +857,7 @@ export function nextSteps(a: Answers, workerName: string, secrets: ReadonlySet<s
     `  3. Check it: https://${a.portalHost}/api/health answers once the address is attached. A certificate or "unsupported protocol" error in the first minutes is Cloudflare still issuing the certificate: wait and reload.`,
     `  4. Sign in at https://${a.portalHost} as ${a.ownerEmail} with the emailed code, and make your first trip there (New trip).`,
     ...(a.assistant === "no" ? [] : [`  5. ${ASSISTANT_STEP[a.assistant](a)}`]),
-    ...leftoverSteps(a, secrets, configFile),
+    ...leftoverSteps(a, secrets, configFile, assistantAssumed),
     "Run `npm run setup` again at any time: it skips what is done. Optional extras (notifications, booking emails, the sign-in check): docs/hosting/self-hosting.md, \"Optional extras\".",
   ];
 }
@@ -920,10 +924,12 @@ async function runSteps(opts: Options, configFile: string, deps: Deps): Promise<
   const state = loadState(deps.appDir);
   const configPath = join(deps.appDir, configFile);
   const configured = existsSync(configPath) ? configAssistant(readFileSync(configPath, "utf8")) : undefined;
+  const chosenNow = givenAssistant(deps, opts, file) !== undefined || (!opts.yes && deps.io.interactive && priorAssistant(state, configured) === undefined);
   const answers = await stepAnswers(deps, opts, state, file, accounts, configured);
+  const assistantAssumed = answers.assistant === "no" && !chosenNow && existsSync(configPath) && configured?.trim().toLowerCase() !== NO_ASSISTANT;
   state.answers = answers;
   const childEnv: Record<string, string> = { WRANGLER_SEND_METRICS: "false", ...(answers.accountId ? { CLOUDFLARE_ACCOUNT_ID: answers.accountId } : {}) };
-  const c: Ctx = { deps, opts, state, answers, configFile, childEnv };
+  const c: Ctx = { deps, opts, state, answers, configFile, childEnv, assistantAssumed };
   saveState(c);
   deps.io.log("4. Configuration");
   stepConfig(c);
@@ -938,7 +944,7 @@ async function runSteps(opts: Options, configFile: string, deps: Deps): Promise<
   const secrets = await stepSecrets(c, resendKey);
   deps.io.log("9. First owner");
   stepOwner(c);
-  for (const line of nextSteps(answers, names(answers).workerName, secrets, configFile)) deps.io.log(line);
+  for (const line of nextSteps(answers, names(answers).workerName, secrets, configFile, assistantAssumed)) deps.io.log(line);
   return 0;
 }
 
