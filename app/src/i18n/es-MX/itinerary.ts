@@ -212,6 +212,7 @@ export const itinerary: typeof en = {
     what: "Qué",
     time: "Hora",
     details: "Ciudad, noche, foto y notas",
+    detailsShort: "Detalles",
     fromList: "Elegir de nuestra lista",
     didntGo: "No fuimos",
     didntGoTo: (name) => `No fuimos a ${name}`,

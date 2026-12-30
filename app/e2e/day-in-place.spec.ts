@@ -98,10 +98,32 @@ test("a title, a planned stop and where they really went yesterday reach a secon
     await expect(blair.page.getByRole("button", { name: /14:00.*Went.*The old convent/ })).toBeVisible();
 
     // One Undo puts both stops back, and leaves the rest of the day as it was changed.
+    const undone = page.waitForResponse((r) => r.url().endsWith("/api/stops/changes") && r.request().method() === "POST");
     await page.getByRole("button", { name: "Undo", exact: true }).last().click();
+    expect((await undone).status()).toBe(200);
     await expect(convent).toHaveCount(0);
     await expect(page.getByRole("button", { name: "We didn't go to Pena Park trail" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Into the hills");
+    // Stored, not only on this screen: the second traveler's page, read again.
+    await blair.page.reload();
+    await expect(blair.page.getByRole("heading", { level: 1 })).toHaveText("Into the hills");
+    await expect(blair.page.getByRole("button", { name: "We didn't go to Pena Park trail" })).toBeVisible();
+    await expect(blair.page.getByRole("button", { name: /The old convent/ })).toHaveCount(0);
+
+    // The other ways in: a stop's own sheet, the list of places, and Edit plan's list of days with the short form behind it.
+    await page.getByRole("button", { name: /11:30.*Drop the bags/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^Edit / }).first().click();
+    await expect(form.getByLabel("Starts")).toHaveValue("11:30");
+    await form.getByRole("button", { name: "Cancel" }).click();
+    await page.goto(`/itinerary/${YESTERDAY}`);
+    await page.getByRole("button", { name: "Add a stop" }).click();
+    await page.getByRole("button", { name: "Pick from our list" }).click();
+    await expect(page.getByRole("dialog").getByRole("option").first()).toBeVisible();
+    await page.goto("/plan/edit/days");
+    await expect(page.getByRole("link", { name: /Drive to Sintra/ }).first()).toHaveAttribute("href", `/itinerary/${YESTERDAY}`);
+    await page.getByRole("link", { name: /^Details: Drive to Sintra/ }).click();
+    await expect(page.getByRole("link", { name: "Open the day" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Stops" })).toHaveCount(0);
   } finally {
     await putBack(alex.context).catch(() => undefined);
     await api.put("/api/group-rules", { headers: ALEX, data: { stop_edits: rule } }).catch(() => undefined);

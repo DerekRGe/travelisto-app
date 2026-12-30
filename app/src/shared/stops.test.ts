@@ -45,6 +45,15 @@ describe("pinStops: a day written again keeps each stop's key (roadmap E.3)", ()
     expect([tram, cafe]).toEqual(["lx-tram", "lx-cafe"]);
   });
 
+  it("a place visited twice keeps each visit's key when the two change places, with no id written", () => {
+    const museum = [{ title: "Museum", ref: "m", time: "10:00" }, { title: "Museum again", ref: "m", time: "15:00" }, { title: "Tea", time: "16:00" }, { title: "Tea", time: "18:00" }];
+    expect(keys(museum)).toEqual(["m", "m~2", "n2", "n3"]);
+    expect(keys(pinStops(D, museum, [museum[3], museum[1], museum[2], museum[0]]))).toEqual(["n3", "m~2", "n2", "m"]);
+    // The titles alike too: the time tells them apart.
+    const alike = museum.slice(0, 2).map((s) => ({ ...s, title: "Museum" }));
+    expect(keys(pinStops(D, alike, [alike[1], alike[0]]))).toEqual(["m~2", "m"]);
+  });
+
   it("the same place twice, and an id written twice, are two stops", () => {
     const twice = [{ title: "Hotel", ref: "h" }, { title: "Lunch" }, { title: "Hotel again", ref: "h" }];
     expect(keys(twice)).toEqual(["h", "n1", "h~2"]);

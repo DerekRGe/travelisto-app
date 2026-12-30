@@ -21,6 +21,7 @@ const inPlace = vi.hoisted(() => ({ value: false }));
 vi.mock("@/lib/switches", () => ({ useSwitch: (name: string) => name === "day-in-place" && inPlace.value }));
 const { RowEditor } = await import("./RowEditor");
 const { DocEditor } = await import("./DocEditor");
+const { ListView } = await import("./ListView");
 
 const stamps = { items: {}, days: {}, changesets: {}, pages: {}, notes: {}, "prep-tasks": {}, "prep-tips": {}, budget: {}, images: {}, aliases: {}, "retired-facts": {} };
 beforeEach(() => {
@@ -195,6 +196,34 @@ describe("a day's form", () => {
     expect(screen.getByRole("link", { name: "Open the day" }).getAttribute("href")).toBe(`/itinerary/${was.name.replace(/\.md$/, "")}`);
     save();
     expect((await sent()).data).toMatchObject({ title: was.data.title, summary: "A slow day", stops: was.data.stops });
+  });
+
+  it("the short form keeps the stops someone else saved meanwhile, whoever's values are chosen", async () => {
+    inPlace.value = true;
+    const day = source.days.find((d) => d.name === "2027-02-10.md")!;
+    m.data = { ...(m.data as object), source: { ...source, days: [day] } };
+    m.write.mockRejectedValueOnce({ status: 409, problems: [], message: "", current: { data: { ...day.data, stops: [{ title: "Their stop", time: "09:00" }] }, body: "", updated_at: "x" } });
+    render(<MemoryRouter><DocEditor kind="days" docKey="2027-02-10" /></MemoryRouter>);
+    save();
+    fireEvent.click(await screen.findByRole("button", { name: /^Save mine over theirs/ }));
+    await vi.waitFor(() => expect(m.write).toHaveBeenCalledTimes(2));
+    expect(m.write.mock.lastCall![0].data.stops).toEqual([{ title: "Their stop", time: "09:00" }]);
+  });
+
+  it("opened from the Check's link, the form is whole: a stop's mistake can be put right", () => {
+    inPlace.value = true;
+    render(<MemoryRouter initialEntries={[{ pathname: "/", state: { whole: true } }]}><DocEditor kind="days" docKey={source.days[0].name.replace(/\.md$/, "")} /></MemoryRouter>);
+    expect(screen.getByRole("heading", { name: "Stops" })).toBeTruthy();
+    expect(document.querySelector('[id$="-title"]')).not.toBeNull();
+  });
+
+  it("the list of days opens each day's page, and its details beside it, for a day that is only in the draft too", () => {
+    inPlace.value = true;
+    render(<MemoryRouter><ListView c={collectionOf("days")!} /></MemoryRouter>);
+    const date = source.days[0].name.replace(/\.md$/, "");
+    const links = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
+    expect(links).toContain(`/itinerary/${date}`);
+    expect(screen.getAllByRole("link", { name: /^Details: / })[0].getAttribute("href")).toContain(date);
   });
 
   it("an impossible time is refused in plain words, before anything is sent", () => {

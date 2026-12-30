@@ -111,6 +111,22 @@ describe("one stop", () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it("taking off a booked stop asks first: Keep it sends nothing, and only a yes drops it", () => {
+    render(<StopChangeMenu view={{ ...view(LUNCH), booking: { state: "booked" as const } }} date={TODAY} />, { wrapper: MemoryRouter });
+    const takeOff = () => {
+      fireEvent.click(button(/^Edit Lunch/));
+      fireEvent.click(button("Take off the day"));
+    };
+    takeOff();
+    expect(screen.getByText("This is booked — drop it for everyone?")).toBeTruthy();
+    fireEvent.click(button("Keep it"));
+    expect(write).not.toHaveBeenCalled();
+    takeOff();
+    fireEvent.click(button("Drop for everyone"));
+    expect(write).toHaveBeenCalledOnce();
+    expect(write.mock.calls[0][1]).toMatchObject({ edit: { action: "drop", stop_key: LUNCH } });
+  });
+
   it("someone viewing as a follower gets no Edit", () => {
     people.value = { ...people.value, readOnly: true };
     render(<StopChangeMenu view={view(LUNCH)} date={TODAY} />, { wrapper: MemoryRouter });

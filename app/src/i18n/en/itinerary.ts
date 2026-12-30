@@ -233,6 +233,7 @@ export const itinerary = {
     what: "What",
     time: "Time",
     details: "City, night, photo and notes",
+    detailsShort: "Details",
     fromList: "Pick from our list",
     // "Didn't go"
     didntGo: "Didn't go",

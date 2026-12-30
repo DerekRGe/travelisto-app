@@ -130,7 +130,8 @@ function DocForm({ kind, docKey, found, source }: { kind: DocKind; docKey: strin
       else if (f.key === "order" && kind === "pages") out[f.key] = Number(v);
       else out[f.key] = v;
     }
-    if (kind === "days") out.stops = stops.map(cleanStop);
+    // The short form has no stops to show: a day someone else changed meanwhile keeps theirs.
+    if (kind === "days" && (!aside || isNew)) out.stops = stops.map(cleanStop);
     if (kind === "changesets") {
       const o = options.filter((x) => x.id || x.title);
       if (o.length) out.options = o.map((x) => ({ id: x.id.trim(), title: x.title.trim(), ...(x.summary.trim() ? { summary: x.summary.trim() } : {}), affects: asList(x.affects) }));
@@ -222,7 +223,7 @@ function DocForm({ kind, docKey, found, source }: { kind: DocKind; docKey: strin
   const differences = conflict?.current
     ? [
         ...flat.filter((f) => asText(theirs[f.key]) !== (values[f.key] ?? "")).map((f) => ({ label: fieldLabel(f.key, kind === "pages" ? "page" : undefined), now: asText(theirs[f.key]), mine: values[f.key] ?? "" })),
-        ...(kind === "days" && JSON.stringify(stopsOf(theirs).map(cleanStop)) !== JSON.stringify(stops.map(cleanStop)) ? [{ label: t.planEdit.stops.title, now: stopLines(stopsOf(theirs)), mine: stopLines(stops) }] : []),
+        ...(kind === "days" && !aside && JSON.stringify(stopsOf(theirs).map(cleanStop)) !== JSON.stringify(stops.map(cleanStop)) ? [{ label: t.planEdit.stops.title, now: stopLines(stopsOf(theirs)), mine: stopLines(stops) }] : []),
         ...(kind === "changesets" && JSON.stringify(optionsIn(theirs)) !== JSON.stringify(options) ? [{ label: t.planEdit.changeset.optionsTitle, now: optionsIn(theirs).map((o) => o.title).join("\n"), mine: options.map((o) => o.title).join("\n") }] : []),
         ...((conflict.current.body ?? "") !== body ? [{ label: t.planEdit.form.body, now: conflict.current.body ?? "", mine: body }] : []),
       ]

@@ -26,7 +26,8 @@ import { requireKnownTarget } from "./catalog";
 import { all, markDirty, now, type Row } from "./db";
 import { formatPeople, parsePeople } from "../src/shared/plan/people";
 import { named, planNameText, resolvePerson } from "./people";
-import { outcomeStmt, renameOutcomeStmts } from "./stops";
+import { fenced, isFenceRefusal } from "./plan/store";
+import { outcomeStmt, renameOutcomeStmts, stopOutcomeState } from "./stops";
 import type { App, Ctx } from "./env";
 import { shiftNow } from "../src/shared/deadline";
 import { tripToday } from "./fx";
@@ -156,6 +157,13 @@ const changesBody = z
     if (!ids.length && !d.marks.length) ctx.addIssue({ code: "custom", message: "nothing to change" });
     if (new Set(ids).size !== ids.length) ctx.addIssue({ code: "custom", message: "a change is named twice" });
   });
+
+/** What says where these stops are now: their moves that hold. Read before a request's days are worked out, and again as it is stored. */
+const MOVES = "COALESCE((SELECT group_concat(id) FROM (SELECT id FROM stop_edits WHERE action='move' AND reverted_at IS NULL AND applied_at IS NULL AND stop_key IN (SELECT value FROM json_each(?)) ORDER BY id)), '')";
+/** None of these changes has gone into the plan. */
+const WAITING = "NOT EXISTS (SELECT 1 FROM stop_edits WHERE applied_at IS NOT NULL AND id IN (SELECT value FROM json_each(?)))";
+/** The stop a stored change is about: an added stop is named by its own add. */
+const keyOf = (r: Row): string | undefined => (r.action === "add" ? `${r.date}~${r.id}` : ((r.stop_key as string | null) ?? undefined));
 
 /** Triage wrote these edits into the day files. `renames`: stop keys that changed in the file (old → new). */
 const appliedBody = z
@@ -365,6 +373,18 @@ export async function pendingStopReviews(db: D1Database, t = shiftNow()): Promis
 const sameEdit = (row: Row, d: z.infer<typeof editBody>, user: string) =>
   row.set_by_id === user && row.action === d.action && row.date === d.date && (row.stop_key ?? undefined) === d.stop_key && (row.item_id ?? undefined) === d.item_id;
 
+/** `sameEdit`, and every word of it the same: what one Save sent is one change, so any difference makes it another. */
+const sameChange = (row: Row, d: z.infer<typeof editBody>, user: string) => {
+  const is = (stored: unknown, sent: unknown) => (stored ?? null) === (sent ?? null);
+  return (
+    sameEdit({ ...row, item_id: d.item_id ? row.item_id : null }, d, user) &&
+    (["title", "title_local", "kind", "time", "note", "to_date", "end_time", "member", "address", "summary", "travel"] as const).every((k) => is(row[k], d[k])) &&
+    is(row.stop_group, d.stop_group ? groupIds(d.stop_group) : d.stop_group) &&
+    is(row.refs, d.refs && JSON.stringify(d.refs)) &&
+    is(row.optional === null ? null : Boolean(row.optional), d.optional)
+  );
+};
+
 /**
  * Triage wrote these edits into the day files: mark them applied, and carry Went / Skip and later edits over to the keys that changed
  * (`renames`, old key to new). What `POST /triage/stop-edits/applied` runs, and the timer (worker/timer-stops.ts).
@@ -486,8 +506,11 @@ export function registerStopEditRoutes(app: App) {
     const user = c.get("userId");
     const had = (await Promise.all(d.edits.map((e) => byId(db, e.id)))).filter((r): r is Row => !!r);
     if (had.length) {
-      const same = had.length === d.edits.length && d.edits.every((e, i) => sameEdit(had[i], e, user));
-      return same ? c.json({ edits: had.map(shown), marks: d.marks }) : err(c, 409, "This edit id was used for another change");
+      // Sent again without its receipt: the answer is what is stored, not what this request asks for.
+      if (had.length !== d.edits.length || !d.edits.every((e, i) => sameChange(had[i], e, user))) return err(c, 409, "This edit id was used for another change");
+      const others = (await Promise.all([...d.undo, ...d.redo].map((id) => byId(db, id)))).filter((r): r is Row => !!r);
+      const { stop_outcomes } = await stopOutcomeState(db);
+      return c.json({ edits: [...had, ...others].map(shown), marks: d.marks.map((m) => stop_outcomes.find((o) => o.stop_key === m.stop_key) ?? { stop_key: m.stop_key, outcome: null }) });
     }
     const earlier: Row[] = [];
     for (const id of [...d.undo, ...d.redo]) {
@@ -496,7 +519,10 @@ export function registerStopEditRoutes(app: App) {
       if (row.applied_at) return err(c, 409, "This change is already in the plan: change the day again instead.");
       earlier.push(row);
     }
-    const days = await Promise.all([...d.edits.map((e) => e.stop_key), ...d.marks.map((m) => m.stop_key.split("#")[0])].map((k) => dayNow(db, k)));
+    // Every stop it touches is asked about on the day it is on now, an earlier change's stop too: it may have been moved since.
+    const keys = [...new Set([...d.edits.map((e) => e.stop_key), ...d.marks.map((m) => m.stop_key.split("#")[0]), ...earlier.map(keyOf)].filter((k) => k !== undefined))];
+    const moves = (await db.prepare(`SELECT ${MOVES} AS moves`).bind(JSON.stringify(keys)).first<{ moves: string }>())!.moves;
+    const days = await Promise.all(keys.map((k) => dayNow(db, k)));
     const outside = await outsideWindow(c, [...d.edits.flatMap((e) => [e.date, e.to_date]), ...earlier.flatMap((r) => [r.date as string, r.to_date as string | null]), ...days]);
     if (outside) return outside;
     const made: Prepared[] = [];
@@ -511,9 +537,16 @@ export function registerStopEditRoutes(app: App) {
     const marks = d.marks.map((m) => (m.outcome ? { ...m, set_by: c.get("user"), set_by_id: user, set_at: at } : m));
     const statements = [...made.map((m) => insertEdit(db, m.values)), ...changed.map((r) => undoStmt(db, r, at)), ...d.marks.map((m) => outcomeStmt(db, m.stop_key, m.outcome, user, at))];
     const kept = earlier.map((r) => changed.find((x) => x.id === r.id) ?? r);
-    const done = await commit(c, statements, { status: 200, body: { edits: [...made.map((m) => m.row), ...kept.map(shown)], marks } });
-    if (done.kind === "stored") await markDirty(db);
-    return done.response;
+    // Whole or not at all: the timer may have put one of these into the plan, or someone moved a stop, since they were read above.
+    const held = fenced(db, `(${WAITING}) AND ${MOVES} = ?`, [JSON.stringify(earlier.map((r) => r.id)), JSON.stringify(keys), moves], statements);
+    try {
+      const done = await commit(c, held, { status: 200, body: { edits: [...made.map((m) => m.row), ...kept.map(shown)], marks } });
+      if (done.kind === "stored") await markDirty(db);
+      return done.response;
+    } catch (e) {
+      if (isFenceRefusal(e)) return err(c, 409, "This day changed meanwhile, so nothing was saved. Open it again.");
+      throw e;
+    }
   });
 
   /** A day's own history: every change to it or to a stop of it, newest first, the undone and folded ones too. Travelers only: it says who, and notes. */
@@ -535,7 +568,7 @@ export function registerStopEditRoutes(app: App) {
       const row = await byId(db, id);
       if (!row) return err(c, 404, "No such change");
       if (row.applied_at) return err(c, 409, "This change is already in the plan. Suggest another change to the group instead.");
-      const outside = await outsideWindow(c, [row.date as string, row.to_date as string | null]);
+      const outside = await outsideWindow(c, [row.date as string, row.to_date as string | null, await dayNow(db, keyOf(row))]);
       if (outside) return outside;
       const reverted = action === "revert";
       // Already so: nothing changes, and a retry works that out again.

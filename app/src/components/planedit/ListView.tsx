@@ -129,6 +129,12 @@ export function ListView({ c }: { c: Collection }) {
                 </span>
                 <ChevronRight size={16} className="shrink-0 text-ink-3" aria-hidden />
               </Link>
+              {/* What the Day page does not hold; it is also the one way to a day that is only in the draft. */}
+              {dayPages && (
+                <Link to={editHref(c.id, r.key)} aria-label={`${t.itinerary.inPlace.detailsShort}: ${r.name || r.key}`} title={t.itinerary.inPlace.details} className="btn btn-ghost btn-sm min-h-11 shrink-0">
+                  {t.itinerary.inPlace.detailsShort}
+                </Link>
+              )}
               {canOrder && (
                 <span className="flex shrink-0 flex-col sm:flex-row">
                   <button type="button" disabled={busy || i === 0} onClick={() => void move(r.key, -1)} aria-label={t.planEdit.list.moveUp(r.name)} title={t.planEdit.list.moveUp(r.name)} {...iconOnly("move")} className="press hit grid size-9 place-items-center text-ink-3 hover:text-ink disabled:opacity-30 sm:size-11">

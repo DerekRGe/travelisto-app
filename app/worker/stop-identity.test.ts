@@ -71,3 +71,17 @@ it("a stop that takes the place of one taken out takes none of its marks", async
   await publish();
   expect(await shown()).toEqual(["Swim||", "Harbour||", "Picnic|Bring a rug|"]);
 });
+
+it("a whole plan written over the draft in another order keeps each mark with its stop, and so does restoring an older version", async () => {
+  await mark();
+  const plan = readPlanFolder(FIXTURE_ROOT);
+  plan.days.find((d) => d.name === `${DAY}.md`)!.data.stops = [{ time: "09:00", title: "Picnic" }, { time: "11:00", title: "Coffee" }, { time: "13:00", title: "Harbour" }];
+  expect((await h.call("PUT", "/api/plan/source", plan, ALEX)).status).toBe(200);
+  await publish();
+  expect(await shown()).toEqual(["Picnic|Bring a rug|", "Coffee||done", "Harbour||"]);
+  const versions = (await h.call("GET", "/api/plan/versions", undefined, ALEX)).json.versions as { version: number }[];
+  const older = Math.max(...versions.map((v) => v.version)) - 1;
+  const restored = await h.call("POST", `/api/plan/versions/${older}/restore`, {}, ALEX);
+  expect(restored.status, JSON.stringify(restored.json)).toBe(200);
+  expect((await shown()).sort()).toEqual(["Coffee||done", "Harbour||", "Picnic|Bring a rug|"]);
+});

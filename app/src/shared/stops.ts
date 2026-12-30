@@ -164,10 +164,18 @@ export function pinStops<S extends Pinned>(date: string, before: readonly Pinned
       want[i] = had[at];
       free.delete(had[at]);
     });
-  match((b, a) => !!a.ref && b.ref === a.ref);
-  match((b, a) => !!words(a.title) && words(b.title) === words(a.title));
+  // The surest match first: one place visited twice in a day, or one title used twice, is told apart by its title and time.
+  const ref = (b: Pinned, a: S) => !!a.ref && b.ref === a.ref;
+  const title = (b: Pinned, a: S) => !!words(a.title) && words(b.title) === words(a.title);
+  const time = (b: Pinned, a: S) => !!a.time && b.time === a.time;
+  match((b, a) => ref(b, a) && title(b, a) && time(b, a));
+  match((b, a) => ref(b, a) && title(b, a));
+  match((b, a) => ref(b, a) && time(b, a));
+  match(ref);
+  match((b, a) => title(b, a) && time(b, a));
+  match(title);
   // Another place is another stop, whatever its time.
-  match((b, a) => !b.ref && !a.ref && !!a.time && b.time === a.time && b.kind === a.kind);
+  match((b, a) => !b.ref && !a.ref && time(b, a) && b.kind === a.kind);
   const taken = new Set([...had, ...want.filter((x) => x !== undefined)]);
   after.forEach((a, i) => {
     if (want[i]) return;

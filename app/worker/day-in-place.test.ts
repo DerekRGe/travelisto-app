@@ -2,6 +2,21 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHarness, FIXTURE_TRIP, type Harness } from "./test-harness";
 
+/** Something that lands after a route has read what it needs and before it stores its change. */
+const race = vi.hoisted(() => ({ before: undefined as (() => Promise<void>) | undefined }));
+vi.mock("./idempotency", async (orig) => {
+  const real = await orig<typeof import("./idempotency")>();
+  return {
+    ...real,
+    commit: async (...a: Parameters<typeof real.commit>) => {
+      const first = race.before;
+      race.before = undefined;
+      await first?.();
+      return real.commit(...a);
+    },
+  };
+});
+
 let h: Harness;
 const ALEX = { as: "alex@example.com" };
 const BLAIR = { as: "blair@example.com" };
@@ -78,6 +93,28 @@ describe("changing a day in place", () => {
     expect((await change(body, CASEY)).status).toBe(409);
   });
 
+  it("a request that names a stored change but says something else is refused, and one sent again is told the marks as they are", async () => {
+    const e = { id: id(), date: TODAY, action: "rename", stop_key: DRINKS, title: "Drinks at the harbour" };
+    expect((await change({ edits: [e], marks: [{ stop_key: DRINKS, outcome: "done" }] })).status).toBe(200);
+    expect((await change({ edits: [{ ...e, title: "Something else" }] })).status).toBe(409);
+    const again = await change({ edits: [e], marks: [{ stop_key: DRINKS, outcome: "skipped" }] });
+    expect([again.status, again.json.marks[0].outcome]).toEqual([200, "done"]);
+    expect((await state()).stop_outcomes.map((o) => o.outcome)).toEqual(["done"]);
+  });
+
+  it("an Undo the timer overtakes is refused whole: the marks stay with the stops that are in the plan now", async () => {
+    const add = { id: id(), date: TODAY, action: "add", title: "The other bar", kind: "meal", time: "20:00" };
+    const added = `${TODAY}~${add.id}`;
+    await change({ edits: [add], marks: [{ stop_key: DRINKS, outcome: "skipped" }, { stop_key: added, outcome: "done" }] });
+    // The fold lands after the Undo has read the change and before it is stored.
+    race.before = async () => {
+      await h.tripDb.prepare("UPDATE stop_edits SET applied_at='2027-02-10T21:00:00Z' WHERE id=?").bind(add.id).run();
+    };
+    const undo = await change({ undo: [add.id], marks: [{ stop_key: DRINKS, outcome: null }, { stop_key: added, outcome: null }] });
+    expect(undo.status).toBe(409);
+    expect((await state()).stop_outcomes.map((o) => o.outcome).sort()).toEqual(["done", "skipped"]);
+  });
+
   it("a day the owner locked is closed to a traveler, whatever day the request names; the owner still changes it", async () => {
     expect((await h.call("PUT", "/api/group-rules", { after_trip: "locked" }, ALEX)).status).toBe(200);
     const title = () => ({ edits: [{ id: id(), date: PAST, action: "day_title", title: "What we did" }] });
@@ -87,6 +124,16 @@ describe("changing a day in place", () => {
     expect((await h.call("POST", "/api/stops/edits", { id: id(), date: TODAY, action: "drop", stop_key: `${PAST}~n0` }, BLAIR)).json.code).toBe("past_days_locked");
     expect((await change({ marks: [{ stop_key: `${PAST}~n0`, outcome: "skipped" }] })).json.code).toBe("past_days_locked");
     expect((await change(title(), ALEX)).status).toBe(200);
+  });
+
+  it("a change to a stop the owner then moved to a locked day cannot be undone by a traveler, on either route", async () => {
+    const rename = { id: id(), date: TODAY, action: "rename", stop_key: DRINKS, title: "Drinks at the harbour" };
+    await change({ edits: [rename] });
+    await h.call("PUT", "/api/group-rules", { after_trip: "locked" }, ALEX);
+    expect((await change({ edits: [{ id: id(), date: TODAY, action: "move", stop_key: DRINKS, to_date: PAST }] }, ALEX)).status).toBe(200);
+    expect((await change({ undo: [rename.id] })).json.code).toBe("past_days_locked");
+    expect((await h.call("POST", `/api/stops/edits/${rename.id}/revert`, undefined, BLAIR)).json.code).toBe("past_days_locked");
+    expect((await change({ undo: [rename.id] }, ALEX)).status).toBe(200);
   });
 
   it("is off without its switch, and closed to followers", async () => {

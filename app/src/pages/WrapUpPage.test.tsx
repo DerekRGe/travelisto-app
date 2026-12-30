@@ -10,10 +10,13 @@ const m = vi.hoisted(() => ({
   needs: {} as Record<string, unknown>,
   toPay: [] as { item: { id: string; title: string } }[],
   openSpend: vi.fn(),
+  inPlace: false,
+  write: vi.fn(async (_kind: unknown, _args: DayChange) => ({ queued: false })),
 }));
+vi.mock("@/lib/switches", () => ({ useSwitch: () => m.inPlace }));
 // No journey stops here: the written clocks stand (lib/stop-clock.ts is tested on its own).
 vi.mock("@/lib/stop-clock", () => ({ useStopMinutes: () => undefined }));
-vi.mock("@/lib/people", () => ({ useOptionalPeople: () => null, usePeople: () => ({ canWrite: true, setStopOutcome: m.setOutcome } satisfies PeopleData) } satisfies PeopleMock));
+vi.mock("@/lib/people", () => ({ useOptionalPeople: () => null, usePeople: () => ({ canWrite: true, isTraveler: true, readOnly: false, write: m.write, stopEdits: [], roster: [], setStopOutcome: m.setOutcome } satisfies PeopleData) } satisfies PeopleMock));
 vi.mock("@/components/journal/PhotoButton", () => ({ PhotoButton: ({ label, itemId }: { label?: string; itemId?: string }) => <button data-item={itemId}>{label}</button> }));
 vi.mock("@/components/spend/TodayPaidPrompts", () => ({ useTodayPaid: () => m.toPay }));
 vi.mock("@/components/spend/PaidButton", () => ({ openSpendDialog: m.openSpend }));
@@ -24,6 +27,7 @@ vi.mock("@/lib/wrap-up", async (orig) => ({
   useWrapUpNeeds: () => m.needs,
 }));
 
+import { type DayChange, dayChangeWrite } from "@/lib/stop-edit-writes";
 import WrapUpPage from "./WrapUpPage";
 import { inFarEastZone } from "../test/trip-settings";
 import type { PeopleData, PeopleMock } from "@/test/typed-mocks";
@@ -48,7 +52,11 @@ beforeEach(() => {
   m.toPay = [];
   m.openSpend.mockClear();
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  m.inPlace = false;
+  m.write.mockClear();
+});
 
 describe("the wrap-up screen", () => {
   it("shows the three steps and a progress line", () => {
@@ -138,5 +146,24 @@ describe("the wrap-up screen", () => {
     vi.setSystemTime(new Date("2027-02-18T11:00:00Z"));
     show();
     expect(screen.getByText(/nothing to wrap up on this day/i)).toBeInTheDocument();
+  });
+});
+
+describe("where a day is changed on the day itself", () => {
+  it("Didn't go asks where they went instead, and one change stores both marks with one Undo", async () => {
+    m.inPlace = true;
+    const { rerender } = show();
+    fireEvent.click(screen.getByRole("button", { name: "We didn't go to Mount John" }));
+    expect(m.setOutcome).toHaveBeenCalledWith("2027-02-10~john", "skipped", expect.anything());
+    const john = stop("2027-02-10~john", "Mount John", "skipped", "john");
+    m.needs = { ...base(), markable: [john], unmarked: [] };
+    rerender(<MemoryRouter initialEntries={["/wrap-up"]}><WrapUpPage key="again" /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText("Did you go somewhere else instead?", { selector: "input" }), { target: { value: "The old mill" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add it to the day" }));
+    const [kind, args] = m.write.mock.calls[0];
+    expect(kind).toBe(dayChangeWrite);
+    const added = `2027-02-10~${args.edits![0].id}`;
+    expect(args.marks).toEqual([{ stop_key: john.key, outcome: "skipped" }, { stop_key: added, outcome: "done" }]);
+    expect(dayChangeWrite.def.inverse!(args, { stop_outcomes: [] } as never, { user: "Alex" } as never)).toMatchObject({ args: { undo: [args.edits![0].id], marks: [{ stop_key: john.key }, { stop_key: added, outcome: null }] } });
   });
 });
