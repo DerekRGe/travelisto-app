@@ -140,7 +140,7 @@ Several checkouts on one machine (git worktrees, one per agent) starting browser
 
 A model of another family reads the tests a pull request changed and says which plausible bug they would miss, and whether an assertion was weakened, deleted or mocked away (roadmap V.9 to V.13). It is a second opinion, not the proof: the rules above and the person who merges hold whatever a model says.
 
-On GitHub, the status and the search for new models have run (2026-12-30), and the benchmark has called live models from a computer. No review of a pull request has run there yet. A copy turns it on in [self-hosting.md](../hosting/self-hosting.md#the-test-review); the settings are in [configuration.md](../hosting/configuration.md#github-actions-settings-for-the-test-review).
+It has run on GitHub since 2026-12-30, through Copilot: waiting and stale called no model, and each label bought one review (pull request #19: $0.087 and $0.126, no findings). `gemini` as the provider has not been tried there. A copy turns it on in [self-hosting.md](../hosting/self-hosting.md#the-test-review); the settings are in [configuration.md](../hosting/configuration.md#github-actions-settings-for-the-test-review).
 
 ### When it runs
 

@@ -153,6 +153,11 @@ describe("which assistant is woken (ASSISTANT, roadmap G.2)", () => {
     ]);
   });
 
+  it("tells Claude's routine when it is woken for items stuck in an earlier run", async () => {
+    expect(await h.inTrip(async () => fireRoutine(h.env, ["idle", "stuck", "due"]))).toBe("fired");
+    expect(JSON.parse(String(askedFor()[0][1]?.body))).toEqual({ text: "Retry: some items have been stuck in triage for over 2 hours." });
+  });
+
   it.each(["chatgpt", "gemini"])("%s: no wake-up is set and nothing is sent, even with Claude's address and token still there", async (assistant) => {
     h.env.ASSISTANT = assistant;
     expect((await h.call("POST", "/api/backlog", { type: "idea", title: "Tram museum" })).status).toBe(201);
