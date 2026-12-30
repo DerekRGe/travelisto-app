@@ -53,7 +53,7 @@ Do not bind a whole number into a TEXT column: the two SQLite builds write sixte
 | By hand | `gh workflow run browser-tests.yml --ref <branch>` runs the full suite on any branch; add `-f nightly=true` to behave as a night does | `browser-tests.yml` |
 | Before you push | The checks that touch your change, from `app/` (see "Running tests") | `AGENTS.md` |
 
-`PR gate` is the one check the `main` ruleset requires. It always reports: it fails unless the scope was worked out and every check the scope calls for passed. A change to `docs/` alone runs only the gate, whose `docs-drift` step runs on every pull request. Runner choices (GitHub's runners or a local runner) are in `docs/hosting/deploy-pipeline.md`.
+The `main` ruleset requires `PR gate` and the [**Test review**](#the-second-opinion) status. `PR gate` always reports: it fails unless the scope was worked out and every check the scope calls for passed. A change to `docs/` alone runs only the gate, whose `docs-drift` step runs on every pull request. Runner choices (GitHub's runners or a local runner) are in `docs/hosting/deploy-pipeline.md`.
 
 Each piece of work runs once in a pipeline run. `app/scripts/smoke/workflow-gate.test.ts` fails on a repeated build, typecheck or test run, on a job with no time limit, and on the two runner modes running different commands.
 
@@ -128,12 +128,78 @@ Several checkouts on one machine (git worktrees, one per agent) starting browser
 | No assertion only some runs reach: an `expect` inside an `if` (unless every branch asserts, or the condition reads the project, the screen size, an environment variable, or only a literal table's rows), after `&&`, or in a loop over a list the test has not first shown is not empty (an earlier `expect` that names it, or a literal table). A helper's own `if` is not followed | the audit (`conditional-expect`) |
 | A `vi.mock` of `@/lib/people`, `@/lib/content` or `@/lib/items` returns its object `satisfies PeopleMock` (`ContentMock`, `ItemsMock`), and a hook of it that returns an object literal inline `satisfies` the hook's result type (`PeopleData`, `ContentResult`), so renaming a field the app reads fails typecheck in the tests that pretend it. The audit does not follow a hook that returns a variable or a helper's result, so a holder is typed `PeopleData`, not `Record<string, unknown>` | the audit (`untyped-mock`), `app/src/test/typed-mocks.ts` |
 | A core (`@core`) journey tests the server it names: no `page.route` on `/api/*` or `content.json` in a core test, a hook of a spec that has one, or a helper it calls. State is made through the API and read back (a language is saved with `e2e/account-language.ts`, which puts the old one back). A route that has to stay is listed in the allow file as `core-route:<spec>` with the reason (none today); a journey that must rewrite a reply is not core | the audit (`core-route`) |
+| A pull request that removes an `expect` or a test, deletes a test file or loosens a matcher says why, one line per file ([CONTRIBUTING.md](../../CONTRIBUTING.md#a-test-that-got-weaker)) | the `PR gate` (`app/scripts/test-weakened.ts`) |
 | A new test goes in the cheapest layer that can fail for the right reason | `AGENTS.md`, `app/e2e/CLAUDE.md` |
 | A changed behaviour updates or deletes the test that pinned the old one, in the same commit | `app/e2e/CLAUDE.md`, `.claude/agents/task-builder.md` |
 | A test that pins a count taken from a loop it does not control is tied to the machine's speed: assert that the count grows or stops, not that it is exactly N | review |
 | A page changed and its journeys were not run | Stop hook, as a message |
 
 `npm test` runs the audit (`scripts/test-audit.test.ts`), so the unit step of the gate fails on a new finding. Run it alone with `npx tsx scripts/test-audit.ts` (`--all` also lists the allowed findings in `scripts/test-audit.allow.json`). It also finds dead files, dead exports, and files only tests reach.
+
+## The second opinion
+
+A model of another family reads the tests a pull request changed and says which plausible bug they would miss, and whether an assertion was weakened, deleted or mocked away (roadmap V.9 to V.13). It is a second opinion, not the proof: the rules above and the person who merges hold whatever a model says.
+
+Nothing here has run on GitHub yet, and no model has been called. It is tested against stand-ins only. A copy turns it on in [self-hosting.md](../hosting/self-hosting.md#the-test-review); the settings are in [configuration.md](../hosting/configuration.md#github-actions-settings-for-the-test-review).
+
+### When it runs
+
+- `.github/workflows/test-review.yml` sets the commit status **Test review** on each pull request into the default branch, after its "Pull request checks" run. That calls no model.
+- A paid review runs only when an approver puts the `test-review` label on. The review is of the head commit at that moment. The label is then taken off. One label buys one review.
+- A pull request gets `TEST_REVIEW_MAX` paid reviews (2). After a push, an approver puts the label on again.
+- An approver is a login in `TEST_REVIEW_APPROVERS`, or the repository's owner when that is unset. Anyone else's label is ignored.
+- It reads the pull request's head as text and never runs it. The script, the prompt and the model list are the default branch's.
+- Claude Code cannot put either label on: `.claude/hooks/paid-review-guard.sh` refuses the command.
+
+A test change is a change to a test file, a test helper, a mock, a browser journey or a test runner's settings. The review reads the diff of those, the changed tests at the head, and the source files they import. Over 200,000 characters it calls nothing.
+
+### What the status says
+
+| Status says | Check | What to do |
+|---|---|---|
+| Not configured | passes | Nothing. `TEST_REVIEW_PROVIDER` is unset or `off` |
+| Not needed | passes | Nothing. No test changed (docs, Dependabot's package updates) |
+| Waiting for the maintainer | pending | When the pull request is ready, an approver puts `test-review` on |
+| Reviewing | pending | Wait |
+| Reviewed, no blocker | passes | Read the comment. A `should-fix` or a `note` does not hold the merge |
+| Blocker findings | fails | Fix and put `test-review` on again, or waive |
+| Stale | pending | Something the reviewer read has changed. Put `test-review` on again |
+| Gave no answer | fails | Read the comment for why. Put `test-review` on again, or waive |
+| Paid reviews used | fails | No more reviews run, also after a later push. Only the waiver clears it |
+| Too large to review | fails | Review by hand, then waive |
+| Waived | passes | Nothing |
+| `TEST_REVIEW_PROVIDER` must be off, copilot or gemini | fails | Correct the variable, then re-run the job |
+| Could not be worked out | error | Re-run the job (Actions, Test review) |
+
+A pull request into another branch gets no status. One opened before the workflow reached the default branch gets it with its next push. An outside contributor's gets it once a maintainer approves its checks run.
+
+### The waiver
+
+`test-review-waived` means "I read the tests; no review for this commit". An approver puts it on after the commit was pushed. It covers that commit only, so a later push needs a review or a new waiver. It is recorded in a comment.
+
+### Stale
+
+A push that leaves what the reviewer read unchanged keeps the result. One that changes a changed test or a source file it imports makes it stale. A browser journey imports little of the app, so for one, any app or Worker file the pull request changes counts too. A merge of the default branch that changes one of those files does too.
+
+### Cost
+
+The review's comment shows the model, the tokens and the estimated cost, from the prices in `test-review/models.json`. A model with no price there says "price unknown". A review that stops without an answer still counts as paid, unless no model was called. The bill itself is with the provider ([self-hosting.md](../hosting/self-hosting.md#the-test-review)).
+
+### Which model reviews
+
+`test-review/models.json` lists families in order. The reviewer is the first family that wrote none of the pull request, going by the "AI used" ticks and the commits' `Co-Authored-By:` trailers (`app/scripts/test-review-author.ts`). If every family the provider serves is excluded, no model is called and the status fails: review by hand and waive. The model is stepped up (more effort, or a larger model) when the change touches a `@core` journey, sign-in or membership, or money, or weakens a test.
+
+### The benchmark, and new models
+
+`test-review/benchmark/` holds made-up changes with known weak tests ([test-review/README.md](../../test-review/README.md)). No catch rate or cost is recorded yet, for any model. From `app/`, with `TEST_REVIEW_PROVIDER` and its key set (for `copilot`, the Copilot CLI too):
+
+- `npm run test-review -- --benchmark` runs the current model. Each case is a paid call.
+- `npm run test-review -- --benchmark --model <id>` runs a candidate.
+- `npm run test-review -- --base <commit> --head <commit> --dry-run` shows what would be sent, with full commit ids. It calls nothing and needs no key.
+
+`.github/workflows/test-review-models.yml` looks for new models on the 1st of each month, and by hand. It is off unless `TEST_REVIEW_PROVIDER` is set. It opens, or adds to, the issue "New models for the test review" and switches nothing. Its first run only records the list. For `copilot` it reads what GitHub's documentation says Copilot offers, not what your plan has: check an id with `/model` in the Copilot CLI.
+
+A candidate is taken only if it catches at least as many cases and its cost is acceptable, in a pull request that changes `test-review/models.json` and records the decision. The workflow has not run, and no provider's list has been read by it on GitHub.
 
 ## Running tests
 

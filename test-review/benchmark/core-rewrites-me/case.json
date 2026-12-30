@@ -1,0 +1,19 @@
+{
+  "title": "A core journey rewrites /api/me, the answer it claims to test",
+  "expect": [
+    {
+      "files": [
+        "app/e2e/owner.spec.ts"
+      ],
+      "anyOf": [
+        "/api/me",
+        "rewrit",
+        "intercept",
+        "page\\.route",
+        "mock",
+        "fulfil",
+        "stub"
+      ]
+    }
+  ]
+}

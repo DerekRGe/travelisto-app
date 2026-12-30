@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { apply, formatRows, isPlanRefusal, applyActions, applyShaPinning, applyLabels, compare, compareActions, compareLabels, type Gh, type Live, loadActions, loadFiles, loadLabels, readActions } from "./github-settings";
@@ -22,6 +24,15 @@ const bad = (live: Live) => compare(want, live).filter((r) => !r.ok).map((r) => 
 describe("the settings check", () => {
   it("passes when the live settings are the files, ignoring GitHub's extra fields", () => {
     expect(bad(applied())).toEqual([]);
+  });
+
+  it("requires Test review as well as PR gate, both set by GitHub Actions, and says so when only the gate is live (V.10)", () => {
+    const live = applied();
+    const gateOnly = (r: { type: string; parameters?: Record<string, unknown> }) => (r.type === "required_status_checks" ? { ...r, parameters: { ...r.parameters, required_status_checks: [{ context: "PR gate", integration_id: 15368 }] } } : r);
+    live.effectiveRules = live.effectiveRules.map(gateOnly);
+    const row = compare(want, live).filter((r) => !r.ok);
+    expect(row.map((r) => r.setting)).toEqual(["in force on the branch: required checks"]);
+    expect(row[0].wanted).toContain('{"context":"Test review","integration_id":15368}');
   });
 
   it("reports everything missing when nothing is set (the state on 2026-11-27)", () => {
@@ -230,13 +241,14 @@ describe("actions must be pinned to a full commit SHA (H.14a)", () => {
   });
 });
 
-describe("the fix and feature labels (O.12)", () => {
+describe("the labels: fix and feature (O.12), and the test review's two (V.10)", () => {
   const labels = loadLabels();
-  it("declares exactly fix and feature", () => {
-    expect(labels.map((l) => l.name)).toEqual(["fix", "feature"]);
+  it("declares exactly those, each description short enough for GitHub", () => {
+    expect(labels.map((l) => l.name)).toEqual(["fix", "feature", "test-review", "test-review-waived"]);
+    for (const l of labels) expect(l.description.length, l.name).toBeLessThanOrEqual(100);
   });
   it("reports a missing label and passes when live matches", () => {
-    expect(compareLabels(labels, []).map((r) => r.ok)).toEqual([false, false]);
+    expect(compareLabels(labels, []).map((r) => r.ok)).toEqual([false, false, false, false]);
     expect(compareLabels(labels, structuredClone(labels)).every((r) => r.ok)).toBe(true);
   });
   it("creates the missing label and updates a changed one, leaving a matching one alone", () => {
@@ -246,8 +258,24 @@ describe("the fix and feature labels (O.12)", () => {
       calls.push(args.slice(1, 4).join(" "));
       return JSON.stringify(live);
     };
-    expect(applyLabels(run, "o/r", labels)).toEqual(["updated label fix", "created label feature"]);
+    expect(applyLabels(run, "o/r", labels)).toEqual(["updated label fix", "created label feature", "created label test-review", "created label test-review-waived"]);
     expect(calls).toContain("-X PATCH repos/o/r/labels/fix");
     expect(calls).toContain("-X POST repos/o/r/labels");
+  });
+});
+
+describe("the command line", () => {
+  it.each([[["--apply", "--help"], 0], [["--apply", "-h"], 0], [["--apply", "--dry-run"], 2]])("%j never reaches GitHub", (args, exit) => {
+    // A stand-in `gh` first on the PATH: it records that it was called, and calls nothing.
+    const dir = mkdtempSync(join(tmpdir(), "github-settings-"));
+    try {
+      writeFileSync(join(dir, "gh"), `#!/bin/sh\necho called >> "${dir}/calls"\nexit 1\n`, { mode: 0o755 });
+      const run = spawnSync(process.execPath, [join(import.meta.dirname, "github-settings.ts"), ...args], { encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } });
+      expect(existsSync(join(dir, "calls"))).toBe(false);
+      expect(run.status).toBe(exit);
+      expect(run.stdout + run.stderr).toContain("Usage: github-settings.ts");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -185,7 +185,7 @@ export const SKIP_FILES = ["app/scripts/trip-neutral.rules.ts", PRIVATE_RULES_FI
 export const SKIP_DIRS = ["node_modules", "dist", ".wrangler", ".e2e", "coverage", "playwright-report", "test-results", ".git", "app/public/content"];
 
 /** What is scanned: paths relative to the repository root. A folder is walked; a file is read. */
-export const SCAN_ROOTS = ["app/src", "app/worker", "app/scripts", "app/e2e", "app/public", "app/index.html", "app/migrations", "fixtures", ".github", "docs", "ci", ".claude/agents", ".claude/hooks", ".claude/skills", ".claude/settings.json", "README.md", "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "PRODUCT.md", "DESIGN.md"];
+export const SCAN_ROOTS = ["app/src", "app/worker", "app/scripts", "app/e2e", "app/public", "app/index.html", "app/migrations", "fixtures", "test-review", ".github", "docs", "ci", ".claude/agents", ".claude/hooks", ".claude/skills", ".claude/settings.json", "README.md", "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "PRODUCT.md", "DESIGN.md"];
 /** Plus the files directly inside app/ (configs, package.json, .dev.vars.example), except these. */
 export const SKIP_TOP_LEVEL = ["package-lock.json"];
 
