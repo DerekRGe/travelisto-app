@@ -10,7 +10,7 @@ const m = vi.hoisted(() => ({
   today: "2027-02-10",
 }));
 vi.mock("@/components/itinerary/StopEdits", () => ({ useEditWriter: () => ({ edit: m.edit, revert: vi.fn() }) }));
-vi.mock("@/lib/people", () => ({ usePeople: () => ({ isTraveler: true, readOnly: false, viewer: {} } satisfies PeopleData) } satisfies PeopleMock));
+vi.mock("@/lib/people", () => ({ useOptionalPeople: () => null, usePeople: () => ({ isTraveler: true, readOnly: false, viewer: {} } satisfies PeopleData) } satisfies PeopleMock));
 vi.mock("@/lib/group-rules", () => ({ useGroupRules: () => ({ proposal_rule: "majority", stop_edits: m.scope, after_trip: "locked" }) }));
 vi.mock("@/lib/clock", () => ({ useToday: () => m.today }));
 vi.mock("@/lib/trip", () => ({

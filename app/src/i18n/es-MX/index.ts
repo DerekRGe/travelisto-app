@@ -29,9 +29,10 @@ import { look } from "./look";
 import { profile } from "./profile";
 import { portalHelp } from "./portalHelp";
 import { feedback } from "./feedback";
+import { byHand } from "./byHand";
 import { documents } from "./documents";
 import { availability } from "./availability";
 import { calendar } from "./calendar";
 import { dev } from "./dev";
 
-export const esMX: Catalog = { common, family, settings, shell, people, home, collab, itinerary, transport, explore, map, money, prepare, notify, capture, journal, aftertrip, empty, help, auth, members, history, planFields, planEdit, look, profile, catalogue, portalHelp, feedback, documents, availability, calendar, dev };
+export const esMX: Catalog = { byHand, common, family, settings, shell, people, home, collab, itinerary, transport, explore, map, money, prepare, notify, capture, journal, aftertrip, empty, help, auth, members, history, planFields, planEdit, look, profile, catalogue, portalHelp, feedback, documents, availability, calendar, dev };

@@ -8,6 +8,8 @@ import { locale, t } from "@/i18n";
 import { ApiError, api, request } from "@/lib/people-api";
 import { ResourcesPanel } from "@/components/profile/Resources";
 import { SourcesField } from "@/components/profile/Sources";
+import { noAssistant } from "@/lib/assistant";
+import { handProfile } from "@/lib/by-hand-profile";
 import { usePeople } from "@/lib/people";
 import { toast } from "@/lib/toast";
 import { emptyProfileFields, type TripProfile, type TripProfileFields, type TripProfileResponse } from "@/shared/trip-profile";
@@ -44,7 +46,8 @@ function partOf(path: string): Part {
  */
 export default function ProfilePage() {
   const people = usePeople();
-  const tx = t.profile;
+  const byHand = noAssistant(people.state?.triage);
+  const tx = byHand ? handProfile(t.profile, t.byHand.profile) : t.profile;
   const id = useId();
   const [loaded, setLoaded] = useState<TripProfileResponse | null>(null);
   const [failed, setFailed] = useState(false);
@@ -186,7 +189,7 @@ export default function ProfilePage() {
                   </section>
                 </>
               ) : part === "sources" ? (
-                <SourcesField text={tx} value={value.sources} onChange={(sources) => setValue({ ...value, sources })} errorAt={errorAt} canEdit={canEdit} lookedAt={loaded.sources_looked_at} />
+                <SourcesField text={tx} value={value.sources} onChange={(sources) => setValue({ ...value, sources })} errorAt={errorAt} canEdit={canEdit} lookedAt={byHand ? undefined : loaded.sources_looked_at} />
               ) : (
                 <ProfileFields text={tx} value={value} onChange={setValue} sections={[part]} errorAt={errorAt} currency={tripSettings().money.localCurrency} disabled={!canEdit} context={{ datesFixed: value.dateWindow ? value.dateWindow.fixed : undefined }} showAnswered />
               )}

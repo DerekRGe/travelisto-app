@@ -8,7 +8,7 @@ import { toast } from "@/lib/toast";
 import type { BacklogItem } from "@/shared/api";
 import { AssistantName, withAssistantName } from "@/components/AssistantName";
 import { Avatar } from "@/components/Avatar";
-import { ASSISTANT_DISPLAY_NAME, assistantRuns, isAssistant } from "@/lib/assistant";
+import { ASSISTANT_DISPLAY_NAME, assistantRuns, isAssistant, noAssistant } from "@/lib/assistant";
 import { planLookup } from "@/lib/plan-people";
 import { nameForToken } from "@/shared/plan/people";
 import { CommentThread } from "@/components/CommentThread";
@@ -147,7 +147,7 @@ export function BacklogSheet({ item, open, onClose, nav }: { item: BacklogItem; 
         )}
         {ideaWaiting && (
           <p data-testid="idea-waiting" className="rounded-lg bg-highlight-soft px-3 py-2 text-sm text-ink-2 [overflow-wrap:anywhere]">
-            {withAssistantName(t.collab.waits.ideaBody(ASSISTANT_DISPLAY_NAME), true)}
+            {noAssistant(people.state?.triage) ? t.byHand.waits.ideaBody : withAssistantName(t.collab.waits.ideaBody(ASSISTANT_DISPLAY_NAME), true)}
           </p>
         )}
         {item.status === "needs-local" && (

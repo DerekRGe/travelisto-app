@@ -10,6 +10,7 @@ import { Avatar } from "@/components/Avatar";
 import { AutoTextarea } from "@/components/AutoTextarea";
 import { Dialog, DialogCancel, useDirtyForm } from "@/components/Dialog";
 import { useDraft } from "@/lib/drafts";
+import { noAssistant } from "@/lib/assistant";
 import { usePeople } from "@/lib/people";
 import { toast } from "@/lib/toast";
 import { statusMeta } from "./meta";
@@ -102,6 +103,7 @@ export function SuggestChangeDialog({ open, onClose, targetId, itemName, scope =
   const errId = `${uid}-err`;
   const c = t.collab.suggest;
   const { proposal_rule: passRule } = useGroupRules();
+  const byHand = noAssistant(people.state?.triage);
   /** The quick picks for this scope, then "Something else" (the last one). */
   const adding = scope === "add";
   const picks = [...c.picks[scope], c.somethingElse];
@@ -150,7 +152,7 @@ export function SuggestChangeDialog({ open, onClose, targetId, itemName, scope =
           : c.titlePick(picks[pick], itemName);
       await people.addBacklog({ type: "change", title: title.slice(0, 200), body: text || undefined, city, date, target_id: targetId });
       draft.clear();
-      toast.success(c.sent);
+      toast.success(byHand ? t.byHand.suggest.sent : c.sent);
       onClose();
     } catch {
       /* friendly toast shown by usePeople */
@@ -179,7 +181,7 @@ export function SuggestChangeDialog({ open, onClose, targetId, itemName, scope =
     >
       <p className="mb-4 text-sm text-ink-2">
         <span className="font-semibold text-ink">{itemName}</span>
-        {adding ? c.addIntro : byRule(passRule, { majority: c.introMajority, "no-objection": c.intro, everyone: c.introEveryone })}
+        {byHand ? (adding ? t.byHand.suggest.addIntro : t.byHand.suggest.intro) : adding ? c.addIntro : byRule(passRule, { majority: c.introMajority, "no-objection": c.intro, everyone: c.introEveryone })}
       </p>
       <form id={formId} onSubmit={submit} noValidate className="grid gap-4">
         <div>

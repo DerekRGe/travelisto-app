@@ -18,7 +18,7 @@ const people = {
   isFamily: false,
   travelers: ["Alex", "Blair", "Casey"],
   emails: [] as PeopleData["emails"],
-  state: { bookings: [], closed_bookings: [], refunds: [], triage: { bookings_email: "bookings@trip.example", files_enabled: true } },
+  state: { bookings: [], closed_bookings: [], refunds: [], triage: { bookings_email: "bookings@trip.example", files_enabled: true, by_hand: false as boolean } },
   bookingsFor: () => [] as BookingsData,
   reportBooking,
   editBooking,
@@ -110,6 +110,21 @@ describe("I booked this: the short form", () => {
     open();
     expect(screen.getByText(/Needs a connection/)).toBeInTheDocument();
     people.online = true;
+  });
+
+  it("where no assistant runs, forwarding keeps the files and the form is still to fill in (roadmap G.9)", () => {
+    people.state.triage.by_hand = true;
+    try {
+      open();
+      expect(screen.getByText("Send it to bookings@trip.example to keep its files with the trip. Then fill in the booking below.")).toBeInTheDocument();
+      cleanup();
+      people.online = false;
+      open();
+      expect(screen.getByText("Needs a connection.")).toBeInTheDocument();
+    } finally {
+      people.state.triage.by_hand = false;
+      people.online = true;
+    }
   });
 });
 

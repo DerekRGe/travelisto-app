@@ -11,8 +11,9 @@ import { GALLERY } from "@/shared/theme-presets";
 import { emptyProfileFields } from "@/shared/trip-profile";
 import { installFixtureSettings } from "@/test/trip-settings";
 
+const host = vi.hoisted(() => ({ byHand: false }));
 vi.mock("@/lib/people", () => ({
-  usePeople: () => ({ me: { name: "Alex", admin: true }, myId: "u1", online: true, readOnly: false, roster: [{ id: "u1", name: "Alex" }], personName: (_id: string, n?: string) => n ?? "Alex" } satisfies PeopleData),
+  usePeople: () => ({ state: { triage: { enabled: false, running: false, by_hand: host.byHand } }, me: { name: "Alex", admin: true }, myId: "u1", online: true, readOnly: false, roster: [{ id: "u1", name: "Alex" }], personName: (_id: string, n?: string) => n ?? "Alex" } satisfies PeopleData),
 } satisfies PeopleMock));
 vi.mock("@/lib/content", () => ({ useContent: () => ({ data: { changesets: [] }, status: "ready", reload: () => {} } satisfies ContentResult)} satisfies ContentMock));
 vi.mock("@/lib/people-api", () => ({
@@ -68,5 +69,36 @@ describe("heading order", () => {
       expect(document.querySelectorAll("h2").length, b.textContent ?? "").toBeGreaterThan(0);
       expect(skipped(), b.textContent ?? "").toEqual([]);
     }
+  });
+});
+
+describe("Trip profile where no assistant runs (roadmap G.9)", () => {
+  afterEach(() => {
+    host.byHand = false;
+  });
+
+  /** The page's text with each of its parts opened in turn. */
+  const everyPart = async () => {
+    await draw(<ProfilePage />);
+    const parts = await screen.findByRole("group", { name: t.profile.parts });
+    const texts = [document.body.textContent];
+    for (const b of parts.querySelectorAll("button")) {
+      await act(async () => {
+        fireEvent.click(b);
+      });
+      texts.push(document.body.textContent);
+    }
+    return texts.join("\n");
+  };
+
+  it("no part promises planning help, a search of the sites, or a day they were last looked at", async () => {
+    const promises = [t.profile.lede, t.profile.notesHelp, t.profile.sources.lede, t.profile.sources.title, t.profile.resources.panelLede];
+    const withOne = await everyPart();
+    for (const p of promises) expect(withOne).toContain(p);
+    cleanup();
+    host.byHand = true;
+    const byHand = await everyPart();
+    for (const p of promises) expect(byHand).not.toContain(p);
+    for (const p of [t.byHand.profile.lede, t.byHand.profile.notesHelp, t.byHand.profile.sourcesLede, t.byHand.profile.resourcesPanelLede]) expect(byHand).toContain(p);
   });
 });

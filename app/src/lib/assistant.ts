@@ -20,3 +20,6 @@ export const assistantAuthor = (byId: string | null | undefined, by: string): st
 
 /** How the assistant gets to new work here: a change wakes it, only its own schedule runs it, or (as far as the app knows) neither. */
 export const assistantRuns = (triage: TriageStatus | null | undefined): "woken" | "scheduled" | "manual" => (triage?.enabled ? "woken" : triage?.scheduled ? "scheduled" : "manual");
+
+/** Does the host run no assistant at all? The app then says what people do by hand (`t.byHand`) and promises none of its work. False while unknown. */
+export const noAssistant = (triage: TriageStatus | null | undefined): boolean => triage?.by_hand === true;

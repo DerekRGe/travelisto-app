@@ -8,7 +8,7 @@ const TOMORROW = "2026-11-19";
 const people = vi.hoisted(() => ({ value: {} as PeopleData }));
 const write = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/content", () => ({ useContent: () => ({ data: {} } satisfies ContentResult) } satisfies ContentMock));
-vi.mock("@/lib/people", () => ({ usePeople: () => people.value } satisfies PeopleMock));
+vi.mock("@/lib/people", () => ({ useOptionalPeople: () => null, usePeople: () => people.value } satisfies PeopleMock));
 const navigate = vi.hoisted(() => vi.fn());
 vi.mock("react-router", async (orig) => ({ ...(await orig<typeof import("react-router")>()), useNavigate: () => navigate }));
 vi.mock("@/lib/switches", () => ({ useSwitch: () => false }));

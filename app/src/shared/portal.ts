@@ -203,6 +203,8 @@ export interface NewTripSetup {
   looks: GalleryLook[];
   /** The currencies the exchange-rate source publishes a daily rate for (roadmap D.3); null when it could not be asked. */
   rateCurrencies?: string[] | null;
+  /** True when the host runs no assistant (`ASSISTANT=none`): the form promises none of its work (roadmap G.9). */
+  by_hand?: boolean;
 }
 
 /** GET /api/trip/theme (a trip's owner): the trip's own look and the gallery to start from. */

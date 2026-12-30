@@ -6,7 +6,8 @@ import type { BacklogItem } from "@/shared/api";
 import { IconTile } from "@/components/IconTile";
 import { DotList } from "@/components/itemView";
 import { timeAgo } from "@/lib/dates";
-import { ASSISTANT_DISPLAY_NAME } from "@/lib/assistant";
+import { ASSISTANT_DISPLAY_NAME, noAssistant } from "@/lib/assistant";
+import { useOptionalPeople } from "@/lib/people";
 import { useNow } from "@/lib/clock";
 import { cityName, useCities } from "@/lib/items";
 import { usePeople } from "@/lib/people";
@@ -23,13 +24,14 @@ export function useIdeaWaiting(item: Pick<BacklogItem, "status" | "created_at">)
 export function BacklogStatus({ item, className }: { item: BacklogItem; className?: string }) {
   const sm = statusMeta(item.status);
   const waiting = useIdeaWaiting(item);
+  const byHand = noAssistant(useOptionalPeople()?.state?.triage);
   return (
     <span className={clsx("inline-flex items-center gap-1 font-medium whitespace-nowrap", className)} style={{ color: sm.tone }}>
       <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />
       {sm.label}
       {waiting && (
         <span data-idea-waiting={item.id} className="font-normal text-highlight">
-          · {t.collab.waits.idea(ASSISTANT_DISPLAY_NAME)}
+          · {byHand ? t.byHand.waits.idea : t.collab.waits.idea(ASSISTANT_DISPLAY_NAME)}
         </span>
       )}
     </span>

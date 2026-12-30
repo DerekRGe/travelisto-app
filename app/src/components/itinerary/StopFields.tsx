@@ -7,6 +7,8 @@
 import { useId } from "react";
 import { Segmented } from "@/components/ui/Segmented";
 import { t } from "@/i18n";
+import { noAssistant } from "@/lib/assistant";
+import { useOptionalPeople } from "@/lib/people";
 import { ADDED_STOP_KINDS, type AddedStopKind } from "@/shared/stop-edits";
 import { tripSettings } from "@/shared/trip-settings";
 
@@ -33,6 +35,7 @@ export function StopNameFields({
   onWhere?: (v: string) => void;
 }) {
   const hint = useId();
+  const byHand = noAssistant(useOptionalPeople()?.state?.triage);
   return (
     <>
       <label className="block text-sm font-medium text-ink">
@@ -54,7 +57,7 @@ export function StopNameFields({
             <input className="field mt-1.5 min-h-11" value={where ?? ""} maxLength={200} placeholder={t.capture.event.wherePlaceholder} autoComplete="off" aria-describedby={hint} onChange={(x) => onWhere(x.target.value)} />
           </label>
           <p id={hint} className="mt-1 text-xs text-ink-3">
-            {t.capture.event.whereHint}
+            {byHand ? t.byHand.whereHint : t.capture.event.whereHint}
           </p>
         </div>
       )}

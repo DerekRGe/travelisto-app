@@ -12,7 +12,7 @@ import { SkeletonList } from "@/components/Skeleton";
 import { ApprovalCard, proposalOutcome } from "@/components/collab/ApprovalCard";
 import { OwnerReviewCard } from "@/components/collab/OwnerReviewCard";
 import { ReachesPlan } from "@/components/collab/ReachesPlan";
-import { ASSISTANT_DISPLAY_NAME } from "@/lib/assistant";
+import { ASSISTANT_DISPLAY_NAME, noAssistant } from "@/lib/assistant";
 import { useContent } from "@/lib/content";
 import { useNow } from "@/lib/clock";
 import { fmtDate } from "@/lib/dates";
@@ -58,6 +58,7 @@ export default function ApprovalsPage() {
   const mine = needsMe.length + (isOwner ? ownerQueue.length : 0);
   const lede = !data ? tx.lede : mine ? tx.needYourVote(mine) : open.length ? tx.caughtUp : tx.lede;
   // An older proposal (before the group's current rule) is judged by the old rule, which "How it works" says only while one is on the page.
+  const byHand = noAssistant(people.state?.triage);
   const hasOlder = withState.some(({ st }) => st.rule.legacy);
 
   return (
@@ -72,14 +73,14 @@ export default function ApprovalsPage() {
         <>
           <EmptyState
             title={tx.noProposals}
-            body={isOwner ? tx.noProposalsBodyOwner(ASSISTANT_DISPLAY_NAME) : tx.noProposalsBody(ASSISTANT_DISPLAY_NAME)}
+            body={byHand ? (isOwner ? t.byHand.approvals.noneOwner : t.byHand.approvals.none) : isOwner ? tx.noProposalsBodyOwner(ASSISTANT_DISPLAY_NAME) : tx.noProposalsBody(ASSISTANT_DISPLAY_NAME)}
             action={
               <Link to="/backlog" className="btn btn-primary">
                 {t.collab.composer.title}
               </Link>
             }
           />
-          <HowItWorks className="mt-6" />
+          <HowItWorks className="mt-6" byHand={byHand} />
         </>
       ) : (
         <>
@@ -142,7 +143,7 @@ export default function ApprovalsPage() {
           )}
 
           <Disclosure title={tx.howItWorks} className="mt-2">
-            <HowItWorks bare older={hasOlder} />
+            <HowItWorks bare older={hasOlder} byHand={byHand} />
           </Disclosure>
         </>
       )}
@@ -153,10 +154,10 @@ export default function ApprovalsPage() {
 /** The owner's decision gets the owner's review card; every other proposal the group's card. */
 const ProposalCard = ({ cs }: { cs: Changeset }) => (cs.decider === "owner" && !cs.options ? <OwnerReviewCard cs={cs} /> : <ApprovalCard cs={cs} />);
 
-function HowItWorks({ bare, className, older }: { bare?: boolean; className?: string; older?: boolean }) {
+function HowItWorks({ bare, className, older, byHand }: { bare?: boolean; className?: string; older?: boolean; byHand: boolean }) {
   const { proposal_rule: passRule } = useGroupRules();
   const p = t.collab.approvalsPage;
-  const steps = p.steps(ASSISTANT_DISPLAY_NAME);
+  const steps = byHand ? t.byHand.approvals.steps : p.steps(ASSISTANT_DISPLAY_NAME);
   // One sentence per rule of the group, as a list under the step that says who answers.
   const rules = [...p.rules[passRule], ...(older ? [p.olderRule] : [])];
   return (

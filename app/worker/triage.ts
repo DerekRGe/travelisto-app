@@ -76,9 +76,11 @@ export async function triageStatus(env: Env): Promise<TriageStatus> {
   const lock = parseLock(await getMeta(tripData(), "triage_lock"));
   const [setup, kickoffDone, kickoffStage] = await Promise.all(["setup", "kickoff_done_at", "kickoff_stage"].map((k) => getMeta(tripData(), k)));
   return {
-    kickoff_waiting: kickoffWaiting(setup, kickoffDone, kickoffStage),
+    // No outline is coming where no assistant runs.
+    kickoff_waiting: !!assistant && kickoffWaiting(setup, kickoffDone, kickoffStage),
     enabled: canWake(env),
     assistant: assistant ?? undefined,
+    by_hand: !assistant,
     scheduled: !!assistant && !canWake(env) && !!env.AGENT_TOKEN,
     running: lockLive(lock),
     last_started_at: (lockLive(lock) ? lock!.at : await getMeta(tripData(), "triage_started_at")) ?? null,

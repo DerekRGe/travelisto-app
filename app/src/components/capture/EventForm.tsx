@@ -17,7 +17,8 @@ import { t } from "@/i18n";
 import { useToday } from "@/lib/clock";
 import { fmtDay } from "@/lib/dates";
 import { useGroupRules } from "@/lib/group-rules";
-import { usePeople } from "@/lib/people";
+import { noAssistant } from "@/lib/assistant";
+import { useOptionalPeople, usePeople } from "@/lib/people";
 import { useTripDays } from "@/lib/trip";
 import { mayEditAfterTrip } from "@/shared/group-rules";
 import { editableNow, newStopEditId } from "@/shared/stop-edits";
@@ -39,6 +40,7 @@ export function useEventDays(): { date: string; label: string }[] {
 
 export function EventForm({ onDone }: { onDone: () => void }) {
   const w = t.capture.event;
+  const byHand = noAssistant(useOptionalPeople()?.state?.triage);
   const send = useEditWriter();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -143,7 +145,7 @@ export function EventForm({ onDone }: { onDone: () => void }) {
               <input id={ids.where} className="field mt-1.5 min-h-11" value={address} maxLength={200} placeholder={w.wherePlaceholder} autoComplete="off" aria-describedby={ids.whereHint} onChange={(x) => setAddress(x.target.value)} />
             </label>
             <p id={ids.whereHint} className="mt-1 text-xs text-ink-3">
-              {w.whereHint}
+              {byHand ? t.byHand.whereHint : w.whereHint}
             </p>
           </div>
           <label className="block text-sm font-medium text-ink" htmlFor={ids.note}>

@@ -97,6 +97,16 @@ describe("a new idea nobody has read (roadmap O.10g)", () => {
     expectSentenceCase(note);
   });
 
+  it("where no assistant runs, waits for a trip owner (roadmap G.9)", () => {
+    clock.now = Date.parse("2026-12-04T11:00:00Z");
+    assistant.triage = { enabled: false, by_hand: true };
+    sheet(fresh());
+    assistant.triage = undefined;
+    const note = screen.getByTestId("idea-waiting");
+    expect(note.textContent).toBe("This waits for a trip owner, who can add it to the plan in Edit plan. Everyone can still react to it.");
+    expect(note.querySelector("button")).toBeNull();
+  });
+
   it("is only for an idea still New", () => {
     clock.now = Date.parse("2026-12-13T00:00:00Z");
     sheet(fresh({ status: "triaging" }));

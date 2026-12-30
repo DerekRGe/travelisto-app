@@ -14,7 +14,7 @@ import { Disclosure } from "@/components/Disclosure";
 import { DocContent } from "@/components/DocContent";
 import { Seal } from "@/components/StatusBadge";
 import { fmtDate, timeAgo } from "@/lib/dates";
-import { ASSISTANT_DISPLAY_NAME, assistantRuns } from "@/lib/assistant";
+import { ASSISTANT_DISPLAY_NAME, assistantRuns, noAssistant } from "@/lib/assistant";
 import { KIND_META, useItemIndex } from "@/lib/items";
 import { useNow } from "@/lib/clock";
 import { usePeople } from "@/lib/people";
@@ -166,7 +166,7 @@ export function ApprovalCard({ cs }: { cs: Changeset }) {
     const me = people.me?.name;
     const left = people.travelers.filter((name) => name !== me && !st.approved.includes(name));
     // The success toast carries Undo (my previous answer back, or none).
-    const message = decision === "approve" ? (left.length ? a.approvedWaiting(listNames(left)) : a.approvedAll(total)) : a.noteSent;
+    const message = decision === "approve" ? (left.length ? a.approvedWaiting(listNames(left)) : (noAssistant(people.state?.triage) ? t.byHand.approvals : a).approvedAll(total)) : a.noteSent;
     try {
       await people.approve(cs.id, decision, decision === "changes" ? note.trim() : undefined, undefined, { toast: message });
       setAsking(false);
@@ -186,7 +186,7 @@ export function ApprovalCard({ cs }: { cs: Changeset }) {
     const sameAsMe = others.filter((name) => st.picks?.get(optionId)?.includes(name));
     const notYet = others.filter((name) => !st.approved.includes(name));
     const title = cs.options.find((o) => o.id === optionId)?.title ?? "";
-    const message = sameAsMe.length === others.length ? (assistantRuns(people.state?.triage) === "woken" ? a.pickedAll : a.pickedAllLater)(title) : notYet.length ? a.pickedWaiting(listNames(notYet)) : a.pickedSplit;
+    const message = sameAsMe.length === others.length ? (noAssistant(people.state?.triage) ? t.byHand.approvals.pickedAll : assistantRuns(people.state?.triage) === "woken" ? a.pickedAll : a.pickedAllLater)(title) : notYet.length ? a.pickedWaiting(listNames(notYet)) : a.pickedSplit;
     try {
       await people.approve(cs.id, "choose", undefined, optionId, { toast: message });
     } catch {
@@ -239,7 +239,7 @@ export function ApprovalCard({ cs }: { cs: Changeset }) {
       {/* Passed and still not in the draft after days (roadmap O.10g): what it waits for, and what a trip owner can do by hand. */}
       {st.rule.passed && !st.rule.applied && waitedOver(st.rule.closedAt, WAIT_DAYS.passed, now) && (
         <p data-passed-waiting={cs.id} className="-mt-2 rounded-lg bg-highlight-soft px-3 py-2 text-sm text-ink-2">
-          {withAssistantName(t.collab.waits.passed(ASSISTANT_DISPLAY_NAME, WAIT_DAYS.passed), true)}
+          {noAssistant(people.state?.triage) ? t.byHand.waits.passed(WAIT_DAYS.passed) : withAssistantName(t.collab.waits.passed(ASSISTANT_DISPLAY_NAME, WAIT_DAYS.passed), true)}
         </p>
       )}
       {summary && <p className="-mt-1 text-copy leading-relaxed text-ink-2">{summary}</p>}

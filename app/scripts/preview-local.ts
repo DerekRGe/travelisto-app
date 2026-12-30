@@ -10,7 +10,7 @@
  *
  * The steps themselves are scripts/preview-boot.ts (shared with `npm run guide`). Local only: it never reads an account's credentials and never
  * reaches a deployed resource. Stop it with Ctrl+C. A restart keeps what was edited in the other fixture trips; `npm run preview:local -- --reset`
- * puts their plans back to the fixtures'.
+ * puts their plans back to the fixtures'. `-- --no-assistant` shows the app as a host that runs no assistant has it (`ASSISTANT=none`).
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -34,7 +34,7 @@ async function main(): Promise<void> {
   process.on("SIGTERM", stopOnPurpose);
   let preview: Awaited<ReturnType<typeof bootPreview>>;
   try {
-    preview = await bootPreview({ log: out, signal: cancel.signal, reset: process.argv.includes("--reset"), onExit: (code) => process.exit(intentional ? 0 : code || 1) });
+    preview = await bootPreview({ log: out, signal: cancel.signal, reset: process.argv.includes("--reset"), serverEnv: process.argv.includes("--no-assistant") ? { DEV_NO_ASSISTANT: "1" } : undefined, onExit: (code) => process.exit(intentional ? 0 : code || 1) });
   } catch (e) {
     if (intentional) process.exit(0);
     out(e instanceof Error ? e.message : "The preview could not start.");

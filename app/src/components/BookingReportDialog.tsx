@@ -5,6 +5,7 @@ import { tripToday } from "@/lib/dates";
 import { expectedParty, itemTravelers, reportTravelers, stillToBook } from "@/lib/booked";
 import { useContent } from "@/lib/content";
 import { useFxFor } from "@/lib/fx";
+import { noAssistant } from "@/lib/assistant";
 import { isConflict, newClientKey, usePeople } from "@/lib/people";
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_TYPES, type BookingReport, type FxCurrency } from "@/shared/api";
 import { deadlineParts } from "@/shared/deadline";
@@ -486,7 +487,7 @@ export function BookingReportDialog({
               <p className="flex items-center gap-2 text-sm font-semibold text-ink">
                 <Mail size={16} className="shrink-0 text-accent" aria-hidden /> {t.money.bookings.forwardTitle}
               </p>
-              <p className="mt-1 text-meta leading-snug text-ink-2">{forward.address ? t.money.bookings.forwardBody(forward.address) : t.money.bookings.forwardBodyNoAddress}</p>
+              <p className="mt-1 text-meta leading-snug text-ink-2">{forward.byHand ? (forward.address ? t.byHand.forward.dialog(forward.address) : t.byHand.forward.dialogNoAddress) : forward.address ? t.money.bookings.forwardBody(forward.address) : t.money.bookings.forwardBodyNoAddress}</p>
               {forward.address && (
                 <button type="button" onClick={() => copyAddress(forward.address!)} className="btn btn-secondary btn-sm mt-2">
                   <Copy size={14} aria-hidden /> {t.money.bookings.copyAddress}
@@ -881,7 +882,7 @@ export function BookingReportDialog({
           </p>
         )}
         <p className="text-xs text-ink-3">{t.money.bookings.noCards}</p>
-        {(people.readOnly || !people.online) && <p className="text-xs text-ink-3">{people.readOnly ? t.money.offlineSave : t.money.bookings.offlineNeeds}</p>}
+        {(people.readOnly || !people.online) && <p className="text-xs text-ink-3">{people.readOnly ? t.money.offlineSave : noAssistant(people.state?.triage) ? t.byHand.forward.offline : t.money.bookings.offlineNeeds}</p>}
       </form>
     </Dialog>
   );

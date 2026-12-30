@@ -34,7 +34,7 @@ const data = (trips: PortalTripCard[], grants: PortalGrant[] = [], email = "me@e
 
 /** A stand-in Worker for the calls the screens make. */
 function fakeServer(
-  opts: { invitations?: PortalInvitation[]; accounts?: AdminAccount[]; trips?: AdminTrip[]; detail?: AdminTripDetail; off?: () => { status: number; body: unknown }; settings?: (body: Record<string, unknown>) => { status: number; body: unknown }; revoke?: (user: string, grant: string) => { status: number; body: unknown }; remove?: { status: number; body: unknown } } = {},
+  opts: { invitations?: PortalInvitation[]; accounts?: AdminAccount[]; trips?: AdminTrip[]; detail?: AdminTripDetail; off?: () => { status: number; body: unknown }; settings?: (body: Record<string, unknown>) => { status: number; body: unknown }; revoke?: (user: string, grant: string) => { status: number; body: unknown }; remove?: { status: number; body: unknown }; byHand?: boolean } = {},
 ) {
   const calls: { method: string; url: string; body?: unknown }[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -46,7 +46,7 @@ function fakeServer(
     if (url === "/api/portal/invitations" && method === "GET") return json({ invitations: opts.invitations ?? [] });
     if (/^\/api\/portal\/invitations\/[^/]+\/accept$/.test(url)) return json({ ok: true, role: "traveler", url: "https://one.test/" });
     if (url === "/api/auth/sign-out") return json({ success: true });
-    if (url === "/api/portal/new-trip") return json({ parent: "example.test", looks: [{ id: "teal", name: "Teal and lines", look: look("#0b6a78", "TL"), theme: NEUTRAL_THEME, builtIn: true, mine: false }] });
+    if (url === "/api/portal/new-trip") return json({ parent: "example.test", looks: [{ id: "teal", name: "Teal and lines", look: look("#0b6a78", "TL"), theme: NEUTRAL_THEME, builtIn: true, mine: false }], by_hand: opts.byHand });
     if (/^\/api\/portal\/trips\/address\//.test(url)) return json({ status: "free", hostname: "x.example.test" });
     if (/^\/api\/portal\/trips\/[^/]+\/address$/.test(url) && method === "POST") return json({ id: "t9", name: "Soon", hostname: "soon.example.test", url: "http://soon.example.test/", status: "live", invited: [], notInvited: [], existing: true });
     if (/^\/api\/admin\/trips\/[^/]+\/address\/check$/.test(url) && method === "POST") return json({ id: "t3", name: "Soon", hostname: "soon.test", url: "http://soon.test/", status: "pending_address", invited: [], notInvited: [], existing: true });

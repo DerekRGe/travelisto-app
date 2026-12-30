@@ -57,6 +57,15 @@ describe("what adding an idea says", () => {
   });
 });
 
+it("says under the box who adds an idea to the plan (roadmap G.9)", () => {
+  state.triage = { enabled: false, by_hand: true };
+  const byHand = render(<BacklogComposer />).container.textContent;
+  expect(byHand).toContain("Drop an idea → everyone can react → a trip owner adds it to the plan.");
+  cleanup();
+  state.triage = { enabled: false, by_hand: false };
+  expect(render(<BacklogComposer />).container.textContent).not.toContain("a trip owner adds it to the plan");
+});
+
 describe("the message waits for the write", () => {
   const submit = () => {
     state.triage = { enabled: true };
