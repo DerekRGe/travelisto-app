@@ -1,6 +1,7 @@
 /** Triage automation (docs/automation.md) and the /api/triage routes the routine uses. */
 import { z } from "zod";
 import { type Approval, type Attachment, BACKLOG_STATUSES, BACKLOG_TYPES, type BacklogItem, type Comment, type TriageStatus, type Vote } from "../src/shared/api";
+import { canWake, wakeRequest } from "./assistant";
 import { ATTACHMENT_COLS } from "./attachments";
 import { commentRows } from "./backlog";
 import { QUESTION_FOR } from "../src/shared/idea-questions";
@@ -75,7 +76,7 @@ export async function triageStatus(env: Env): Promise<TriageStatus> {
   const [setup, kickoffDone, kickoffStage] = await Promise.all(["setup", "kickoff_done_at", "kickoff_stage"].map((k) => getMeta(tripData(), k)));
   return {
     kickoff_waiting: kickoffWaiting(setup, kickoffDone, kickoffStage),
-    enabled: Boolean(env.ROUTINE_FIRE_URL && env.ROUTINE_FIRE_TOKEN),
+    enabled: canWake(env),
     running: lockLive(lock),
     last_started_at: (lockLive(lock) ? lock!.at : await getMeta(tripData(), "triage_started_at")) ?? null,
     last_finished_at: await getMeta(tripData(), "triage_finished_at"),
@@ -101,7 +102,7 @@ export type TripTriageState = "off" | "locked" | "quiet-period" | "idle" | "due"
  * trip's answer and `fireRoutine` wakes the routine ONCE for all of them (roadmap 5.0), which then claims one trip at a time.
  */
 export async function tripTriageState(env: Env, t = Date.now()): Promise<TripTriageState> {
-  if (!env.ROUTINE_FIRE_URL || !env.ROUTINE_FIRE_TOKEN) return "off";
+  if (!canWake(env)) return "off";
   const w = await waitingWork(t);
   if (w.locked) return "locked";
   if (w.stuck) return "stuck";
@@ -175,8 +176,12 @@ export async function nextFireAt(env: Env, t = Date.now()): Promise<number | nul
  * while fires don't lead to a run). Returns what it did (for logs and tests).
  */
 export async function fireRoutine(env: Env, states: readonly TripTriageState[], t = Date.now()): Promise<string> {
-  if (!env.ROUTINE_FIRE_URL || !env.ROUTINE_FIRE_TOKEN) return "off";
   const due = states.filter((s) => s === "due" || s === "stuck");
+  const stuck = due.includes("stuck");
+  // Only a nudge goes to the agent. It asks the work queue (GET /api/agent/queue) which trips are waiting and reads each one
+  // through its own run, so nothing a traveler typed, and no trip, is named in the trigger.
+  const wake = wakeRequest(env, stuck ? "Retry: some items have been stuck in triage for over 2 hours." : "New work is waiting in the queue.");
+  if (!wake) return "off";
   if (!due.length) return "idle";
   const [fired, attemptsRaw] = await Promise.all([platformMeta(env, "routine_fired_at"), platformMeta(env, "routine_fire_attempts")]);
   const attempts = Number(attemptsRaw ?? 0);
@@ -190,20 +195,7 @@ export async function fireRoutine(env: Env, states: readonly TripTriageState[], 
   ).bind(new Date(t).toISOString(), now(), fired).run();
   if (!claim.meta.changes) return "waiting";
   await platformMetaStmt(env, "routine_fire_attempts", String(attempts + 1)).run();
-  const stuck = due.includes("stuck");
-  // Only a nudge goes to the agent. It asks the work queue (GET /api/agent/queue) which trips are waiting and reads each one
-  // through its own run, so nothing a traveler typed, and no trip, is named in the trigger.
-  const fireUrl = env.ROUTINE_FIRE_URL;
-  const res = await log.outbound(fireHost(fireUrl), () => fetch(fireUrl, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${env.ROUTINE_FIRE_TOKEN}`,
-      "anthropic-beta": "experimental-cc-routine-2026-04-01",
-      "anthropic-version": "2023-06-01",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ text: stuck ? "Retry: some items have been stuck in triage for over 2 hours." : "New work is waiting in the queue." }),
-  }), { target: "routine_fire" });
+  const res = await log.outbound(fireHost(wake.url), () => fetch(wake.url, wake.init), { target: "routine_fire" });
   if (!res.ok) {
     // The status is on the line; the answer's body is not logged (it could echo the request).
     log.error("triage.fire", `routine fire → ${res.status}`, { result: "fire_failed", stuck }, { status: res.status });

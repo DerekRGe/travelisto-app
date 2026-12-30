@@ -140,7 +140,7 @@ Several checkouts on one machine (git worktrees, one per agent) starting browser
 
 A model of another family reads the tests a pull request changed and says which plausible bug they would miss, and whether an assertion was weakened, deleted or mocked away (roadmap V.9 to V.13). It is a second opinion, not the proof: the rules above and the person who merges hold whatever a model says.
 
-Nothing here has run on GitHub yet, and no model has been called. It is tested against stand-ins only. A copy turns it on in [self-hosting.md](../hosting/self-hosting.md#the-test-review); the settings are in [configuration.md](../hosting/configuration.md#github-actions-settings-for-the-test-review).
+It has run on GitHub since 2026-12-30, through Copilot: waiting and stale called no model, and each label bought one review (pull request #19: $0.087 and $0.126, no findings). `gemini` as the provider has not been tried there. A copy turns it on in [self-hosting.md](../hosting/self-hosting.md#the-test-review); the settings are in [configuration.md](../hosting/configuration.md#github-actions-settings-for-the-test-review).
 
 ### When it runs
 
@@ -206,7 +206,7 @@ One run of five cases is a small sample: it shows the review works and what it c
 
 `.github/workflows/test-review-models.yml` looks for new models on the 1st of each month, and by hand. It is off unless `TEST_REVIEW_PROVIDER` is set. It opens, or adds to, the issue "New models for the test review" and switches nothing. Its first run only records the list. For `copilot` it reads what GitHub's documentation says Copilot offers, not what your plan has: check an id with `/model` in the Copilot CLI.
 
-A candidate is taken only if it catches at least as many cases and its cost is acceptable, in a pull request that changes `test-review/models.json` and records the decision. The workflow has not run, and no provider's list has been read by it on GitHub.
+A candidate is taken only if it catches at least as many cases and its cost is acceptable, in a pull request that changes `test-review/models.json` and records the decision. Both halves were seen on GitHub on 2026-12-30: one run read and recorded Copilot's list, and a run with one id added opened the issue naming it. Gemini's list has not been read there.
 
 ## Running tests
 
