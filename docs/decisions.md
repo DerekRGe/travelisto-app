@@ -2,6 +2,11 @@
 
 Newest first. Add an entry whenever the maintainer decides something (`/record-decision`), and update every doc it affects in the same commit. Do not rewrite old entries; add a new one that replaces them and say which.
 
+## 2026-12-30 — A trip owner decides whether their trip uses the assistant
+
+- **The maintainer: each trip gets its own setting for the assistant, and only the trip's owner can change it** (roadmap G.11). `ASSISTANT` covers a whole copy, so today a host has it on every trip or on none. The setting is offered only where the host has set an assistant up: without one there is nothing to choose.
+- **The maintainer: a trip owner can finish ideas and forwarded emails by hand** (roadmap G.10), so a trip with no assistant does not leave them waiting.
+
 ## 2026-12-30 — Phase A is closed on one day's backup
 
 - **The maintainer: phase A closes now.** Its done-when asks for backups written each day. He saw one dated 2026-12-30 on the admin trips page and did not want to wait for a second day. A backup that stops shows as "overdue" there after two days.
