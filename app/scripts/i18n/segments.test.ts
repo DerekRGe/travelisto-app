@@ -538,6 +538,10 @@ describe("contract gates (fail if a gate is removed)", () => {
 describe("a Spanish Tuesday is not March (roadmap G.6)", () => {
   it.each([
     ["5 nights, Tue 9 – Sun 14 February 2027.", "5 noches, mar 9 – dom 14 de febrero de 2027."],
+    ["Tue 9 – Sun 14 February", "del martes 9 al domingo 14 de febrero"],
+    ["Tuesday 9 to Sunday 14 February", "mar 9 – dom 14 de febrero"],
+    ["Mon 8 – Tue 9 February", "lun 8 – mar 9 de febrero"],
+    ["Mar 9 – Sun 14 April", "9 de marzo – dom 14 de abril"],
     ["Tue 9 Feb", "mar 9 feb"],
     ["Tue 9 Feb", "Mar. 9 de febrero"],
     ["Tue 9–11 Feb", "mar 9–11 de febrero"],
@@ -550,6 +554,9 @@ describe("a Spanish Tuesday is not March (roadmap G.6)", () => {
   it.each([
     ["Tue 9 Feb", "mar 9 de marzo"], // the month changed
     ["Tue 9 Feb", "mar 10 de febrero"], // the day changed
+    ["Tue 9 – Sun 14 February 2027", "mar 2 – dom 14 de febrero de 2027"], // the range's first day changed
+    ["Tue 9 – Sun 14 February", "Hasta el dom 14 de febrero"], // or was lost
+    ["Mar 9 – Sun 14 April", "Hasta el dom 14 de abril"],
     ["Feb 9", "mar 9"], // nothing says it is a weekday
     ["Mar 9", "9 de febrero"],
     ["Mar 9 – Sun 14", "9 de febrero – dom 14"],
@@ -557,7 +564,16 @@ describe("a Spanish Tuesday is not March (roadmap G.6)", () => {
     expect(sameFacts(en, es)).toBe(false);
   });
 
-  it.each(["Mar 9", "Mar 9–11, 2027", "mar 9, 14:30", "Mar 9 and 10", "Mar 9, Apr 3", "Mar 9 – Apr 3", "Mar 30 – Sun Apr 4"])("%s stays a date in March", (text) => {
-    expect(factsIn(text)[0]).toMatch(/^mar /i);
+  it.each([
+    ["Mar 9", ["Mar 9"]],
+    ["Mar 9–11, 2027", ["Mar 9–11, 2027"]],
+    ["mar 9, 14:30", ["mar 9", "14:30"]],
+    ["Mar 9 and 10", ["Mar 9 and 10"]],
+    ["Mar 9, Apr 3", ["Mar 9", "Apr 3"]],
+    ["Mar 9 – Apr 3", ["Mar 9", "Apr 3"]],
+    ["Mar 30 – Sun Apr 4", ["Mar 30", "Apr 4"]],
+    ["Mar 9 – Sun 14 April", ["Mar 9", "14 April"]],
+  ])("%s stays a date in March", (text, facts) => {
+    expect(factsIn(text)).toEqual(facts);
   });
 });

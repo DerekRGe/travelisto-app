@@ -34,8 +34,15 @@ const NOT_COUNTED = `(?!\\s+(?!(?:${AFTER_DAY})${R})\\p{Ll})`;
 /** The days after "Nov 8": a range as it is, a list only while each number can be a day. */
 const LIST_TAIL = `(?:(?:\\s?${DASH}\\s?|\\s+(?:al|a|to|through)\\s+)${NEXT_DAY}${NOT_QUANTITY}|(?:\\s*[,&]\\s*|\\s+(?:and|y)\\s+)${NEXT_DAY}${NOT_QUANTITY}${NOT_COUNTED})*`;
 const WEEKDAY = `(?:${ci("mon|tue|wed|thu|fri|sat|sun|lun|mar|mi[eé]|jue|vie|s[aá]b|dom|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo")})`;
-/** Spanish "mar" is also Tuesday. It is when a month follows its day: "mar 9 de febrero", "mar 9 – dom 14 de febrero". */
-const NOT_TUESDAY = `(?!${ci("mar")}\\.?\\s${DAY}${DAY_TAIL}(?:\\s?${DASH}\\s?${WEEKDAY}\\.?\\s${DAY})?\\s+(?:de\\s+)?${MONTH}${R})`;
+const ES_DAYNAME = ci("lun(?:es)?|mar(?:tes)?|mi[eé](?:rcoles)?|jue(?:ves)?|vie(?:rnes)?|s[aá]b(?:ado)?|dom(?:ingo)?");
+const DAYNAME = `(?:${ES_DAYNAME}|${ci("mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?")})`;
+const UNTIL = `(?:\\s?${DASH}\\s?|\\s+${ci("(?:to|through|al|a)")}\\s+)`;
+/** The end of a range whose month is said once, after its second weekday: " – Sun 14 February", " al dom 14 de febrero". */
+const untilDay = (dayname: string) => `${UNTIL}(?:${dayname})\\.?\\s${DAY}\\s+(?:(?:de|of)\\s+)?${MONTH}${R}`;
+/** Its first day has no month beside it, so it is a fact of its own: the 9 of "Tue 9 – Sun 14 February". */
+const RANGE_START = `(?<=${L}${DAYNAME}\\.?\\s)${DAY}(?=${untilDay(DAYNAME)})`;
+/** Spanish "mar" is also Tuesday: when a month follows its day ("mar 9 de febrero"), or a Spanish weekday ends its range. "Mar 9 – Sun 14 April" is March. */
+const NOT_TUESDAY = `(?!${ci("mar")}\\.?\\s${DAY}(?:${DAY_TAIL}\\s+(?:de\\s+)?${MONTH}${R}|${untilDay(ES_DAYNAME)}))`;
 const YEAR = `(?:\\.?,?\\s*(?:de\\s+)?${D}{4})?`;
 const MONTH_FIRST = `${NOT_TUESDAY}${MONTH}\\.?\\s?${DAY}${LIST_TAIL}${YEAR}`; // Nov 8, Nov 8–18, Nov 15th, Nov 8, 2026
 const DAY_FIRST = `${DAY}${DAY_TAIL}\\s*(?:(?:de|of)\\s+)?${MONTH}${YEAR}`; // 9 Nov, 8–11 de noviembre
@@ -81,6 +88,7 @@ const FACT = new RegExp(
     `[\\w.+-]+@[\\w-]+\\.[\\w.-]*\\w`,
     `${L}${D}{4}[-－/]${D}{2}[-－/]${D}{2}${R}`, // ISO date
     `${L}${MONTH_FIRST}${R}`,
+    RANGE_START, // the 9 of "Tue 9 – Sun 14 February"
     `${L}${DAY_FIRST}${R}`,
     `(?<=${L}${WEEKDAY}\\.?\\s)${D}{1,2}[-/]${D}{1,2}${R}`, // Sun 11-15, Sun 11/15
     `${L}(?:${CUR}\\s?|${CODE}\\s?)${NUM}${AMOUNT_RANGE}`, // ¥300-500, ¥ 300, XAB 80
