@@ -22,6 +22,7 @@ import { cityName, useCities, useItemIndex, usePlanLinks } from "@/lib/items";
 import { usePeople } from "@/lib/people";
 import { AskEveryoneButton } from "./AskEveryoneButton";
 import { questionAudience } from "@/shared/idea-questions";
+import { FinishIdea } from "./FinishIdea";
 import { BacklogStatus, useIdeaWaiting } from "./BacklogRow";
 import { hostOf, typeMeta } from "./meta";
 import { TikTokEmbed } from "./TikTokEmbed";
@@ -165,6 +166,7 @@ export function BacklogSheet({ item, open, onClose, nav }: { item: BacklogItem; 
             <span>{withAssistantName(c.noteBy(noteByName), noteByAssistant)}</span>
           </p>
         )}
+        <FinishIdea item={item} />
         {woken && (item.type === "tiktok" || item.type === "link") && (item.status === "new" || item.status === "triaging") && (
           <p className="rounded-lg bg-sunken px-3 py-2 text-sm text-ink-2">{t.capture.videoWait}</p>
         )}

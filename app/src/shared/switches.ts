@@ -24,6 +24,7 @@ export type SwitchList = Readonly<Record<string, SwitchDef>>;
  */
 export const SWITCHES = {
   "stop-rename": { release: "1.0", what: "Travelers can rename a stop they added to a day: a Rename entry in the stop's Change menu, with Undo." },
+  "finish-by-hand": { release: "1.1", what: "Where no assistant runs, a trip owner closes an idea and marks a forwarded email as dealt with." },
 } as const satisfies SwitchList;
 
 /** A switch's name, as `useSwitch` takes it: only a declared switch, so removing one is a type error wherever it was still read. */

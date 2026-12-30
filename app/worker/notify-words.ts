@@ -123,7 +123,7 @@ const en = {
   idea: {
     inPlan: {
       title: "Your idea is in the plan!",
-      body: (idea: string) => `"${idea}" made it in. Open Ideas to see where it went.`,
+      body: (idea: string) => `"${idea}" made it in. Open Ideas to see it.`,
       digest: (idea: string) => `Your idea "${idea}" is in the plan`,
     },
     declined: {
@@ -283,7 +283,7 @@ const esMX: Words = {
   idea: {
     inPlan: {
       title: "¡Tu idea ya está en el plan!",
-      body: (idea) => `"${idea}" ya quedó en el plan. Abre Ideas para ver dónde.`,
+      body: (idea) => `"${idea}" ya quedó en el plan. Abre Ideas para verla.`,
       digest: (idea) => `Tu idea "${idea}" está en el plan`,
     },
     declined: {

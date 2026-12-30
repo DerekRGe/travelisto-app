@@ -74,7 +74,9 @@ export const updateBacklogWrite = defineWrite<{ id: string; patch: { status?: Ba
   apply: (st, a) => {
     const { question_at: _revision, ...patch } = a.patch;
     const audienceOnly = patch.question_for !== undefined && patch.status === undefined && patch.resolution_note === undefined;
-    return { ...st, backlog: st.backlog.map((x) => (x.id === a.id ? { ...x, ...patch, ...(audienceOnly ? {} : { updated_at: stamp() }) } : x)) };
+    // A new note is this person's, not whoever wrote the last one: no name shows until the server's row says whose.
+    const author = patch.resolution_note === undefined ? {} : { resolution_note_by_id: null };
+    return { ...st, backlog: st.backlog.map((x) => (x.id === a.id ? { ...x, ...patch, ...author, ...(audienceOnly ? {} : { updated_at: stamp() }) } : x)) };
   },
   send: (a, key) => api<BacklogItem>("PATCH", `/api/backlog/${enc(a.id)}`, a.patch, writeHeaders(key)),
   usageNames: ["idea.update"],
@@ -103,6 +105,13 @@ export const deleteBacklogWrite = defineWrite<{ id: string }>("backlog.delete", 
     const input: NewBacklog = { type: b.type, title: b.title, url: b.url ?? undefined, body: b.body ?? undefined, city: b.city ?? undefined, date: b.date ?? undefined, target_id: b.target_id ?? undefined };
     return undoWith(addBacklogWrite, { input, temp: { ...b, id: tmpId(), created_at: stamp(), updated_at: stamp(), status: "new" } });
   },
+});
+
+// ---- forwarded emails ----
+/** A trip owner is done with an email no assistant will read (roadmap G.10). No Undo: the server drops the body. */
+export const emailDoneWrite = defineWrite<{ id: string }>("email.done", {
+  apply: (st, a) => ({ ...st, emails: st.emails?.map((e) => (e.id === a.id ? { ...e, synced_at: e.synced_at ?? stamp() } : e)) }),
+  send: (a, key) => api("POST", `/api/emails/${enc(a.id)}/done`, undefined, writeHeaders(key)),
 });
 
 // ---- approvals ----
