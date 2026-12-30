@@ -147,4 +147,11 @@ describe("with no assistant", () => {
     state.itemStatus = "booked";
     expect(show(<BookingWaits />)).toContain("Harbour Hotel: this booking was cancelled, but the plan still shows it. A trip owner can change the item in Edit plan.");
   });
+
+  it("a booking replaced by one that was cancelled in turn is one reminder, not two", () => {
+    state.itemStatus = "booked";
+    host(true, { closed_bookings: [booking({ status: "superseded" }), booking({ id: "bk-2", status: "cancelled" })] });
+    show(<BookingWaits />);
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Harbour Hotel: this booking was cancelled, but the plan still shows it. A trip owner can change the item in Edit plan."]);
+  });
 });
