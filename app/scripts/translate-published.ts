@@ -125,7 +125,10 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
   // A run claimed in an earlier shell fills in the trip and the token, but only for the trip named here (withClaim ignores another trip's).
   const env = withClaim(named ? { ...deps.env, TRIP_API_URL: named } : deps.env);
   if (!args.trip && !named && !env.TRIP_API_URL) throw new Error("usage: translate-published [--trip <address or id>] [--lang es-MX] [--minutes 8] [--limit N] (no claimed run is saved: run `npm run -s agent -- claim <trip>` first, or name the trip; see the top of scripts/translate-published.ts)");
-  const address = (named ?? env.TRIP_API_URL ?? "http://localhost:5173").replace(/\/+$/, "");
+  // A saved claim does not say which trip's id it is for, so it is never the address of a trip named by its id: that could be another trip.
+  const from = named ?? (args.trip ? deps.env.TRIP_API_URL : env.TRIP_API_URL);
+  if (!from) throw new Error(`The address of the trip "${args.trip}" is missing: add --url https://<the trip's address>, set TRIP_API_URL, or give the address itself to --trip. Nothing was sent.`);
+  const address = from.replace(/\/+$/, "");
   const api = client({ base: address, env, fetch: deps.fetch, as: args.as });
   const say = (line: string) => deps.out(`[translate] ${line}`);
   const deadline = deps.now() + args.minutes * 60_000;

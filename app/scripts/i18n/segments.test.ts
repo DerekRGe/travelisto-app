@@ -545,7 +545,12 @@ describe("a Spanish Tuesday is not March (roadmap G.6)", () => {
     ["Tue 9 Feb", "mar 9 feb"],
     ["Tue 9 Feb", "Mar. 9 de febrero"],
     ["Tue 9–11 Feb", "mar 9–11 de febrero"],
+    ["Tue 9–11 Feb", "mar 9–11 feb"], // a lower-case month is Spanish (G.7)
+    ["Tue 9, 11 and 13 Nov", "mar 9, 11 y 13 nov"],
     ["Tue 9 March", "mar 9 de marzo"],
+    ["Tue 30 – Sun Apr 4", "mar 30 – dom 4 abr"], // the month before the last day (G.7)
+    ["Tue, 30 – Sun, Apr 4", "mar, 30 – dom, 4 abr"],
+    ["Tuesday 30 to Sunday April 4, 2027", "del martes 30 al domingo 4 de abril de 2027"],
   ])("%s → %s", (en, es) => {
     expect(factsDiff(en, es)).toBe("");
     expect(sameFacts(en, es)).toBe(true);
@@ -557,6 +562,10 @@ describe("a Spanish Tuesday is not March (roadmap G.6)", () => {
     ["Tue 9 – Sun 14 February 2027", "mar 2 – dom 14 de febrero de 2027"], // the range's first day changed
     ["Tue 9 – Sun 14 February", "Hasta el dom 14 de febrero"], // or was lost
     ["Mar 9 – Sun 14 April", "Hasta el dom 14 de abril"],
+    ["Tue 30 – Sun Apr 4", "mar 29 – dom 4 abr"], // the first day of a range that ends month first
+    ["Tue 30 – Sun Apr 4", "Hasta el dom 4 abr"],
+    ["Tue, 30 – Sun, Apr 4", "Hasta el dom 4 abr"],
+    ["Tue 9–11 Feb", "mar 9–11 mar"], // the month changed
     ["Mar 9 – 14 April", "9–14 de abril"],
     ["Mar 9, 14 April", "9 y 14 de abril"],
     ["Feb 9", "mar 9"], // nothing says it is a weekday
@@ -575,6 +584,8 @@ describe("a Spanish Tuesday is not March (roadmap G.6)", () => {
     ["Mar 9 – Apr 3", ["Mar 9", "Apr 3"]],
     ["Mar 30 – Sun Apr 4", ["Mar 30", "Apr 4"]],
     ["Mar 9 – Sun 14 April", ["Mar 9", "14 April"]],
+    ["Mar 9 – 14 April", ["Mar 9 – 14"]],
+    ["Mar 9–11 Feb", ["Mar 9–11"]], // an English month keeps its capital
   ])("%s stays a date in March", (text, facts) => {
     expect(factsIn(text)).toEqual(facts);
   });
