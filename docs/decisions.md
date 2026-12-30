@@ -2,6 +2,14 @@
 
 Newest first. Add an entry whenever the maintainer decides something (`/record-decision`), and update every doc it affects in the same commit. Do not rewrite old entries; add a new one that replaces them and say which.
 
+## 2026-12-30 — Which way each assistant runs
+
+From G.1's documentation reading and trials (`docs/development/architecture.md`, "Which agent can run the assistant").
+
+- **The maintainer: Claude stays as it is,** a scheduled task with a wake-up, and stays the default.
+- **The maintainer: G.1 closes without a Gemini trial.** There is no plan with cloud schedules to try it on, and one is not bought only for this. The way to try first is an hourly Antigravity cloud automation with no wake-up; the docs say it is untried until someone has run it.
+- **ChatGPT runs on a schedule that returns to one Codex Cloud chat,** with no wake-up. The maintainer allowed the trial on a Plus plan; the session recommended this way after it worked, for the maintainer to confirm or reverse. A schedule that starts a new chat had no shell, so it is not used.
+
 ## 2026-12-30 — How the paid test review behaves at its edges
 
 Taken on the maintainer's standing rule to follow the clear recommendation and record it, for him to confirm or reverse (roadmap V.9 to V.13). The rules themselves are in the headers of `.github/workflows/test-review.yml` and `app/scripts/test-review-gate.ts`.

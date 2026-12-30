@@ -191,7 +191,14 @@ The review's comment shows the model, the tokens and the estimated cost, from th
 
 ### The benchmark, and new models
 
-`test-review/benchmark/` holds made-up changes with known weak tests ([test-review/README.md](../../test-review/README.md)). No catch rate or cost is recorded yet, for any model. From `app/`, with `TEST_REVIEW_PROVIDER` and its key set (for `copilot`, the Copilot CLI too):
+`test-review/benchmark/` holds made-up changes with known weak tests ([test-review/README.md](../../test-review/README.md)). Run on 2026-12-30 through Copilot (CLI 1.0.129), each case once, with the token counts the CLI reported:
+
+| Model (effort) | Caught | Cost of all five | Missed |
+|---|---|---|---|
+| `gemini-4-hydrogen` (medium), the default | 5 of 5 | $0.084 | none |
+| `gpt-5.3-codex` (medium), the next family | 4 of 5 | $0.083 | `core-rewrites-me` |
+
+One run of five cases is a small sample: it shows the review works and what it costs, not how two models rank. From `app/`, with `TEST_REVIEW_PROVIDER` and its key set (for `copilot`, the Copilot CLI too):
 
 - `npm run test-review -- --benchmark` runs the current model. Each case is a paid call.
 - `npm run test-review -- --benchmark --model <id>` runs a candidate.
