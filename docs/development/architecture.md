@@ -388,6 +388,8 @@ Read on 2026-12-30 from each service's own documentation, for roadmap G.1, with 
 - **ChatGPT:** a schedule that returns to one Codex Cloud chat, with no wake-up. Holding secrets there is still to be shown (G.4).
 - **Gemini:** an hourly Antigravity cloud automation with no wake-up, to be tried before anyone is told it works.
 
+The Worker variable `ASSISTANT` (`claude`, `chatgpt` or `gemini`; Claude when unset) says which one a copy uses, and `app/worker/assistant.ts` holds the wake-up each one expects: a request for Claude, none for the other two (roadmap G.2).
+
 The question is what a host's own subscription can do; "not documented" means the pages listed below do not mention it.
 
 | What a run needs | Claude (Claude Code scheduled tasks, once "routines") | ChatGPT (Codex) | Gemini (Google Antigravity) |

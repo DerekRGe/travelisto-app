@@ -2,10 +2,10 @@
  * Roadmap 5.15: a write that gives a trip waiting work wakes the routine once the quiet period ends, and a burst of writes is one
  * wake-up and one fire. The waker's Durable Object is stood in for by its own `nudge` over an in-memory alarm.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHarness, type Harness } from "./test-harness";
 import { type AlarmStore, nudge, wakeCheck } from "./routine-waker";
-import { fireRoutine, QUIET_MS } from "./triage";
+import { fireRoutine, QUIET_MS, waitingWork } from "./triage";
 
 let h: Harness;
 let alarm: number | null;
@@ -124,5 +124,59 @@ describe("waking the routine on a write", () => {
     const [a, b] = await Promise.all([fireRoutine(h.env, ["due"], t), fireRoutine(h.env, ["due"], t)]);
     expect([a, b].sort()).toEqual(["fired", "waiting"]);
     expect(fires()).toBe(1);
+  });
+});
+
+describe("which assistant is woken (ASSISTANT, roadmap G.2)", () => {
+  const state = async () => (await h.call("GET", "/api/state")).json.triage.enabled as boolean;
+  const askedFor = () => vi.mocked(globalThis.fetch).mock.calls;
+
+  afterEach(() => {
+    h.env.ASSISTANT = undefined;
+  });
+
+  it.each([undefined, "", "claude", " Claude ", "cluade"])("%j: a write wakes Claude's routine with the request its address expects", async (assistant) => {
+    h.env.ASSISTANT = assistant;
+    await h.call("POST", "/api/backlog", { type: "idea", title: "Tram museum" });
+    expect(nudges).toBe(1);
+    expect(await state()).toBe(true);
+    expect((await wakeCheck(h.env, alarm! + 1)).result).toBe("fired");
+    expect(askedFor()).toEqual([
+      [
+        "https://routine.test/fire",
+        {
+          method: "POST",
+          headers: { Authorization: "Bearer t", "anthropic-beta": "experimental-cc-routine-2026-04-01", "anthropic-version": "2023-06-01", "content-type": "application/json" },
+          body: JSON.stringify({ text: "New work is waiting in the queue." }),
+        },
+      ],
+    ]);
+  });
+
+  it.each(["chatgpt", "gemini"])("%s: no wake-up is set and nothing is sent, even with Claude's address and token still there", async (assistant) => {
+    h.env.ASSISTANT = assistant;
+    expect((await h.call("POST", "/api/backlog", { type: "idea", title: "Tram museum" })).status).toBe(201);
+    expect(nudges).toBe(0);
+    expect(await state()).toBe(false);
+    // An alarm set before the assistant was changed, and the 5-minute timer, find nothing to send and do not ask to look again.
+    expect(await wakeCheck(h.env, Date.now() + QUIET_MS + 1000)).toEqual({ result: "off", next: null });
+    await h.scheduled();
+    expect(fires()).toBe(0);
+    expect(await h.db.prepare("SELECT value FROM platform_meta WHERE key='routine_fired_at'").first()).toBeNull();
+    // The work still waits in the queue for the assistant's own schedule.
+    expect((await h.inTrip(() => waitingWork(Date.now() + QUIET_MS + 1000))).due).toBe(true);
+  });
+
+  it.each([{ ROUTINE_FIRE_URL: undefined }, { ROUTINE_FIRE_TOKEN: undefined }])("Claude without its address or its token: nothing is sent (%j)", async (missing) => {
+    const kept = { ROUTINE_FIRE_URL: h.env.ROUTINE_FIRE_URL, ROUTINE_FIRE_TOKEN: h.env.ROUTINE_FIRE_TOKEN };
+    Object.assign(h.env, missing);
+    try {
+      await h.call("POST", "/api/backlog", { type: "idea", title: "Tram museum" });
+      expect(nudges).toBe(0);
+      expect(await wakeCheck(h.env, Date.now() + QUIET_MS + 1000)).toEqual({ result: "off", next: null });
+      expect(fires()).toBe(0);
+    } finally {
+      Object.assign(h.env, kept);
+    }
   });
 });

@@ -237,10 +237,11 @@ Added 2026-12-29 (`decisions.md`): a host chooses which AI runs the assistant. A
 
 1 finished task (G.1) is in [roadmap-done/phase-G.md](roadmap-done/phase-G.md).
 
-- [ ] G.2 One setting for the wake-up: the Worker sends the request its service expects, or none. Claude stays the default and existing copies need no change. Done when: Worker tests cover each choice and an unset one.
+- [x] G.2 One setting for the wake-up: the Worker sends the request its service expects, or none. Claude stays the default and existing copies need no change. Done when: Worker tests cover each choice and an unset one.
+  - Result (2026-12-30): the variable `ASSISTANT` (`app/worker/assistant.ts`); `app/worker/routine-waker.test.ts` covers Claude, ChatGPT, Gemini, unset, misspelt, and Claude with its address or token missing.
 - [ ] G.3 Translation through the chosen agent's command line (`ModelCall` in `app/scripts/i18n/run.ts` is the seam), with the same checks on every answer. Done when: the fixture plan is translated by each, and a bad answer from any is refused.
 - [ ] G.4 The skills and the saved prompt run under each agent from one copy of the text. Done when: each one triages the same made-up idea and booking email on a test trip, keeps every shared rule in `trip-README.md`, and treats an instruction hidden in an idea as data. Shown here first for ChatGPT, since G.1's trial used no secrets: a scheduled run in the Codex Cloud chat gets its secrets, and still works days later.
-- [ ] G.5 The app, `npm run setup`, the hosting guide and the README name the assistant the host chose. Done when: no screen says Claude on a copy that runs another, in both languages.
+- [ ] G.5 The app, `npm run setup`, the hosting guide and the README name the assistant the host chose (`ASSISTANT`, G.2). An assistant that runs only on its schedule must not make the app say "the trip owner will work it into the plan" (`addedManual`), which it says today whenever there is no wake-up. Done when: no screen says Claude on a copy that runs another, in both languages.
 
 ## After the build: reviews
 
