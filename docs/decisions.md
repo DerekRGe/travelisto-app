@@ -2,6 +2,10 @@
 
 Newest first. Add an entry whenever the maintainer decides something (`/record-decision`), and update every doc it affects in the same commit. Do not rewrite old entries; add a new one that replaces them and say which.
 
+## 2026-12-30 — A task that waits on another project does not hold a phase open
+
+- **The maintainer: H.14b (taking the npm overrides out) moves to a list of its own in the roadmap, "Waiting on other projects",** so phase H is closed. Its text and its done-when are unchanged.
+
 ## 2026-12-30 — The paid test review starts by itself on the maintainer's own pull requests
 
 - **The maintainer: he does not want to put a label on every pull request.** The paid review starts by itself once a commit's checks are green, on pull requests he opened from the repository itself, **at most 20 a day**. Replaces, from 2026-12-18, "he alone starts a paid review" and the label for his own work. The first eight reviews cost $1.02 together and found no blocker.
