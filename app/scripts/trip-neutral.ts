@@ -64,6 +64,8 @@ export function scannedFiles(root: string = REPO_ROOT, privateFile: string | und
   for (const r of SCAN_ROOTS) files.push(...walk(root, r));
   const appDir = path.join(root, "app");
   for (const e of fs.readdirSync(appDir).sort()) {
+    // The Worker tests' copy of wrangler.jsonc (worker/test-harness.ts): it lives a moment, often while this scan runs.
+    if (e.startsWith(".wrangler-test-")) continue;
     if (fs.statSync(path.join(appDir, e)).isFile() && !SKIP_TOP_LEVEL.includes(e)) files.push(`app/${e}`);
   }
   files.push(...tripSkillFiles(root).files);

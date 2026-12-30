@@ -45,6 +45,19 @@ describe("trip-neutral: nothing about one trip is written into the engine", () =
     expect(SKIP_FILES).toContain(PRIVATE_RULES_FILE);
   });
 
+  it("leaves out the copy of wrangler.jsonc a Worker test makes for a moment, and reads the real one", () => {
+    const root = mkdtempSync(join(tmpdir(), "trip-neutral-"));
+    try {
+      mkdirSync(join(root, "app"), { recursive: true });
+      for (const f of ["wrangler.jsonc", ".wrangler-test-1-2.jsonc"]) writeFileSync(join(root, "app", f), "{}");
+      const files = scannedFiles(root, undefined);
+      expect(files).toContain("app/wrangler.jsonc");
+      expect(files).not.toContain("app/.wrangler-test-1-2.jsonc");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("has an allowance only for something that still matches, and says why", () => {
     for (const a of ALLOW) {
       expect(a.reason.trim().length, `${a.file} ${a.match}`).toBeGreaterThan(10);
