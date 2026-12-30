@@ -2,6 +2,12 @@
 
 Newest first. Add an entry whenever the maintainer decides something (`/record-decision`), and update every doc it affects in the same commit. Do not rewrite old entries; add a new one that replaces them and say which.
 
+## 2026-12-31 — A day is changed on the day itself, at once, and past days stay open to travelers
+
+- **The maintainer: a traveler's change to a day's title, its summary or any of its stops, planned ones included, goes live at once,** as an added stop does today, on the days the group rule "Changing a day's stops" lets them change directly. No draft, no publish and no comment for these. Today a title, a summary or a planned stop's name needs Edit plan, a save and a publish, which he finds cumbersome and a new person would find confusing, and plans change on the road. A trip with no assistant has no other easy way to do it.
+- **The maintainer: any traveler can correct a day that has passed, during the trip and after it,** to what really happened ("we didn't go to this stop, we went to this other one instead"). Replaces the rule that a passed day is closed while the trip is on, and the default that only the owner changes days once it is over.
+- **The maintainer: an owner can lock past days when they choose to, and an owner can always make changes,** locked or not. Replaces the "After the trip" choice "Locked for everyone", which closed the days to the owner too.
+
 ## 2026-12-30 — Release 1.1.0 goes out before the maintainer's app is updated
 
 - **The maintainer: what has merged since 1.0.1 ships as v1.1.0, and his app takes it in the same update.** Home in fewer boxes, the line about what changed in a document, and finishing by hand are switched to 1.1, so an update still numbered 1.0.1 would have left them off.
