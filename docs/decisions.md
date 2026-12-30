@@ -2,6 +2,11 @@
 
 Newest first. Add an entry whenever the maintainer decides something (`/record-decision`), and update every doc it affects in the same commit. Do not rewrite old entries; add a new one that replaces them and say which.
 
+## 2026-12-30 — One key goes into ChatGPT, for a trial that opens no trip
+
+- **The maintainer: `AGENT_TOKEN` may go into Codex Cloud for G.4's trial,** typed in by him as an HTTP secret allowed for the portal host only. The scheduled prompt lists the work queue (counts, no content) and claims nothing. It shows whether a scheduled run gets its secret and still works days later. What the key can reach is in `docs/development/routine-prompt.md`, "On ChatGPT". A second hosted copy with made-up trips was the other choice.
+- **Taken on the maintainer's standing rule, for him to confirm or reverse: the trip skills stay in `.claude/skills/` and `.agents/skills/` holds links to them.** One copy of the text, found by both tools. The saved prompt is one block for every assistant.
+
 ## 2026-12-30 — Which way each assistant runs
 
 From G.1's documentation reading and trials (`docs/development/architecture.md`, "Which agent can run the assistant").

@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { agent } from "./agent";
+import { agent, tripAddress } from "./agent";
 import { type Claim, claimPath, deleteClaim, readClaim, withClaim, writeClaim } from "./run-claim";
 
 const claim: Claim = { api_url: "https://a.example", run: "run-1", token: "tok-a", expires_at: "2099-01-01T00:00:00Z" };
@@ -54,6 +54,19 @@ describe("a claimed run kept for the run", () => {
     writeClaim({ ...claim, token: undefined as unknown as string }, env);
     expect(readClaim(env)).toBeNull();
   });
+});
+
+it.each([
+  ["https://portal.example", "a.example", "https://a.example"],
+  ["http://portal.localhost:5199/", "a.localhost", "http://a.localhost:5199"],
+  ["http://portal.localhost", "localhost", "http://localhost"],
+  // A run token is sent there: only a name on this machine may go without https.
+  ["http://portal.localhost:5199", "a.example", "https://a.example"],
+  ["http://portal.example:5199", "a.localhost", "https://a.localhost"],
+  ["http://notlocalhost:5199", "a.localhost", "https://a.localhost"],
+  ["http://localhost.example:5199", "a.localhost", "https://a.localhost"],
+])("a trip claimed at %s, at %s, is reached at %s", (portal, hostname, address) => {
+  expect(tripAddress(portal, hostname)).toBe(address);
 });
 
 describe("agent claim and release keep and drop the claim", () => {

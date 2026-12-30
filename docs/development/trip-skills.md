@@ -1,6 +1,6 @@
 # How the trip skills grow
 
-For whoever changes a trip skill (`.claude/skills/trip-*`). What the skills are and how a run starts: `.claude/skills/trip-README.md`. Decided on 2026-12-09 (issue 83, `docs/decisions.md`).
+For whoever changes a trip skill (`.claude/skills/trip-*`). There is one copy: `.agents/skills/` holds a link to each folder, so Codex finds the same files. A new skill needs its link too (`ln -s ../../.claude/skills/trip-<name> .agents/skills/trip-<name>`); `npm test` fails without it. Write for any assistant: name no feature of one tool. What the skills are and how a run starts: `.claude/skills/trip-README.md`. Decided on 2026-12-09 (issue 83, `docs/decisions.md`).
 
 ## The rule
 
@@ -44,5 +44,5 @@ A rewrite can drop a rule without anyone deciding it. Each rule a run must keep 
 
 ## Not done yet
 
-- **Runs on fixtures.** A text check cannot show how a run acts. The next step is a small set of runs against the made-up trip (bookings only, a quick add only, another editor's unpublished work, an error in a row the run did not write, tickets that do not match, mixed work), checking which reference files were read, what was published or held, and that the run acked and released. They run on a computer, on the operator's Claude subscription, never in GitHub Actions.
+- **Runs on fixtures.** A text check cannot show how a run acts. Trying one by hand works: put `AGENT_TOKEN=<any made-up value>` in `app/.dev.vars`, start `npm run preview:local`, and give the assistant that value and `PORTAL_URL=http://portal.localhost:<port>`; on a system that does not resolve `*.localhost`, add the names to its hosts file (first done on 2026-12-30, roadmap G.4: an idea, a booking email and an idea with a hidden instruction). The next step is a small set of runs against the made-up trip (bookings only, a quick add only, another editor's unpublished work, an error in a row the run did not write, tickets that do not match, mixed work), checking which reference files were read, what was published or held, and that the run acked and released. They run on a computer, on the operator's Claude subscription, never in GitHub Actions.
 - **Measured context.** Sizes here are bytes on disk. What a run actually loads has not been measured; revisit the 10,000-byte limits when it has.
