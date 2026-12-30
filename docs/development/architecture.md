@@ -191,6 +191,32 @@ Who a Prepare task is for (2026-12-09): everyone, or named travelers only. Each 
 
 The rule "each fact has one owner" stays. An older trip is brought in with an importer (built 2026-12-04, roadmap 3.6): `app/scripts/import-trip.ts` is a command-line tool over the plan routes and the operator routes. It reads local files only (a plan folder, a database dump, a copy of the bucket), converts them on the operator's machine, and loads them through the engine's existing import paths; it never contacts the app the trip came from. Its header says what to export first.
 
+### Changing a day on the day
+
+Designed 2026-12-31 (roadmap E.2). People change a day on its own page, and the change is live at once. **The changes are kept where the changes to stops already are: one row each in `stop_edits`, laid over the published day by `planDay` (`src/shared/stop-edits.ts`) for every reader.** The overlay stays the one live path. It grows from "changes to stops" to "changes to a day": two actions for the day's own words (`day_title`, `day_summary`), and `rename`, `people` (who a stop is for) and `travel` (the way there) for any stop, planned or added.
+
+| Asked of the design | How it is met |
+|---|---|
+| Live at once | `/api/state` carries the edits; the Worker lays them over the followers' plan and the notifications |
+| Carries nobody else's unpublished work; not blocked by an error elsewhere in the draft | No publish is involved |
+| Works offline | Each edit is a write-queue entry with an id made on the phone |
+| Two people at once | Edits are per stop and per kind. The latest of one kind wins; different kinds both hold. Nothing is refused and nothing of the other person's is lost: an edit is a row, so the one that was overtaken is still in the day's history |
+| Versions of a busy day | None while it is being changed. The timer folds a finished day into the plan once nobody has touched it for 24 hours: one version, however many edits |
+| Undo, and who did what | Each row has who, when, and who undid it. The day's history (E.6) is these rows, read |
+| What is already stored | Nothing moves. `stop_edits` rows keep their meaning and new actions join them; `stop_orders` stays the saved order |
+
+**A draft of the same day.** Edit plan and the assistant still write drafts. A change made on the day stays on top when such a draft is published, until its day is folded: the newest thing a person did on the page is what the page shows. Edit plan stops offering a form for a day (E.7), so a person no longer drafts one by hand, and the assistant is shown a day with its live changes.
+
+**A stop's identity (E.3).** An edit and a Went mark name a stop by its key: the day, then its item id, or its position when it has none. A position moves when the day is written again, and the mark then names another stop. So a stop may carry an `id`, which its key uses first. Nobody types it: every write of a day (`pinStops`, `src/shared/stops.ts`) gives each stop the key it had before, matched by `id`, then by item, then by title, then by time and kind, and gives a stop that is new a key no stop has had. An `id` is stored only where the key would otherwise change, so a day nobody reordered is stored as before.
+
+Turned down:
+
+- **Write each change into the draft and publish it.** A publish takes the whole draft, so it would carry other people's unfinished work, fail on their errors, and make a version per change. Each publish builds and stores every file and every phone fetches the plan again.
+- **Patch both the published version and the draft.** A published version is never rewritten (history, the offline copy and the translations depend on it), and two copies of one change can disagree.
+- **A second store for the day's words, apart from the stops' edits.** Undo, the edit window, the lock on past days, the fold and the history would each be built twice.
+
+What it costs: until the fold, a changed title or name is shown as typed in both languages, as an added stop's name is today.
+
 ### Operations: id, receipt, replay, fingerprint
 
 Written 2026-12-04 (roadmap H.6, audit A3 and A10). A write that may reach the Worker more than once (the write queue sends it again until it gets an answer) is an **operation**. This is how a retry changes nothing a second time. Code: `worker/idempotency.ts`.
