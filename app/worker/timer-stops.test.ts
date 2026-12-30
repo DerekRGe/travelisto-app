@@ -176,7 +176,7 @@ describe("timer: folding a finished day's stop edits into the day", () => {
     expect((await stopsOf("2027-02-11")).map((s) => s.title)).toContain("A walk");
   });
 
-  it("a dropped stop's Went goes with it: the stop that takes its place by position keeps only its own mark", async () => {
+  it("a dropped stop's Went goes with it: the stop after it keeps its own key and only its own mark", async () => {
     const plan = readPlanFolder(FIXTURE_ROOT);
     (plan.days.find((d) => d.name === `${DAY}.md`)!.data.stops as unknown[]).push({ time: "16:00", title: "Sunset terrace", kind: "sight" }, { time: "17:00", title: "Sunset bench", kind: "sight" });
     vi.useRealTimers();
@@ -186,13 +186,13 @@ describe("timer: folding a finished day's stop edits into the day", () => {
     vi.setSystemTime(new Date(AFTER));
     const mark = (key: string, outcome: string) => h.tripDb.prepare("INSERT INTO stop_outcomes (stop_key,outcome,set_by_id,set_at) VALUES (?,?,?,?)").bind(key, outcome, h.id("Alex"), "x").run();
     await mark(`${DAY}~n3`, "done"); // the terrace (a stop with no place is keyed by its position), dropped below
-    await mark(`${DAY}~n4`, "skipped"); // the bench, n3 once the terrace is gone
+    await mark(`${DAY}~n4`, "skipped"); // the bench, still n4 once the terrace is gone
     const drop = await edit({ action: "drop", stop_key: `${DAY}~n3` });
     expect(await tick()).toBe(1);
     expect(await applied(drop)).not.toBeNull();
     expect((await stopsOf(DAY)).map((s) => s.title)).toEqual(["Belém riverside walk", "Lunch at Miradouro Cafe", "Santa Luzia lookout (optional)", "Sunset bench"]);
     const marks = await h.tripDb.prepare("SELECT stop_key, outcome FROM stop_outcomes ORDER BY stop_key").all<{ stop_key: string; outcome: string }>();
-    expect(marks.results).toEqual([{ stop_key: `${DAY}~n3`, outcome: "skipped" }]);
+    expect(marks.results).toEqual([{ stop_key: `${DAY}~n4`, outcome: "skipped" }]);
   });
 
   it("a day with an edit left for the routine is the routine's whole: a newer edit there, or on a day a move joins to it, is not folded", async () => {

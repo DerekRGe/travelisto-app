@@ -11,7 +11,7 @@
  * turned down (rejected); and so, whole, any group of days one of which has an edit already left for the routine. Far-ahead reviews (row 14) and the events' addresses (row 15) are not this job.
  */
 import { type EditableStop, driveKept, planDay, type PlannedStop, type StopEdit } from "../src/shared/stop-edits";
-import { stopKeys } from "../src/shared/stops";
+import { pinStops, stopKeys } from "../src/shared/stops";
 import type { PlanSource } from "../src/shared/plan/source";
 import { dayData, findItem, type PlanEdit, withEdits } from "./timer-plan";
 
@@ -139,7 +139,20 @@ export function foldGroup(source: PlanSource, group: { dates: string[]; edits: S
   for (const date of group.dates) {
     const before = stopsIn(source, date)!;
     const planned = planDay(date, (d) => stopsIn(source, d), { edits: group.edits }, { ghosts: false });
-    const stops = planned.stops.map(written);
+    // Each stop keeps its key: a dropped stop's place by position is not taken by the next one, and an added stop is known as before.
+    const mine = (key: string) => (key.startsWith(`${date}~`) ? key.slice(date.length + 1) : undefined);
+    const own = new Set(planned.stops.flatMap((p) => mine(p.key) ?? []));
+    const stops = pinStops(
+      date,
+      before,
+      planned.stops.map((p) => {
+        const { id: _id, ...stop } = written(p);
+        // One moved in from another day keeps its name unless this day has it already: then it gets a new one.
+        const id = mine(p.key) ?? [p.key.slice(date.length + 1), `m-${p.key.replace(/[^a-z0-9]/g, "")}`.slice(0, 60)].find((x) => !own.has(x) && !/^n\d+$/.test(x));
+        if (id) own.add(id);
+        return { ...stop, ...(id ? { id } : {}) } as EditableStop;
+      }),
+    );
     const keys = stopKeys(date, stops);
     planned.stops.forEach((p, i) => {
       out.kept.push(p.key);

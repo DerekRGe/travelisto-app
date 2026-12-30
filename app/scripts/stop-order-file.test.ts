@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import matter from "gray-matter";
+import { stopKeys } from "../src/shared/stops";
 import { reorderDayFile, reorderDayStops } from "./stop-order-file";
 
 const DAY = "2026-11-18";
@@ -81,13 +82,14 @@ stops:
 });
 
 describe("reorderDayStops (a day stored as data in the trip database)", () => {
-  it("gives the same stops, legs, renames and times as the file version", () => {
+  it("gives the same stops, legs and times as the file version, and every stop keeps the key it had", () => {
     const order = [`${DAY}~sh-avengers`, `${DAY}~sh-pony-up`, `${DAY}~n1`];
     const fromFile = reorderDayFile(FILE, DAY, order)!;
     const fromData = reorderDayStops(matter(FILE).data.stops, DAY, order)!;
-    expect(fromData.stops).toEqual(matter(fromFile.text).data.stops);
+    expect(fromData.stops.map(({ id: _id, ...s }) => s)).toEqual(matter(fromFile.text).data.stops);
     expect(fromData.legs).toEqual(fromFile.legs);
-    expect(fromData.renames).toEqual(fromFile.renames);
+    expect(stopKeys(DAY, fromData.stops)).toEqual(order);
+    expect(fromData.renames).toEqual({});
     expect(fromData.times).toEqual(fromFile.times);
     expect(reorderDayStops(matter(FILE).data.stops, DAY, [`${DAY}~sh-pony-up`, `${DAY}~sh-avengers`])).toBeNull();
   });

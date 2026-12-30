@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isOptionalTitle, type RuleLeg, STOP_KEY, stopKeys, travelStopProblems, withoutOptionalMark } from "./stops";
+import { isOptionalTitle, type RuleLeg, STOP_KEY, pinStops, stopKeys, travelStopProblems, withoutOptionalMark } from "./stops";
 
 describe("optional stops", () => {
   it("recognises every way a day file marks one, in English and Spanish", () => {
@@ -20,6 +20,38 @@ describe("optional stops", () => {
     expect(keys).toEqual(["2026-11-18~sh-yu-garden", "2026-11-18~n1", "2026-11-18~sh-yu-garden~2", "2026-11-18~n3"]);
     for (const k of keys) expect(STOP_KEY.test(k), k).toBe(true);
     expect(STOP_KEY.test("2026-11-18~../x")).toBe(false);
+  });
+});
+
+describe("pinStops: a day written again keeps each stop's key (roadmap E.3)", () => {
+  const D = "2027-02-10";
+  const keys = (stops: readonly { id?: string; ref?: string }[]) => stopKeys(D, stops).map((k) => k.slice(11));
+  const day = [{ title: "Coffee", time: "09:00" }, { title: "Museum", ref: "lx-museum" }, { title: "Walk", time: "15:00", kind: "sight" }];
+
+  it("stores no id while the order says the same", () => {
+    expect(pinStops(D, day, day)).toEqual(day);
+    expect(pinStops(D, day, [day[0], { ...day[1], title: "The museum" }, { ...day[2], title: "Long walk" }]).some((s) => "id" in s)).toBe(false);
+  });
+
+  it("follows a stop by its place, its title, or its time and kind when only the name changed", () => {
+    const next = pinStops(D, day, [{ title: "Long walk", time: "15:00", kind: "sight" }, { title: "MUSEUM", ref: "lx-museum" }, { title: "Coffee ", time: "18:00" }]);
+    expect(keys(next)).toEqual(["n2", "lx-museum", "n0"]);
+    expect(next[1]).not.toHaveProperty("id");
+  });
+
+  it("gives a new stop, and one whose place is another, a key no stop had", () => {
+    const [swim, tram, cafe] = keys(pinStops(D, day, [{ title: "Swim" }, { title: "Tram ride", ref: "lx-tram" }, { title: "Cafe", time: "15:00", kind: "sight", ref: "lx-cafe" }]));
+    expect(swim).toMatch(/^s-[0-9a-f]{10}$/);
+    expect([tram, cafe]).toEqual(["lx-tram", "lx-cafe"]);
+  });
+
+  it("the same place twice, and an id written twice, are two stops", () => {
+    const twice = [{ title: "Hotel", ref: "h" }, { title: "Lunch" }, { title: "Hotel again", ref: "h" }];
+    expect(keys(twice)).toEqual(["h", "n1", "h~2"]);
+    expect(keys(pinStops(D, twice, [twice[2], twice[1], twice[0]].map((s, i) => ({ ...s, id: ["h~2", "n1", "h"][i] }))))).toEqual(["h~2", "n1", "h"]);
+    const both = keys(pinStops(D, day, [{ title: "A", id: "x" }, { title: "B", id: "x" }]));
+    expect(both[0]).toBe("x");
+    expect(new Set(both).size).toBe(2);
   });
 });
 

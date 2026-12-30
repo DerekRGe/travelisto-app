@@ -30,7 +30,7 @@ export function withoutOptionalMark(title: string): string {
 export const STOP_OUTCOMES = ["done", "skipped"] as const;
 export type StopOutcomeState = (typeof STOP_OUTCOMES)[number];
 
-/** A stop key: the day, then the stop's ref (a second stop with the same ref gets "~2"), or its place in the day ("n4") without one. */
+/** A stop key: the day, then the stop's `id`, or its ref (a second stop with the same ref gets "~2"), or its place in the day ("n4") without one. */
 export const STOP_KEY = /^\d{4}-\d{2}-\d{2}~[a-z0-9][a-z0-9-]{0,80}(?:~\d{1,2})?$/;
 
 /**
@@ -102,16 +102,84 @@ export function travelStopProblems(
   return out;
 }
 
+/** What a stop key says after the day: an item id, a place in the day (`n4`), or the stop's own `id`. */
+export const STOP_ID = /^[a-z0-9][a-z0-9-]{0,80}(?:~\d{1,2})?$/;
+
 /**
- * Keys for every stop of a day, in order. They come from the full list of stops (before family's
- * filtering) and from refs and positions only, so English, Spanish and the family file agree.
+ * Keys for every stop of a day, in order: its `id` when it has one, else its ref, else its place in the day. They come from the full
+ * list of stops (before family's filtering) and from these only, so English, Spanish and the family file agree.
  */
-export function stopKeys(date: string, stops: readonly { ref?: string }[]): string[] {
-  const seen = new Map<string, number>();
+export function stopKeys(date: string, stops: readonly { id?: string; ref?: string }[]): string[] {
+  const own = stops.map((s) => (s.id && STOP_ID.test(s.id) ? s.id : undefined));
+  const used = new Set(own.filter((x) => x !== undefined));
+  const given = new Set<string>();
   return stops.map((s, i) => {
+    // An id written twice names the first of them.
+    const id = own[i];
+    if (id && !given.has(id)) {
+      given.add(id);
+      return `${date}~${id}`;
+    }
     const base = s.ref && /^[a-z0-9][a-z0-9-]*$/.test(s.ref) ? s.ref : `n${i}`;
-    const n = (seen.get(base) ?? 0) + 1;
-    seen.set(base, n);
-    return `${date}~${base}${n > 1 ? `~${n}` : ""}`;
+    let free = base;
+    for (let n = 2; used.has(free); n++) free = `${base}~${n}`;
+    used.add(free);
+    return `${date}~${free}`;
   });
+}
+
+interface Pinned {
+  id?: string;
+  ref?: string;
+  title?: unknown;
+  time?: unknown;
+  kind?: unknown;
+}
+const newStopId = () => `s-${crypto.randomUUID().replace(/-/g, "").slice(0, 10)}`;
+const words = (v: unknown) => String(v ?? "").trim().toLowerCase();
+
+/**
+ * The stops of a day about to be written (`after`), so that each keeps the key it had in the day as it is (`before`): what was marked or
+ * changed on a stop stays with that stop wherever it is put (roadmap E.3). A stop is known by its `id`, then by its item, its title,
+ * and last by its time and kind (one that was only renamed). A stop with no place of its own that is new gets a key no stop has had. An
+ * `id` is kept only where the key would be another without it, so a day nobody reordered is stored as it was.
+ */
+export function pinStops<S extends Pinned>(date: string, before: readonly Pinned[], after: readonly S[]): S[] {
+  const suffix = (k: string) => k.slice(date.length + 1);
+  const had = stopKeys(date, before).map(suffix);
+  const free = new Set(had);
+  const want: (string | undefined)[] = after.map((s) => {
+    if (!s.id || !STOP_ID.test(s.id)) return undefined;
+    free.delete(s.id);
+    return s.id;
+  });
+  want.forEach((id, i) => {
+    if (id && want.indexOf(id) !== i) want[i] = undefined;
+  });
+  const match = (same: (b: Pinned, a: S) => boolean) =>
+    after.forEach((a, i) => {
+      if (want[i]) return;
+      const at = before.findIndex((b, k) => free.has(had[k]) && same(b, a));
+      if (at < 0) return;
+      want[i] = had[at];
+      free.delete(had[at]);
+    });
+  match((b, a) => !!a.ref && b.ref === a.ref);
+  match((b, a) => !!words(a.title) && words(b.title) === words(a.title));
+  // Another place is another stop, whatever its time.
+  match((b, a) => !b.ref && !a.ref && !!a.time && b.time === a.time && b.kind === a.kind);
+  const taken = new Set([...had, ...want.filter((x) => x !== undefined)]);
+  after.forEach((a, i) => {
+    if (want[i]) return;
+    want[i] = a.ref && STOP_ID.test(a.ref) && !taken.has(a.ref) ? a.ref : newStopId();
+    taken.add(want[i]!);
+  });
+  const keys = want.map((w) => `${date}~${w}`);
+  const out = after.map((s, i) => ({ ...s, id: want[i] }) as S);
+  for (let i = 0; i < out.length; i++) {
+    const { id: _id, ...bare } = out[i];
+    const next = out.map((s, k) => (k === i ? (bare as S) : s));
+    if (stopKeys(date, next).every((k, n) => k === keys[n])) out[i] = bare as S;
+  }
+  return out;
 }

@@ -88,6 +88,8 @@ export interface StopEdit {
 
 /** A stop as the day file has it (the parts this needs). */
 export interface EditableStop {
+  /** Its name in its key, when the engine gave it one (stops.ts pinStops). */
+  id?: string;
   time?: string;
   end?: string;
   refs?: string[];
