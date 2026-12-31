@@ -43,17 +43,34 @@ describe("the instance the Worker really builds", () => {
   beforeAll(async () => void (h = await createHarness()), 60_000);
   afterAll(() => h.dispose());
 
-  it("finds every table and column it needs once all migrations are applied, and would name one that is gone", async () => {
-    const missing = async () => {
-      const m = await getMigrations(createAuth(h.env, new Request("http://trip.test/"), "throwaway-schema-check-secret-0123456789").options);
-      return { problems: m.schemaProblems, create: m.toBeCreated.map((t) => t.table), add: m.toBeAdded.map((t) => t.table) };
-    };
-    expect(await missing()).toEqual({ problems: [], create: [], add: [] });
-    await h.db.prepare('ALTER TABLE "session" RENAME COLUMN "ipAddress" TO "ip"').run();
+  /** The library's own check, turned on for this instance only: null, or the error code it answers with. */
+  const mismatch = async (): Promise<string | null> => {
+    const { options } = createAuth(h.env, new Request("http://trip.test/"), "throwaway-schema-check-secret-0123456789");
+    expect(options.advanced.database.validateSchema).toBe(false);
+    const checked = betterAuth({ ...options, advanced: { ...options.advanced, database: { validateSchema: true } } });
+    const { checkSchema } = await checked.$context;
+    if (!checkSchema) throw new Error("the library no longer offers its schema check on the context: find its new place, or this test checks nothing");
     try {
-      expect((await missing()).add).toEqual(["session"]);
+      await checkSchema();
+      return null;
+    } catch (e) {
+      return String((e as { code?: unknown }).code ?? e);
+    }
+  };
+
+  it("finds everything it needs once all migrations are applied", async () => {
+    expect(await mismatch()).toBeNull();
+  });
+
+  it.each([
+    ["session", "ipAddress"],
+    ["verification", "id"],
+  ])("would say so if %s.%s were gone", async (table, column) => {
+    await h.db.prepare(`ALTER TABLE "${table}" RENAME COLUMN "${column}" TO "gone"`).run();
+    try {
+      expect(await mismatch()).toBe("SCHEMA_MISMATCH");
     } finally {
-      await h.db.prepare('ALTER TABLE "session" RENAME COLUMN "ip" TO "ipAddress"').run();
+      await h.db.prepare(`ALTER TABLE "${table}" RENAME COLUMN "gone" TO "${column}"`).run();
     }
   });
 });

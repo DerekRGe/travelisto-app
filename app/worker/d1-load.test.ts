@@ -142,11 +142,13 @@ describe("D1 load", () => {
     expect((await b.call("POST", "/api/auth/email-otp/send-verification-otp", { email: "blair@example.com", type: "sign-in" }, at)).status).toBe(200);
     expect((await b.call("POST", "/api/auth/sign-in/email-otp", { email: "blair@example.com", otp: lastCode(h.mail.all(), "blair@example.com") }, at)).status).toBe(200);
     const dev = await measure("GET /api/me (dev header)", () => h.call("GET", "/api/me", undefined, { as: "blair@example.com" }));
-    let status = 0;
+    const none = browser(h); // no cookie: this machine's default account answers, which must not be taken for the session
+    expect((await none.call("GET", "/api/me", undefined, at)).json.name).not.toBe("Blair");
+    let who: unknown;
     const real = await measure("GET /api/me (session)", async () => {
-      status = (await b.call("GET", "/api/me", undefined, at)).status;
+      who = (await b.call("GET", "/api/me", undefined, at)).json.name;
     });
-    expect(status).toBe(200);
+    expect(who).toBe("Blair");
     // The dev header finds the account in one statement; a session takes three: the session, its account, and whether the account is off.
     // The library's own schema check would add about 120 (worker/auth-instance.ts, `validateSchema`).
     expect(real.statements - dev.statements).toBeLessThanOrEqual(2);
