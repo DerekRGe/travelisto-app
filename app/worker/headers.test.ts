@@ -1,10 +1,32 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { appCsp, LOCKED_CSP, newNonce, NONCE_PLACEHOLDER, signInPageCsp, withSecurityHeaders } from "./headers";
+import { appCsp, HSTS, LOCKED_CSP, newNonce, NONCE_PLACEHOLDER, plainHttpAnswer, signInPageCsp, withHsts, withSecurityHeaders } from "./headers";
 
 const csp = (r: Response) => r.headers.get("content-security-policy");
 const html = (status = 200) => new Response("<!doctype html>", { status, headers: { "content-type": "text/html; charset=utf-8" } });
+
+describe("https only", () => {
+  const req = (url: string, method = "GET") => new Request(url, { method });
+  it("sends a plain http read of a deployed address to the same address over https", () => {
+    const r = plainHttpAnswer(req("http://trip.example.com/itinerary?day=2#x"))!;
+    expect(r.status).toBe(301);
+    expect(r.headers.get("location")).toMatch(/^https:\/\/trip\.example\.com\/itinerary\?day=2/);
+    expect(plainHttpAnswer(req("http://trip.example.com/", "HEAD"))!.status).toBe(301);
+  });
+  it("refuses a write over plain http", () => {
+    for (const m of ["POST", "PUT", "PATCH", "DELETE"]) expect(plainHttpAnswer(req("http://trip.example.com/api/me", m))!.status, m).toBe(403);
+  });
+  it("leaves https and this machine's own addresses alone", () => {
+    for (const u of ["https://trip.example.com/", "http://localhost:5173/", "http://127.0.0.1:4173/", "http://second.localhost:8787/", "http://trip.test/"]) expect(plainHttpAnswer(req(u)), u).toBeNull();
+  });
+  it("adds HSTS to a deployed https answer only, for that hostname alone", () => {
+    const on = (u: string) => withHsts(req(u), new Response("x", { status: 404 })).headers.get("strict-transport-security");
+    expect(on("https://trip.example.com/")).toBe(HSTS);
+    expect(HSTS).not.toMatch(/includeSubDomains|preload/i);
+    for (const u of ["http://localhost:5173/", "https://trip.test/", "http://trip.example.com/"]) expect(on(u), u).toBeNull();
+  });
+});
 
 describe("withSecurityHeaders", () => {
   it("keeps the policy a page already carries (the themed shell and the sign-in pages set their own nonce policy)", () => {

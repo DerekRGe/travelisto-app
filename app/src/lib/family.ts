@@ -82,7 +82,7 @@ export function useFamily() {
     [reload],
   );
 
-  const invite = useCallback((id: string) => call<FamilyInvite>("GET", `/api/family/${encodeURIComponent(id)}/invite`), []);
+  const invite = useCallback((id: string) => call<FamilyInvite>("POST", `/api/family/${encodeURIComponent(id)}/invite`), []);
 
   return {
     state,

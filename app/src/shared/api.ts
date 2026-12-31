@@ -284,7 +284,7 @@ export interface FamilyCheckIn { id: string; at: string; date: string; stop_key:
 export interface FamilyOutcome { stop_key: string; outcome: StopOutcomeState; at: string }
 export interface FamilyPresence { checkins: FamilyCheckIn[]; outcomes: FamilyOutcome[] }
 
-/** A ready-to-send invite for a family member, in their language (POST /api/family, GET /api/family/:id/invite). */
+/** A ready-to-send invite for a family member, in their language (POST /api/family, POST /api/family/:id/invite). */
 export interface FamilyInvite { lang: Lang; subject: string; text: string; link: string; /** The server emailed it (only when email sending is set up and they can already sign in). */ emailed?: boolean }
 export type NewFamilyResult = FamilyMember & { invite: FamilyInvite };
 export interface SpendDismissal { item_id: string; user: Traveler; user_id?: string; reason: SpendDismissReason; created_at: string }
@@ -444,7 +444,7 @@ export interface PeopleState {
 // PUT    /api/expenses/:id   NewExpense (idempotent: the client picks the id) -> Expense
 // POST   /api/checkins  NewCheckIn (travelers; the phone picks the id) -> CheckIn;  DELETE /api/checkins/:id (Undo)
 // GET    /api/presence  (family too) -> FamilyPresence
-// GET    /api/family/:id/invite (whoever added them, or the trip owner) -> FamilyInvite;  POST /api/family -> NewFamilyResult
+// POST   /api/family/:id/invite (whoever added them, or the trip owner; the earlier link stops working) -> FamilyInvite;  POST /api/family -> NewFamilyResult
 // PUT    /api/stops/outcome  { stop_key, outcome: done|skipped|null } (any traveler; null clears) -> StopOutcome | { ok: true }
 // PUT    /api/stops/order    { date, order: stop keys | null } (any traveler; null = the plan's order) -> StopOrder | { ok: true }
 // PUT    /api/spend/prompts  { item_id, reason: covered|skip|null } (mine only; null brings it back) -> SpendDismissal | { ok: true }

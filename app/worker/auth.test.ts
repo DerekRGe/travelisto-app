@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { readTripSettings } from "../scripts/content-root";
 import { createInvitation } from "./accounts";
-import { cookiePolicy, createAuth } from "./auth-instance";
+import { cookiePolicy, createAuth, originAllowed } from "./auth-instance";
 import { type Browser, browser, lastCode, resendStub, type Sent } from "./test-browser";
 import { createHarness, type Harness } from "./test-harness";
 
@@ -290,13 +290,22 @@ describe("the development shortcuts are closed in a deployment", () => {
     // No cookie domain, but a public hostname: closed too.
     h.env.COOKIE_DOMAIN = undefined;
     await h.addTrip("public-trip", "plan.example.com", readTripSettings());
-    const open = await h.call("GET", "/api/me", undefined, { host: "plan.example.com", as: "alex@example.com" });
+    const open = await h.call("GET", "/api/me", undefined, { host: "plan.example.com", scheme: "https", as: "alex@example.com" });
     expect(open.status).toBe(401);
-    expect((await h.call("GET", "/api/dev/mail", undefined, { host: "plan.example.com" })).status).toBe(404);
-    expect((await h.call("GET", "/content/content.json", undefined, { host: "plan.example.com", headers: { "x-dev-user": "alex@example.com" } })).status).toBe(401);
+    expect((await h.call("GET", "/api/dev/mail", undefined, { host: "plan.example.com", scheme: "https" })).status).toBe(404);
+    expect((await h.call("GET", "/content/content.json", undefined, { host: "plan.example.com", scheme: "https", headers: { "x-dev-user": "alex@example.com" } })).status).toBe(401);
     // Local development (loopback, no cookie domain, the variable set): open.
     h.env.DEV_USER_EMAIL = "alex@example.com";
     expect((await h.call("GET", "/api/me", undefined, { host: "trip.test", as: "alex@example.com" })).status).toBe(200);
     expect((await h.call("GET", "/api/dev/mail", undefined, { host: "trip.test" })).status).toBe(200);
+  });
+});
+
+describe("the sign-in routes' own origin rule (behind the one in worker/same-origin.ts)", () => {
+  it("knows this address, the portal and the parent domain's https subdomains, and nothing else", () => {
+    const env = { COOKIE_DOMAIN: PARENT, PORTAL_HOST: PORTAL };
+    const at = new URL(`https://${A}/api/auth/sign-out`);
+    for (const o of [null, `https://${A}`, `https://${PORTAL}`, `https://${B}`]) expect(originAllowed(env, at, o), String(o)).toBe(true);
+    for (const o of ["https://evil.example.org", `https://${A}.evil.example.org`, `http://${B}`, `https://${PARENT}`, "null"]) expect(originAllowed(env, at, o), o).toBe(false);
   });
 });

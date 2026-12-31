@@ -268,9 +268,9 @@ describe("notify()", () => {
     const tia = (await userByEmail(h.env, "tia@example.com"))!.id;
     try {
       // No language was asked for with the invitation and none picked in the trip: English, until the account says otherwise.
-      expect((await h.call("GET", `/api/family/${added.json.id}/invite`, undefined, { as: "blair@example.com" })).json.lang).toBe("en");
+      expect((await h.call("POST", `/api/family/${added.json.id}/invite`, undefined, { as: "blair@example.com" })).json.lang).toBe("en");
       await saveAccountLang(h.env, tia, "es-MX");
-      const again = await h.call("GET", `/api/family/${added.json.id}/invite`, undefined, { as: "blair@example.com" });
+      const again = await h.call("POST", `/api/family/${added.json.id}/invite`, undefined, { as: "blair@example.com" });
       expect(again.json.lang).toBe("es-MX");
       expect(again.json.text).toContain("pantalla de inicio");
     } finally {

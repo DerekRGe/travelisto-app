@@ -265,7 +265,7 @@ describe("the trip switch (roadmap O.16f)", () => {
 describe("a deployed Worker ignores the chosen day", () => {
   it("is refused on a public hostname: no routes, and the cookie changes nothing", async () => {
     const s = await start();
-    const real = (await context({ host: PUBLIC })).json.today;
+    const real = (await context({ host: PUBLIC, scheme: "https" })).json.today;
     expect(real).not.toBe(s);
     expect((await h.call("GET", "/api/dev/state", undefined, { host: PUBLIC, scheme: "https" })).status).toBe(404);
     expect((await h.call("PUT", "/api/dev/today", { date: s }, { host: PUBLIC, scheme: "https" })).status).toBe(404);
