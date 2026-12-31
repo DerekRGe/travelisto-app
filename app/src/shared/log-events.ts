@@ -47,6 +47,7 @@ export const REJECT_REASONS = [
   "no_identity",
   "not_on_trip",
   "family_forbidden",
+  "cross_origin",
   "bad_token",
   "preview_read_only",
   "rate_limited",

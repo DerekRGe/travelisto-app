@@ -19,7 +19,7 @@ import { NAME_AT_MESSAGE, NAME_WITHOUT_AT } from "../src/shared/name-key";
 import { FAMILY_CAP_PER_TRAVELER, type FamilyAccessStatus, type FamilyEvent, type FamilyInvite, type FamilyMember, type FamilyState, type Lang, type NewFamilyResult } from "../src/shared/api";
 import { tripSettings } from "../src/shared/trip-settings";
 import { devAllowed } from "./dev";
-import { displayNameTaken, ensureRoster, forgetRoster, normalizeEmail, renameMember, revokeFollowerAccess, revokeFollowerAccessById } from "./accounts";
+import { displayNameTaken, ensureRoster, forgetRoster, INVITED_BY_OWNER, normalizeEmail, pendingAboveFollower, renameMember, revokeFollowerAccess, revokeFollowerAccessById } from "./accounts";
 import { issueInvitation } from "./account-routes";
 import { isAdmin } from "./auth";
 import { all, newId, now } from "./db";
@@ -80,6 +80,7 @@ async function emailOf(row: FamilyRow): Promise<string> {
 async function familyEmailFree(c: Ctx, email: string, exceptId?: string): Promise<string | null> {
   if ((await ensureRoster(c.env)).byEmail.has(email)) return "That email already belongs to someone on the trip";
   const row = await tripData().prepare("SELECT id FROM family_members WHERE invitee_email=?").bind(email).first<{ id: string }>();
+  if (!isAdmin(c) && (await pendingAboveFollower(c.env, currentTrip()!.id, email))) return INVITED_BY_OWNER;
   return row && row.id !== exceptId ? "That email is already on the family list" : null;
 }
 
@@ -100,6 +101,9 @@ async function savedLang(env: Env, m: Pick<FamilyRow, "user_id" | "invitee_lang"
   return langFor(env, asPersonId(m.user_id), saved?.lang);
 }
 
+/** Whether this record is still approved, for this address: a removal or a new address may have come while a link was being made. */
+const stillApproved = async (id: string, email: string) => !!(await tripData().prepare("SELECT 1 AS ok FROM family_members WHERE id=? AND invitee_email=? AND status='active'").bind(id, email).first());
+
 /**
  * Invite an ACTIVE follower: create the invitation (replacing an older one) and, if `send`, email its link. The message a
  * traveler can pass on by hand carries the same link. If the invitation cannot be made the message says an email will follow
@@ -113,7 +117,8 @@ async function inviteActive(c: Ctx, m: FamilyRow, preferred: Lang | undefined, s
   const by = adder ? { userId: adder.userId, name: adder.name } : { userId: c.get("userId"), name: nameOf(c.get("userId")) };
   // Already joined: the plain address works, they just sign in.
   if (m.user_id || !m.invitee_email) return inviteFor(c.env, { name }, lng, by.name, appLink(c.env));
-  const r = await issueInvitation(c, { email: m.invitee_email, role: "follower", name, lang: lng, send, by });
+  const email = m.invitee_email;
+  const r = await issueInvitation(c, { email, role: "follower", name, lang: lng, send, by, still: () => stillApproved(m.id, email) });
   if (r.ok) return { ...inviteFor(c.env, { name }, lng, by.name, r.link), ...(r.emailed ? { emailed: true } : {}) };
   if (r.already_member) return inviteFor(c.env, { name }, lng, by.name, appLink(c.env));
   if (r.status === 429) c.header("Retry-After", "3600");
@@ -171,7 +176,7 @@ export function registerFamilyRoutes(app: App) {
     let invite: FamilyInvite;
     if (auto) {
       // Added and approved: the invitation goes out now. If it cannot be made (a limit), say so: the person is on the list as
-      // approved and the adder can ask for their invite again later (GET /family/:id/invite).
+      // approved and the adder can ask for their invite again later (POST /family/:id/invite).
       const sent = await inviteActive(c, row, body.lang, true);
       if (sent instanceof Response) return sent;
       invite = sent;
@@ -192,8 +197,8 @@ export function registerFamilyRoutes(app: App) {
     return c.json({ ...familyOut(row), invite } satisfies NewFamilyResult);
   });
 
-  /** The ready-to-send message again, with a fresh link (the earlier link stops working), for whoever added them (or an owner). */
-  app.get("/family/:id/invite", async (c) => {
+  /** The ready-to-send message again, with a fresh link (the earlier link stops working), for whoever added them (or an owner). A POST: it ends the link already sent. */
+  app.post("/family/:id/invite", async (c) => {
     await ensureRoster(c.env);
     const member = await getRecord(tripData(), c.req.param("id"));
     if (!member) return err(c, 404, "Not found");
@@ -254,6 +259,7 @@ export function registerFamilyRoutes(app: App) {
       if (/UNIQUE/i.test(String(e))) return err(c, 409, "That email is already on the family list");
       throw e;
     }
+    if (emailChanged && member.status === "active") await revokeFollowerAccess(c.env, tripId, current.email); // again: a link made meanwhile (see the removal below)
     return c.json(familyOut((await getRecord(tripData(), id)) ?? next));
   });
 
@@ -273,7 +279,7 @@ export function registerFamilyRoutes(app: App) {
     ]);
     if (!res[0].meta.changes) return err(c, 409, "It changed while you were looking. Reload and try again.");
     // Now they can sign in: the invitation goes out by email. If it can't be made or sent, they stay approved and the
-    // adder can pass the link on by hand (GET /family/:id/invite); `emailed` says which happened.
+    // adder can pass the link on by hand (POST /family/:id/invite); `emailed` says which happened.
     const approved: FamilyRow = { ...member, status: "active", approved_by_id: me, approved_at: t, updated_at: t };
     const sent = await inviteActive(c, approved, undefined, true);
     const emailed = !(sent instanceof Response) && sent.emailed === true;
@@ -291,18 +297,21 @@ export function registerFamilyRoutes(app: App) {
     if (!mine && !isAdmin(c) && member.status !== "pending") return err(c, 403, "Only the traveler who added them can remove them");
     const action = member.status === "pending" && !mine ? "declined" : "removed";
     // Access ends first: the invitation is withdrawn and the membership removed (by account once they have one), then the list is changed.
+    const email = await emailOf(member);
     if (member.status === "active") {
       if (member.user_id) await revokeFollowerAccessById(c.env, currentTrip()!.id, member.user_id);
-      else await revokeFollowerAccess(c.env, currentTrip()!.id, await emailOf(member));
+      else await revokeFollowerAccess(c.env, currentTrip()!.id, email);
       await reloadRoster(c.env);
     }
-    // Only if they are still in the status we read; the event follows only when the row is really gone.
+    // Only if they are still in the status, and at the address or account, we read (whose access was just ended); the event follows only when the row is really gone.
     const gone = { sql: "NOT EXISTS (SELECT 1 FROM family_members WHERE id=?)", binds: [id] };
     const res = await tripData().batch([
-      tripData().prepare("DELETE FROM family_members WHERE id=? AND status=?").bind(id, member.status),
+      tripData().prepare("DELETE FROM family_members WHERE id=? AND status=? AND user_id IS ? AND invitee_email IS ?").bind(id, member.status, member.user_id, member.invitee_email),
       familyEvent(tripData(), member, action, me, undefined, gone),
     ]);
     if (!res[0].meta.changes) return err(c, 409, "It changed while you were looking. Reload and try again.");
+    // Again, now that the record is gone: a link being made meanwhile either finds no approval (`still`) or ends here.
+    if (member.status === "active") await revokeFollowerAccess(c.env, currentTrip()!.id, email);
     return c.json({ ok: true });
   });
 }

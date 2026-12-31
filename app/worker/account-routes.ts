@@ -35,9 +35,12 @@ import {
   type UserRow,
   ensureRoster,
   pendingInvitationByToken,
+  INVITED_BY_OWNER,
+  refusedByRule,
   saveAccountLang,
   type Accepted,
 } from "./accounts";
+import { tripSettings } from "../src/shared/trip-settings";
 import { identityOf } from "./auth";
 import { ecbCurrencies } from "./fx";
 import { addFile, discardFile, noteParam, readResourceFile, refuseFile } from "./resources";
@@ -510,7 +513,12 @@ export function registerMembershipRoutes(app: App) {
   app.post("/trip/invitations", async (c) => {
     const [body, bad] = await parse(c, inviteBody);
     if (bad) return bad;
-    const r = await sendInvitation(c, { email: body.email, role: body.role, name: body.name, lang: body.lang ?? "en" });
+    // A follower a traveler adds goes through the follower list, where another traveler approves them (worker/family.ts). This route only
+    // sends such an invitation again: to someone approved, or one that is already waiting. It is never the way round the approval.
+    const needsApproval = body.role === "follower" && !isOwner(c) && tripSettings().followerApproval !== "none";
+    const approved = async () => !!(await tripData().prepare("SELECT 1 AS ok FROM family_members WHERE invitee_email=? AND status='active'").bind(body.email).first());
+    const again = needsApproval ? ((await approved()) ? { still: approved } : { onlyAgain: true }) : {};
+    const r = await sendInvitation(c, { email: body.email, role: body.role, name: body.name, lang: body.lang ?? "en", ...again });
     return r;
   });
 
@@ -536,6 +544,10 @@ export interface InviteRequest {
   send?: boolean;
   /** Who the invitation is from, when that is not the caller: a second traveler's approval invites on behalf of whoever added the person. */
   by?: { userId: string; name: string };
+  /** Only in place of a follower's invitation that is waiting now (`InvitationRule`). */
+  onlyAgain?: boolean;
+  /** Does what allowed it still hold? (`InvitationRule`) */
+  still?: () => Promise<boolean>;
 }
 export type Issued =
   | { ok: true; id: string; link: string; expires_at: string; email: string; role: TripRole; name: string; emailed: boolean }
@@ -553,6 +565,11 @@ export async function issueInvitation(c: Ctx, req: InviteRequest): Promise<Issue
   const inviter = { inviterId: c.get("userId"), inviterName: c.get("user"), inviterIsOwner: isOwner(c) };
   return issueInvitationFor(c.env, new URL(c.req.url), { tripId: trip.id, tripName: trip.settings.name, origin, ...inviter }, req);
 }
+
+const RULE_REFUSALS = {
+  owner_invited: { ok: false, status: 409, error: INVITED_BY_OWNER },
+  not_waiting: { ok: false, status: 403, error: "Another traveler has to approve a follower first. Add them to the follower list." },
+} as const satisfies Record<string, Issued>;
 
 /** Who sends an invitation, to which trip, and where its link points: what `issueInvitationFor` needs besides the request. */
 export interface InviteScope {
@@ -572,11 +589,17 @@ export interface InviteScope {
 export async function issueInvitationFor(env: Env, mailUrl: URL, scope: InviteScope, req: InviteRequest): Promise<Issued> {
   if (req.role !== "follower" && !scope.inviterIsOwner) return { ok: false, status: 403, error: "Only an owner can invite a traveler or another owner" };
   const t = Date.now();
+  // Refused before it counts against anyone's limit; the same rule holds again in the write itself (`createInvitation`).
+  const rule = { keepOwners: !scope.inviterIsOwner, onlyAgain: req.onlyAgain, still: req.still };
+  const refused = await refusedByRule(env, scope.tripId, req.email, rule, t);
+  if (refused) return RULE_REFUSALS[refused];
   const byOk = await withinRateLimit(env.DB, `invite:by:${scope.inviterId}`, INVITE_LIMITS.perInviter, t, HOUR);
   const toOk = await withinRateLimit(env.DB, `invite:to:${await hashEmail(req.email)}`, INVITE_LIMITS.perRecipient, t, HOUR);
   if (!byOk || !toOk) return { ok: false, status: 429, error: "Too many invitations. Try again later." };
   const by = req.by ?? { userId: scope.inviterId, name: scope.inviterName };
-  const made = await createInvitation(env, { tripId: scope.tripId, email: req.email, role: req.role, displayName: req.name, invitedBy: by.userId }, t);
+  const made = await createInvitation(env, { tripId: scope.tripId, email: req.email, role: req.role, displayName: req.name, invitedBy: by.userId }, t, rule);
+  if (!made.ok && (made.reason === "owner_invited" || made.reason === "not_waiting")) return RULE_REFUSALS[made.reason];
+  if (!made.ok && made.reason === "changed") return { ok: false, status: 409, error: "It changed while you were looking. Reload and try again." };
   if (!made.ok) return { ok: false, status: 409, error: made.reason === "already_member" ? "That person is already on the trip" : "That name is already taken on this trip", already_member: made.reason === "already_member" };
   const link = `${scope.origin}/invite/${made.token}`;
   const result = { id: made.id, link, expires_at: made.expiresAt, email: normalizeEmail(req.email), role: req.role, name: req.name };

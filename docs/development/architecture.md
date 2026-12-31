@@ -109,7 +109,8 @@ A trip has one **own currency** (its base: `money.localCurrency`). Every stored 
 ## 5. Sign-in, permissions and roles
 
 - **Better Auth** runs inside the Worker with its tables in the shared database (it uses the D1 binding directly; no Drizzle). Method: an emailed six-digit code (the email-OTP plugin). No magic links, and no Google, Apple or passkey sign-in is built. Confirmed by a trial on 2026-12-04 with Better Auth 1.7.29.
-- The session cookie is set for the parent domain (`__Secure-` prefix, `HttpOnly`, `Secure`, `SameSite=Lax`), so one sign-in covers the portal and every trip address. Requests from origins outside the domain are refused.
+- The session cookie is set for the parent domain (`__Secure-` prefix, `HttpOnly`, `Secure`, `SameSite=Lax`), so one sign-in covers the portal and every trip address. A change (anything but GET, HEAD or OPTIONS) is refused when the browser says another origin sent it, a sibling address under the same domain included (`app/worker/same-origin.ts`, on both `/api` apps ahead of every route); so no GET may change anything.
+- A deployed address answers over https only: plain http is sent to https (a change over it is refused), and every https answer carries HSTS for that hostname alone (`app/worker/headers.ts`).
 - **Invitation only.** An account is created only by accepting an invitation to a trip, or by a platform admin. The rule sits on account creation itself and refuses without a pending invitation; before that, no code is sent to an address that has neither an account nor an invitation, and the reply is the same either way.
 - A code is six digits, lasts 5 minutes, allows 3 attempts and works once. Rate limiting is kept in the shared database (memory is per isolate on Workers) and is per client address, and code requests have a per-email cap as well (5 an hour, `CODE_CAP` in `worker/auth-instance.ts`).
 - With Cloudflare Access removed, a Cloudflare Turnstile check guards the code request (decided 2026-12-06, `worker/turnstile.ts`): the page sends the widget's token, and the Worker checks it with Cloudflare before Better Auth runs, so a refused request writes nothing and sends nothing. It fails closed when Cloudflare cannot answer, and is off until both keys are set (`docs/hosting/deploy-pipeline.md` section 4e).
@@ -137,7 +138,7 @@ A trip has one **own currency** (its base: `money.localCurrency`). Every stored 
 | Traveler | Full plan, bookings, budget, spend; suggest ideas, answer proposals, edit days, invite followers |
 | Follower | Reads the published plan and journal, reacts and replies; never sees bookings, budget or prices |
 
-Inviting: an owner or traveler enters an email and a role; the Worker saves an invitation (expires in 7 days) and emails a link; the guest signs in or confirms the email with a code, which creates the account; the membership is added. Whether a second traveler must approve each follower is a per-trip setting.
+Inviting: an owner or traveler enters an email and a role; the Worker saves an invitation (expires in 7 days) and emails a link; the guest signs in or confirms the email with a code, which creates the account; the membership is added. Whether a second traveler must approve each follower is a per-trip setting, and every way of inviting one keeps it. An owner's waiting invitation is replaced only by an owner.
 
 ## 6. The plan in the database
 

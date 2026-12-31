@@ -41,6 +41,7 @@ import { registerPlanRoutes } from "./plan/routes";
 import { registerTranslatedRoutes } from "./plan/translated";
 import { registerProposalRoutes } from "./proposals";
 import { previewGuard } from "./preview";
+import { sameOriginWrites } from "./same-origin";
 import { archiveGuard } from "./trip-life-guard";
 import { registerQuoteRoutes } from "./quotes";
 import { mutationLimit, } from "./ratelimit";
@@ -94,17 +95,18 @@ app.onError((e, c) => {
 // two of them is open to the ones above it only):
 //   1. route matcher: names the matched route for the log line, before anything can refuse the request.
 //   2. dev clock: the local preview's chosen day, so everything after it sees the same "today".
-//   3. preview guard: first of the guards, ahead of every token and sign-in check: nothing, not even triage, changes data from a preview.
-//   4. archive guard: an archived trip takes no ordinary write, from anyone, triage included; the few routes it leaves open
+//   3. same-origin writes: a change sent by a page on another address, a sibling under the cookie's domain included, goes no further.
+//   4. preview guard: ahead of every token and sign-in check: nothing, not even triage, changes data from a preview.
+//   5. archive guard: an archived trip takes no ordinary write, from anyone, triage included; the few routes it leaves open
 //      (sign-in, the account's language, `/api/me/prefs`, logs, feedback, `/api/admin/`) are listed in worker/trip-life-guard.ts.
-//   5. open routes (health, sign-in, dev, feedback, look images, portal lists, address proof): answer on every hostname, before membership.
-//   6. triage token on /triage/*: a bearer token (the operator's, or a run token for this trip), not a signed-in account.
-//   7. platform-admin gate on /admin/*: its own gate; membership skips /api/admin/.
-//   8. membership (`userAuth`): the signed-in account must belong to THIS trip. Cloudflare Access is no longer in front of the API.
+//   6. open routes (health, sign-in, dev, feedback, look images, portal lists, address proof): answer on every hostname, before membership.
+//   7. triage token on /triage/*: a bearer token (the operator's, or a run token for this trip), not a signed-in account.
+//   8. platform-admin gate on /admin/*: its own gate; membership skips /api/admin/.
+//   9. membership (`userAuth`): the signed-in account must belong to THIS trip. Cloudflare Access is no longer in front of the API.
 //      It lets /triage/*, /admin/* and the open sign-in paths through without a member (its OPEN_API list, worker/auth.ts).
-//   9. change rate limit (`mutationLimit`): counts each POST, PATCH, PUT and DELETE against the member's email, or against ONE shared
+//   10. change rate limit (`mutationLimit`): counts each POST, PATCH, PUT and DELETE against the member's email, or against ONE shared
 //      "triage" bucket for every /triage/* request, which has no member; only /api/events and /api/logs have limits of their own.
-//   10. write idempotency (`writeIdempotency`): reads no member. It refuses an x-idempotency-key on a route that is not an
+//   11. write idempotency (`writeIdempotency`): reads no member. It refuses an x-idempotency-key on a route that is not an
 //      `operation()`; it skips /triage/*. The replay of a first answer is not here: it is done by each route's own `operation()`
 //      middleware (worker/idempotency.ts), which also skips /triage/*, so a triage write is never replayed.
 //   Then the trip's routes.
@@ -118,7 +120,9 @@ app.use("*", async (c, next) => {
 
 // The local preview's chosen day (worker/dev-routes.ts): read from a cookie only where worker/dev.ts allows, cleared on every other request.
 app.use("*", devClock);
-// First of all, ahead of both token and Access checks: nothing, not even triage, may change data from a preview.
+// A write a browser sent from another origin is refused before anything else looks at it (worker/same-origin.ts).
+app.use("*", sameOriginWrites);
+// Ahead of both token and Access checks: nothing, not even triage, may change data from a preview.
 app.use("*", previewGuard);
 // Then: an archived trip takes no write at all, from anyone (roadmap U.5c). THE one place this is decided (worker/trip-life-guard.ts).
 app.use("*", archiveGuard);
@@ -207,6 +211,7 @@ portalApp.use("*", async (c, next) => {
   setRoute(handler?.path ?? "/api/*");
   await next();
 });
+portalApp.use("*", sameOriginWrites);
 portalApp.use("*", previewGuard);
 portalApp.get("/health", health);
 registerSignInRoutes(portalApp);
