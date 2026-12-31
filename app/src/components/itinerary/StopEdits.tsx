@@ -15,7 +15,7 @@
  * kept offline, Undo in the toast. Nothing renders for family, in a preview, or on a day outside the edit window.
  */
 import clsx from "clsx";
-import { MoreHorizontal, PencilLine, Plus, Undo2 } from "lucide-react";
+import { MoreHorizontal, PencilLine, Plus, SkipForward, Undo2 } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { editHref } from "@/lib/plan-links";
@@ -369,7 +369,7 @@ export function StopChangeMenu({ view: v, date, className, noSkip = false, row }
         <span className={clsx("flex flex-wrap items-center gap-1", className)}>
           {canSkip && !noSkip && (
             <button type="button" className="btn btn-ghost btn-sm min-h-11" onClick={() => didntGo(v)} aria-label={t.itinerary.inPlace.didntGoTo(v.name)}>
-              {t.itinerary.inPlace.didntGo}
+              <SkipForward size={14} aria-hidden /> {t.itinerary.inPlace.didntGo}
             </button>
           )}
           {canUndoSkip && !noSkip && (
