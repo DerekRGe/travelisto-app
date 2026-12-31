@@ -128,6 +128,8 @@ export interface InvitationRow {
   revoked_at: string | null;
 }
 const PENDING = "accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?";
+/** `revoked_at` of an invitation still being made: it counts as ended everywhere until `createInvitation` opens it, and stays so if that never happens. */
+const HELD = "held";
 
 /** Is there an invitation waiting for this address, to any trip? (The rule an account's creation rests on.) */
 export async function hasPendingInvitation(env: Pick<Env, "DB">, email: string, t = Date.now()): Promise<boolean> {
@@ -136,11 +138,13 @@ export async function hasPendingInvitation(env: Pick<Env, "DB">, email: string, 
 }
 
 export type NewInvitation = { tripId: string; email: string; role: TripRole; displayName: string; invitedBy: string | null };
-export type CreatedInvitation = { ok: true; id: string; token: string; expiresAt: string } | { ok: false; reason: "already_member" | "name_taken" | "owner_invited" | "not_waiting" };
+export type CreatedInvitation = { ok: true; id: string; token: string; expiresAt: string } | { ok: false; reason: "already_member" | "name_taken" | "owner_invited" | "not_waiting" | "changed" };
 /** What must hold, in the transaction that writes, for an invitation a traveler sends: `keepOwners`, no traveler or owner invitation is waiting for the address; `onlyAgain`, a follower's is (it is sent again, never a first time). */
 export interface InvitationRule {
   keepOwners?: boolean;
   onlyAgain?: boolean;
+  /** Does what allowed the invitation still hold? Asked while nobody can use the link; if it says no, or fails, nobody ever can. */
+  still?: () => Promise<boolean>;
 }
 
 /**
@@ -158,28 +162,36 @@ export async function createInvitation(env: Pick<Env, "DB">, input: NewInvitatio
   const token = newInvitationToken();
   const id = `inv-${b64url(crypto.getRandomValues(new Uint8Array(9)))}`;
   const expiresAt = nowIso(t + INVITATION_DAYS * 86_400_000);
-  // The rule and the write are one transaction: the new row is written only while the rule holds, and the older ones end only if it was.
-  const mine = "FROM invitations WHERE trip_id=? AND email=?";
+  // Written as HELD (nobody can see, open or accept it), then opened in one transaction with the rules and with ending the older ones. In
+  // between comes `still`, the approval in the trip's own database, which no transaction here can include. Whoever ends an approval changes
+  // it first and then ends the address's links, held ones too (`revokeFollowerAccess`): so either `still` says no, or the link is ended.
+  const mine = "FROM invitations i WHERE i.trip_id=? AND i.email=?";
+  const waiting = "i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > ?";
   const rules = [
-    ...(rule.keepOwners ? [`NOT EXISTS (SELECT 1 ${mine} AND role<>'follower' AND ${PENDING})`] : []),
-    ...(rule.onlyAgain ? [`EXISTS (SELECT 1 ${mine} AND role='follower' AND ${PENDING})`] : []),
+    ...(rule.keepOwners ? [`NOT EXISTS (SELECT 1 ${mine} AND i.role<>'follower' AND ${waiting})`] : []),
+    ...(rule.onlyAgain ? [`EXISTS (SELECT 1 ${mine} AND i.role='follower' AND ${waiting})`] : []),
   ];
-  const [added] = await env.DB.batch([
-    env.DB.prepare(`INSERT INTO invitations (id,trip_id,email,role,display_name,invited_by,token_hash,created_at,expires_at) SELECT ?,?,?,?,?,?,?,?,?${rules.length ? ` WHERE ${rules.join(" AND ")}` : ""}`).bind(
-      id,
-      input.tripId,
-      email,
-      input.role,
-      input.displayName,
-      input.invitedBy,
-      await hashToken(token),
-      at,
-      expiresAt,
-      ...rules.flatMap(() => [input.tripId, email, at]),
-    ),
-    env.DB.prepare(`UPDATE invitations SET revoked_at=? WHERE trip_id=? AND email=? AND id<>? AND ${PENDING} AND EXISTS (SELECT 1 FROM invitations n WHERE n.id=?)`).bind(at, input.tripId, email, id, at, id),
-  ]);
-  if (!added.meta.changes) return { ok: false, reason: (await refusedByRule(env, input.tripId, email, rule, t)) ?? "not_waiting" };
+  const hold = env.DB.prepare("INSERT INTO invitations (id,trip_id,email,role,display_name,invited_by,token_hash,created_at,expires_at,revoked_at) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(
+    id,
+    input.tripId,
+    email,
+    input.role,
+    input.displayName,
+    input.invitedBy,
+    await hashToken(token),
+    at,
+    expiresAt,
+    HELD,
+  );
+  const open = env.DB.prepare(`UPDATE invitations SET revoked_at=NULL WHERE id=? AND revoked_at=?${rules.map((r) => ` AND ${r}`).join("")}`).bind(id, HELD, ...rules.flatMap(() => [input.tripId, email, at]));
+  const endOlder = env.DB.prepare(`UPDATE invitations SET revoked_at=? WHERE trip_id=? AND email=? AND id<>? AND ${PENDING} AND EXISTS (SELECT 1 FROM invitations n WHERE n.id=? AND n.revoked_at IS NULL)`).bind(at, input.tripId, email, id, at, id);
+  let opened: D1Result;
+  if (rule.still) {
+    await hold.run();
+    if (!(await rule.still())) return { ok: false, reason: "changed" };
+    [opened] = await env.DB.batch([open, endOlder]);
+  } else [, opened] = await env.DB.batch([hold, open, endOlder]);
+  if (!opened.meta.changes) return { ok: false, reason: (await refusedByRule(env, input.tripId, email, rule, t)) ?? "changed" };
   return { ok: true, id, token, expiresAt };
 }
 
@@ -366,28 +378,12 @@ export async function removeMember(env: Pick<Env, "DB">, tripId: string, userId:
  * End a follower's way in by address: withdraw any pending invitation to this trip and remove their membership if they
  * have joined. Used when a person is removed from the follower list, or their address changes. One batch.
  */
-export async function revokeFollowerAccess(env: Pick<Env, "DB">, tripId: string, email: string, t = Date.now(), madeBy = nowIso(t)): Promise<void> {
+export async function revokeFollowerAccess(env: Pick<Env, "DB">, tripId: string, email: string, t = Date.now()): Promise<void> {
   const at = nowIso(t);
   const e = normalizeEmail(email);
   await env.DB.batch([
-    env.DB.prepare(`UPDATE invitations SET revoked_at=? WHERE trip_id=? AND email=? AND role='follower' AND created_at<=? AND ${PENDING}`).bind(at, tripId, e, madeBy, at),
-    // Someone who came back through an invitation made after `madeBy` stays.
-    env.DB.prepare(
-      `UPDATE trip_members SET left_at=? WHERE trip_id=? AND role='follower' AND left_at IS NULL AND user_id IN (SELECT id FROM "user" WHERE email=?)
-         AND NOT EXISTS (SELECT 1 FROM invitations WHERE trip_id=? AND email=? AND created_at>? AND accepted_at IS NOT NULL)`,
-    ).bind(at, tripId, e, tripId, e, madeBy),
-  ]);
-}
-
-/** Take back one follower's invitation whose approval ended while it was being made: the link, and the membership if it was already accepted. */
-export async function undoFollowerInvitation(env: Pick<Env, "DB">, tripId: string, id: string, t = Date.now()): Promise<void> {
-  const at = nowIso(t);
-  await env.DB.batch([
-    env.DB.prepare("UPDATE invitations SET revoked_at=? WHERE id=? AND trip_id=?").bind(at, id, tripId),
-    env.DB.prepare(
-      `UPDATE trip_members SET left_at=? WHERE trip_id=? AND role='follower' AND left_at IS NULL
-         AND user_id IN (SELECT u.id FROM "user" u JOIN invitations i ON i.email=u.email WHERE i.id=? AND i.accepted_at IS NOT NULL)`,
-    ).bind(at, tripId, id),
+    env.DB.prepare(`UPDATE invitations SET revoked_at=? WHERE trip_id=? AND email=? AND role='follower' AND (revoked_at=? OR (${PENDING}))`).bind(at, tripId, e, HELD, at),
+    env.DB.prepare(`UPDATE trip_members SET left_at=? WHERE trip_id=? AND role='follower' AND left_at IS NULL AND user_id IN (SELECT id FROM "user" WHERE email=?)`).bind(at, tripId, e),
   ]);
 }
 

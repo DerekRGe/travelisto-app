@@ -236,7 +236,6 @@ export function registerFamilyRoutes(app: App) {
       else await revokeFollowerAccess(c.env, tripId, current.email);
       await reloadRoster(c.env);
     }
-    let ended = t;
     // Written only if the record is still as we read it.
     const applied = { sql: "EXISTS (SELECT 1 FROM family_members WHERE id=? AND updated_at=?)", binds: [id, t] };
     const next: FamilyRow = emailChanged
@@ -255,13 +254,12 @@ export function registerFamilyRoutes(app: App) {
           .bind(next.user_id, next.invitee_email, next.invitee_name, next.status, next.approved_by_id, next.approved_at, t, id, member.status, member.user_id, member.invitee_email),
         familyEvent(tripData(), member.user_id ? member : next, "edited", me, detail, applied),
       ]);
-      ended = now();
       if (!res[0].meta.changes) return err(c, 409, "It changed while you were looking. Reload and try again.");
     } catch (e) {
       if (/UNIQUE/i.test(String(e))) return err(c, 409, "That email is already on the family list");
       throw e;
     }
-    if (emailChanged && member.status === "active") await revokeFollowerAccess(c.env, tripId, current.email, Date.now(), ended); // again: a link made meanwhile (see the removal below)
+    if (emailChanged && member.status === "active") await revokeFollowerAccess(c.env, tripId, current.email); // again: a link made meanwhile (see the removal below)
     return c.json(familyOut((await getRecord(tripData(), id)) ?? next));
   });
 
@@ -311,10 +309,9 @@ export function registerFamilyRoutes(app: App) {
       tripData().prepare("DELETE FROM family_members WHERE id=? AND status=?").bind(id, member.status),
       familyEvent(tripData(), member, action, me, undefined, gone),
     ]);
-    const ended = now();
     if (!res[0].meta.changes) return err(c, 409, "It changed while you were looking. Reload and try again.");
-    // Again, now that the record is gone: a link made up to now ends here, and one made later finds no approval (`still`) or has one of its own.
-    if (member.status === "active") await revokeFollowerAccess(c.env, currentTrip()!.id, email, Date.now(), ended);
+    // Again, now that the record is gone: a link being made meanwhile either finds no approval (`still`) or ends here.
+    if (member.status === "active") await revokeFollowerAccess(c.env, currentTrip()!.id, email);
     return c.json({ ok: true });
   });
 }

@@ -37,7 +37,6 @@ import {
   pendingInvitationByToken,
   INVITED_BY_OWNER,
   refusedByRule,
-  undoFollowerInvitation,
   saveAccountLang,
   type Accepted,
 } from "./accounts";
@@ -547,7 +546,7 @@ export interface InviteRequest {
   by?: { userId: string; name: string };
   /** Only in place of a follower's invitation that is waiting now (`InvitationRule`). */
   onlyAgain?: boolean;
-  /** Asked once the link exists and before it is sent: does what allowed it still hold? If not, the link is ended (the approval is in the trip's own database, so it cannot be in the same transaction). */
+  /** Does what allowed it still hold? (`InvitationRule`) */
   still?: () => Promise<boolean>;
 }
 export type Issued =
@@ -591,7 +590,7 @@ export async function issueInvitationFor(env: Env, mailUrl: URL, scope: InviteSc
   if (req.role !== "follower" && !scope.inviterIsOwner) return { ok: false, status: 403, error: "Only an owner can invite a traveler or another owner" };
   const t = Date.now();
   // Refused before it counts against anyone's limit; the same rule holds again in the write itself (`createInvitation`).
-  const rule = { keepOwners: !scope.inviterIsOwner, onlyAgain: req.onlyAgain };
+  const rule = { keepOwners: !scope.inviterIsOwner, onlyAgain: req.onlyAgain, still: req.still };
   const refused = await refusedByRule(env, scope.tripId, req.email, rule, t);
   if (refused) return RULE_REFUSALS[refused];
   const byOk = await withinRateLimit(env.DB, `invite:by:${scope.inviterId}`, INVITE_LIMITS.perInviter, t, HOUR);
@@ -600,11 +599,7 @@ export async function issueInvitationFor(env: Env, mailUrl: URL, scope: InviteSc
   const by = req.by ?? { userId: scope.inviterId, name: scope.inviterName };
   const made = await createInvitation(env, { tripId: scope.tripId, email: req.email, role: req.role, displayName: req.name, invitedBy: by.userId }, t, rule);
   if (!made.ok && (made.reason === "owner_invited" || made.reason === "not_waiting")) return RULE_REFUSALS[made.reason];
-  // An approval that cannot be read counts as ended: the link never outlives the doubt.
-  if (made.ok && req.still && !(await req.still().catch((e) => (log.warn("db.read_degraded", { part: "followers" }, { err: e }), false)))) {
-    await undoFollowerInvitation(env, scope.tripId, made.id);
-    return { ok: false, status: 409, error: "It changed while you were looking. Reload and try again." };
-  }
+  if (!made.ok && made.reason === "changed") return { ok: false, status: 409, error: "It changed while you were looking. Reload and try again." };
   if (!made.ok) return { ok: false, status: 409, error: made.reason === "already_member" ? "That person is already on the trip" : "That name is already taken on this trip", already_member: made.reason === "already_member" };
   const link = `${scope.origin}/invite/${made.token}`;
   const result = { id: made.id, link, expires_at: made.expiresAt, email: normalizeEmail(req.email), role: req.role, name: req.name };
