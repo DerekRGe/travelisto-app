@@ -57,9 +57,11 @@ function itemOf(line: Line): ExploreAddedItem | null {
  * publish cannot land between the two reads and leave a reader with the new list (the option gone from it, now the plan's) under the
  * old publish time, which is what tells an open page to read the plan again (src/lib/content.ts).
  */
-export const exploreAddedRead = (db: D1Database): Read<{ explore_added: ExploreAdded[] }> => ({
-  stmts: [db.prepare(LINES)],
-  out: ([lines]) => ({ explore_added: addedIn(lines as unknown as Line[]) }),
+export const exploreAddedRead = (db: D1Database): Read<{ explore_added: ExploreAdded[]; plan_published_at?: string | null }> => ({
+  // The publish time is read with the list, always in one batch, and that is the one served: a publish between two reads would otherwise pair
+  // the old list with the new time, and an open page would not know to read the plan again.
+  stmts: [db.prepare(LINES), db.prepare("SELECT published_at FROM plan_versions ORDER BY version DESC LIMIT 1")],
+  out: ([lines, version]) => ({ explore_added: addedIn(lines as unknown as Line[]), plan_published_at: (version[0]?.published_at as string | undefined) ?? null }),
   // Quiet: it fails ahead of migration 0099.
   failed: () => ({ explore_added: [] }),
 });

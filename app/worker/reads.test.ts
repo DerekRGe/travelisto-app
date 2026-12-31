@@ -1,6 +1,7 @@
 /** Parts read together: one call when all is well, and one part's fault stays its own (worker/reads.ts). */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type Read, readTogether } from "./reads";
+import { fixtureSettings } from "../src/test/trip-settings";
 import { createHarness, type Harness } from "./test-harness";
 
 let h: Harness;
@@ -29,6 +30,13 @@ describe("readTogether", () => {
   it("a part that cannot be read stands in for itself only; the others are read", async () => {
     const none: Read<unknown> = { stmts: [], out: (rows) => rows };
     expect(await readTogether(h.tripDb, { a: one("1"), bad: broken(() => "empty"), none, z: one("5") })).toEqual({ a: 1, bad: "empty", none: [], z: 5 });
+  });
+
+  it("the parts that must be there stay in one batch when another part breaks the first: lists that belong together are from one moment", async () => {
+    const { calls, db } = counted();
+    const soft: Read<unknown> = { ...one("7"), failed: () => "empty" };
+    expect(await readTogether(db, { active: one("1"), bad: broken(() => "empty"), soft, closed: one("2"), refunds: one("3") })).toEqual({ active: 1, bad: "empty", soft: 7, closed: 2, refunds: 3 });
+    expect(calls).toEqual([5, 3, 1, 1]);
   });
 
   it("a part with nothing to stand in for it fails the whole answer", async () => {
@@ -61,6 +69,22 @@ describe("the routes that read together", () => {
     });
     const lines = await h.db.prepare("SELECT fields FROM log_lines WHERE event='db.read_degraded'").all<{ fields: string }>();
     expect(lines.results.map((l) => JSON.parse(l.fields).part)).toEqual(["item_owners"]);
+  });
+
+  it("/api/state gets over a fault that has passed by the second try, and says it took more calls", async () => {
+    h.failD1(/FROM expenses ORDER BY/);
+    expect((await h.call("GET", "/api/state", undefined, ALEX)).status).toBe(200);
+    const lines = await h.db.prepare("SELECT event FROM log_lines WHERE event LIKE 'db.%'").all<{ event: string }>();
+    expect(lines.results.map((l) => l.event)).toEqual(["db.batch_split"]);
+  });
+
+  it("/api/state gives the newest rates kept for the trip's own currency, not newer ones for a currency it had before", async () => {
+    const base = fixtureSettings().money.localCurrency;
+    const add = (date: string, of: string) => h.tripDb.prepare("INSERT OR REPLACE INTO fx_days (date,rate_date,rates,source,fetched_at) VALUES (?,?,?,'test','2027-01-01T00:00:00.000Z')").bind(date, date, JSON.stringify({ _base: of, EUR: 0.5 })).run();
+    await add("2099-01-01", base);
+    await add("2099-01-02", base);
+    await add("2099-01-03", "XXX");
+    expect((await h.call("GET", "/api/state", undefined, ALEX)).json.fx_latest.date).toBe("2099-01-02");
   });
 
   it("/api/state fails when a list it must not guess at cannot be read", async () => {

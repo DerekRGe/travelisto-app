@@ -269,7 +269,7 @@ describe("requests", () => {
   });
 
   it("a 500 carries its request id in the body and the header, and is kept in D1", async () => {
-    h.failD1(/FROM backlog/);
+    for (let i = 0; i < 2; i++) h.failD1(/FROM backlog/); // the call, and its second try (worker/reads.ts)
     const res = await h.call("GET", "/api/state", undefined, { as: "blair@example.com" });
     expect(res.status).toBe(500);
     expect(res.json).toEqual({ error: "Internal error", request_id: res.headers.get("x-request-id") });
@@ -463,7 +463,7 @@ describe("POST /api/logs and reading logs", () => {
   });
 
   it("only the triage token reads logs", async () => {
-    h.failD1(/FROM backlog/);
+    for (let i = 0; i < 2; i++) h.failD1(/FROM backlog/); // the call, and its second try (worker/reads.ts)
     const failed = await h.call("GET", "/api/state", undefined, { as: "blair@example.com" });
     const ref = String(failed.headers.get("x-request-id")).slice(0, 8);
     expect((await h.call("GET", "/api/triage/logs", undefined, { as: "alex@example.com" })).status).toBe(401);

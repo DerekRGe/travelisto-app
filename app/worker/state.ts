@@ -110,7 +110,7 @@ export function registerStateRoutes(app: App) {
         // The email body never goes to the browser: only triage reads it.
         emails: rows("SELECT id,user_id,subject,attachments,received_at,synced_at,result,target_id,finished_by_hand FROM inbound_emails ORDER BY received_at DESC"),
         attachments: rows(ATTACHMENT_COLS + " ORDER BY created_at DESC"),
-        // When the current plan version was published: an open page with an older copy reads the plan again (src/lib/content.ts).
+        // When the current plan version was published: an open page with an older copy reads the plan again (src/lib/content.ts). Used only when `added` cannot be read.
         published: rows("SELECT published_at FROM plan_versions ORDER BY version DESC LIMIT 1"),
         proposals: { ...proposalRecordsRead(db), failed: () => [] }, // fails soft ahead of migration 0034
         triage: triageStatusRead(c.env, db),
@@ -164,7 +164,7 @@ export function registerStateRoutes(app: App) {
       emails: read.emails.map(emailOut),
       attachments: read.attachments.map(attachmentOut),
       triage: { ...read.triage, bookings_email },
-      plan_published_at: (read.published[0]?.published_at as string | undefined) ?? null,
+      plan_published_at: read.added.plan_published_at !== undefined ? read.added.plan_published_at : ((read.published[0]?.published_at as string | undefined) ?? null),
       fx_latest: read.fx_latest,
     };
     return c.json(state);

@@ -646,7 +646,8 @@ describe("scheduled exchange-rate backfill", () => {
 
 describe("database faults are reported, never shown as empty data", () => {
   it("answers /api/state with a 500 instead of empty lists when a table can't be read", async () => {
-    h.failD1(/FROM expenses ORDER BY/);
+    // Twice: the reads are sent as one call, and the ones that must be there once more by themselves (worker/reads.ts).
+    for (let i = 0; i < 2; i++) h.failD1(/FROM expenses ORDER BY/);
     const res = await h.call("GET", "/api/state");
     expect(res.status).toBe(500);
     expect((await h.call("GET", "/api/state")).status).toBe(200);
