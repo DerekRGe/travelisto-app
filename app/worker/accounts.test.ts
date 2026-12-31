@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { inviteSql, newToken } from "../scripts/account-admin";
 import { readTripSettings } from "../scripts/content-root";
+import { pendingInvitationsForEmail } from "./accounts";
 import { resendStub, type Sent } from "./test-browser";
 import { createHarness, type Harness } from "./test-harness";
 
@@ -148,6 +149,9 @@ describe("who may invite", () => {
     const r = await interleaved(
       async () => {
         const held = await h.db.prepare("SELECT id FROM invitations WHERE email='f@example.com' AND revoked_at='held'").first<{ id: string }>();
+        const listed = (await h.call("GET", "/api/trip/invitations", undefined, ALEX)).json.invitations;
+        expect(listed.map((i: { id: string }) => i.id)).not.toContain(held!.id);
+        expect(await pendingInvitationsForEmail(h.env, "f@example.com")).toEqual([]);
         expect((await h.call("POST", `/api/portal/invitations/${held!.id}/accept`, {}, { as: "f@example.com" })).status).toBeGreaterThanOrEqual(400);
         expect((await h.call("GET", "/api/me", undefined, { as: "f@example.com" })).status).toBe(403);
         await h.tripDb.prepare("DELETE FROM family_members WHERE id=?").bind(id).run();

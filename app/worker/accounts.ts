@@ -313,7 +313,7 @@ export interface InvitationView {
 export async function listInvitations(env: Pick<Env, "DB">, tripId: string, t = Date.now()): Promise<InvitationView[]> {
   const { results } = await env.DB.prepare(
     `SELECT i.*, (SELECT display_name FROM trip_members m WHERE m.trip_id=i.trip_id AND m.user_id=i.invited_by) AS inviter
-       FROM invitations i WHERE i.trip_id=? ORDER BY i.created_at DESC LIMIT 200`,
+       FROM invitations i WHERE i.trip_id=? AND i.revoked_at IS NOT '${HELD}' ORDER BY i.created_at DESC LIMIT 200`,
   )
     .bind(tripId)
     .all<InvitationRow & { inviter: string | null }>();

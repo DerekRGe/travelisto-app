@@ -303,10 +303,10 @@ export function registerFamilyRoutes(app: App) {
       else await revokeFollowerAccess(c.env, currentTrip()!.id, email);
       await reloadRoster(c.env);
     }
-    // Only if they are still in the status we read; the event follows only when the row is really gone.
+    // Only if they are still in the status, and at the address or account, we read (whose access was just ended); the event follows only when the row is really gone.
     const gone = { sql: "NOT EXISTS (SELECT 1 FROM family_members WHERE id=?)", binds: [id] };
     const res = await tripData().batch([
-      tripData().prepare("DELETE FROM family_members WHERE id=? AND status=?").bind(id, member.status),
+      tripData().prepare("DELETE FROM family_members WHERE id=? AND status=? AND user_id IS ? AND invitee_email IS ?").bind(id, member.status, member.user_id, member.invitee_email),
       familyEvent(tripData(), member, action, me, undefined, gone),
     ]);
     if (!res[0].meta.changes) return err(c, 409, "It changed while you were looking. Reload and try again.");

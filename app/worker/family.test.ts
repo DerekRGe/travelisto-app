@@ -240,6 +240,36 @@ describe("adding family members", () => {
     expect(fam.json.events.map((e: { action: string }) => e.action)).toEqual(expect.arrayContaining(["added", "approved", "removed", "declined"]));
   });
 
+  it("a removal that began before the address changed and was approved again removes nobody", async () => {
+    const id = await addAndApprove();
+    const db = h.env.DB;
+    let ending = false;
+    h.env.DB = new Proxy(db, {
+      get: (t, k) => {
+        if (k === "prepare") return (sql: string) => ((ending ||= sql.startsWith("UPDATE invitations SET revoked_at")), t.prepare(sql));
+        if (k === "batch")
+          return async (s: D1PreparedStatement[]) => {
+            const r = await t.batch(s);
+            if (!ending) return r;
+            h.env.DB = db;
+            expect((await h.call("PATCH", `/api/family/${id}`, { email: "nana@example.com" }, { as: "blair@example.com" })).status).toBe(200);
+            expect((await h.call("POST", `/api/family/${id}/approve`, undefined, { as: "casey@example.com" })).status).toBe(200);
+            return r;
+          };
+        const v = Reflect.get(t, k);
+        return typeof v === "function" ? v.bind(t) : v;
+      },
+    });
+    try {
+      expect((await h.call("DELETE", `/api/family/${id}`, undefined, { as: "blair@example.com" })).status).toBe(409);
+    } finally {
+      h.env.DB = db;
+    }
+    const fam = (await h.call("GET", "/api/family", undefined, { as: "blair@example.com" })).json;
+    expect(fam.members.map((m: { email: string; status: string }) => [m.email, m.status])).toEqual([["nana@example.com", "active"]]);
+    expect((await join("nana@example.com")).status).toBe(200);
+  });
+
   it("removing a follower who has joined takes their membership away on their very next request", async () => {
     const id = await addAndApprove();
     expect((await join("gran@example.com")).status).toBe(200);
