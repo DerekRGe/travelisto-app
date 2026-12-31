@@ -244,6 +244,7 @@ describe("adding family members", () => {
     const id = await addAndApprove();
     const db = h.env.DB;
     let ending = false;
+    const meanwhile: number[] = [];
     h.env.DB = new Proxy(db, {
       get: (t, k) => {
         if (k === "prepare") return (sql: string) => ((ending ||= sql.startsWith("UPDATE invitations SET revoked_at")), t.prepare(sql));
@@ -252,8 +253,9 @@ describe("adding family members", () => {
             const r = await t.batch(s);
             if (!ending) return r;
             h.env.DB = db;
-            expect((await h.call("PATCH", `/api/family/${id}`, { email: "nana@example.com" }, { as: "blair@example.com" })).status).toBe(200);
-            expect((await h.call("POST", `/api/family/${id}/approve`, undefined, { as: "casey@example.com" })).status).toBe(200);
+            const moved = await h.call("PATCH", `/api/family/${id}`, { email: "nana@example.com" }, { as: "blair@example.com" });
+            const approved = await h.call("POST", `/api/family/${id}/approve`, undefined, { as: "casey@example.com" });
+            meanwhile.push(moved.status, approved.status);
             return r;
           };
         const v = Reflect.get(t, k);
@@ -265,6 +267,7 @@ describe("adding family members", () => {
     } finally {
       h.env.DB = db;
     }
+    expect(meanwhile).toEqual([200, 200]);
     const fam = (await h.call("GET", "/api/family", undefined, { as: "blair@example.com" })).json;
     expect(fam.members.map((m: { email: string; status: string }) => [m.email, m.status])).toEqual([["nana@example.com", "active"]]);
     expect((await join("nana@example.com")).status).toBe(200);

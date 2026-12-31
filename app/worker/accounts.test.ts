@@ -152,7 +152,7 @@ describe("who may invite", () => {
         const listed = (await h.call("GET", "/api/trip/invitations", undefined, ALEX)).json.invitations;
         expect(listed.map((i: { id: string }) => i.id)).not.toContain(held!.id);
         expect(await pendingInvitationsForEmail(h.env, "f@example.com")).toEqual([]);
-        expect((await h.call("POST", `/api/portal/invitations/${held!.id}/accept`, {}, { as: "f@example.com" })).status).toBeGreaterThanOrEqual(400);
+        expect((await h.call("POST", `/api/portal/invitations/${held!.id}/accept`, {}, { as: "f@example.com" })).status).toBe(410);
         expect((await h.call("GET", "/api/me", undefined, { as: "f@example.com" })).status).toBe(403);
         await h.tripDb.prepare("DELETE FROM family_members WHERE id=?").bind(id).run();
       },
