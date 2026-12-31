@@ -37,6 +37,7 @@ import {
   pendingInvitationByToken,
   INVITED_BY_OWNER,
   refusedByRule,
+  undoFollowerInvitation,
   saveAccountLang,
   type Accepted,
 } from "./accounts";
@@ -599,8 +600,9 @@ export async function issueInvitationFor(env: Env, mailUrl: URL, scope: InviteSc
   const by = req.by ?? { userId: scope.inviterId, name: scope.inviterName };
   const made = await createInvitation(env, { tripId: scope.tripId, email: req.email, role: req.role, displayName: req.name, invitedBy: by.userId }, t, rule);
   if (!made.ok && (made.reason === "owner_invited" || made.reason === "not_waiting")) return RULE_REFUSALS[made.reason];
-  if (made.ok && req.still && !(await req.still())) {
-    await revokeInvitation(env, scope.tripId, made.id);
+  // An approval that cannot be read counts as ended: the link never outlives the doubt.
+  if (made.ok && req.still && !(await req.still().catch((e) => (log.warn("db.read_degraded", { part: "followers" }, { err: e }), false)))) {
+    await undoFollowerInvitation(env, scope.tripId, made.id);
     return { ok: false, status: 409, error: "It changed while you were looking. Reload and try again." };
   }
   if (!made.ok) return { ok: false, status: 409, error: made.reason === "already_member" ? "That person is already on the trip" : "That name is already taken on this trip", already_member: made.reason === "already_member" };

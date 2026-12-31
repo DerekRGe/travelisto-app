@@ -6,7 +6,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { inviteSql, newToken } from "../scripts/account-admin";
 import { readTripSettings } from "../scripts/content-root";
 import { resendStub, type Sent } from "./test-browser";
-import { createHarness, type Harness } from "./test-harness";
+import { revokeFollowerAccess } from "./accounts";
+import { createHarness, FIXTURE_TRIP, type Harness } from "./test-harness";
 
 let h: Harness;
 const ALEX = { as: "alex@example.com" }; // owner, platform admin, may create trips
@@ -73,23 +74,26 @@ describe("who may invite", () => {
     expect((await invite(BLAIR, { email: "g@example.com", role: "follower", name: "Gus" })).status).toBe(403);
   });
 
-  /** Runs `meanwhile` just before the first invitation is written: another request that lands between a check and the write. */
-  async function interleaved<T>(meanwhile: () => Promise<unknown>, run: () => Promise<T>): Promise<T> {
+  /** Runs `meanwhile` just before (or just after) the first invitation is written: another request that lands in between. */
+  async function interleaved<T>(meanwhile: () => Promise<unknown>, run: () => Promise<T>, when: "before" | "after" = "before"): Promise<T> {
     const db = h.env.DB;
-    let fired = false;
-    const watched = (sql: string) => /^INSERT INTO invitations/.test(sql);
     let armed = false;
+    let fired = false;
+    const other = async () => {
+      fired = true;
+      h.env.DB = db;
+      await meanwhile();
+    };
     h.env.DB = new Proxy(db, {
       get: (t, k) => {
-        if (k === "prepare") return (sql: string) => ((armed ||= watched(sql)), t.prepare(sql));
+        if (k === "prepare") return (sql: string) => ((armed ||= sql.startsWith("INSERT INTO invitations")), t.prepare(sql));
         if (k === "batch")
           return async (s: D1PreparedStatement[]) => {
-            if (armed && !fired) {
-              fired = true;
-              h.env.DB = db;
-              await meanwhile();
-            }
-            return t.batch(s);
+            const mine = armed && !fired;
+            if (mine && when === "before") await other();
+            const r = await t.batch(s);
+            if (mine && when === "after") await other();
+            return r;
           };
         const v = Reflect.get(t, k);
         return typeof v === "function" ? v.bind(t) : v;
@@ -128,6 +132,46 @@ describe("who may invite", () => {
       expect(await waiting("f@example.com"), `${change} ${again}`).toEqual([]);
       expect(h.mail.all().filter((m) => m.to === "f@example.com"), `${change} ${again}`).toEqual([]);
     }
+  });
+
+  it("a link accepted in the moment before its approval is found gone leaves nobody on the trip", async () => {
+    await followerByBlair("f@example.com", "Fern");
+    const id = (await h.call("GET", "/api/family", undefined, BLAIR)).json.members.find((m: { name: string }) => m.name === "Fern").id;
+    await h.db.prepare(`INSERT OR IGNORE INTO "user" (id,name,email,emailVerified,createdAt,updatedAt) VALUES ('u-f@example.com','f','f@example.com',1,'t','t')`).run();
+    const r = await interleaved(
+      async () => {
+        // The approval goes (as a removal does, its own clean-up still to come), and the invited person accepts from the portal's list.
+        await h.tripDb.prepare("DELETE FROM family_members WHERE id=?").bind(id).run();
+        const inv = await h.db.prepare("SELECT id FROM invitations WHERE email='f@example.com' AND revoked_at IS NULL").first<{ id: string }>();
+        expect((await h.call("POST", `/api/portal/invitations/${inv!.id}/accept`, {}, { as: "f@example.com" })).status).toBe(200);
+      },
+      () => invite(BLAIR, { email: "f@example.com", role: "follower", name: "Fern" }),
+      "after",
+    );
+    expect(r.status).toBe(409);
+    expect((await h.call("GET", "/api/me", undefined, { as: "f@example.com" })).status).toBe(403);
+  });
+
+  it("removing a follower never ends an invitation made after they were removed", async () => {
+    await followerByBlair("f@example.com", "Fern");
+    const old = await h.db.prepare("SELECT id FROM invitations WHERE email='f@example.com'").first<{ id: string }>();
+    const ended = new Date().toISOString();
+    await h.db.prepare("INSERT INTO invitations (id,trip_id,email,role,display_name,invited_by,token_hash,created_at,expires_at) SELECT 'inv-new',trip_id,email,role,display_name,invited_by,'other-hash',?,expires_at FROM invitations WHERE id=?").bind(new Date(Date.now() + 5000).toISOString(), old!.id).run();
+    await revokeFollowerAccess(h.env, FIXTURE_TRIP.id, "f@example.com", Date.now(), ended);
+    const left = await h.db.prepare("SELECT id FROM invitations WHERE email='f@example.com' AND revoked_at IS NULL").all<{ id: string }>();
+    expect(left.results.map((x) => x.id)).toEqual(["inv-new"]);
+  });
+
+  it("a waiting invitation withdrawn while it is sent again is not brought back", async () => {
+    const first = await invite(ALEX, { email: "g@example.com", role: "follower", name: "Gus" });
+    h.mail.clear();
+    const r = await interleaved(
+      () => h.call("DELETE", `/api/trip/invitations/${first.json.id}`, undefined, ALEX),
+      () => invite(BLAIR, { email: "g@example.com", role: "follower", name: "Gus" }),
+    );
+    expect(r.status).toBe(403);
+    expect(await waiting("g@example.com")).toEqual([]);
+    expect(h.mail.all()).toEqual([]);
   });
 
   it("checks what is sent: an address, a name, a role; names and members already on the trip", async () => {

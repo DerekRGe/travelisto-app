@@ -366,12 +366,28 @@ export async function removeMember(env: Pick<Env, "DB">, tripId: string, userId:
  * End a follower's way in by address: withdraw any pending invitation to this trip and remove their membership if they
  * have joined. Used when a person is removed from the follower list, or their address changes. One batch.
  */
-export async function revokeFollowerAccess(env: Pick<Env, "DB">, tripId: string, email: string, t = Date.now()): Promise<void> {
+export async function revokeFollowerAccess(env: Pick<Env, "DB">, tripId: string, email: string, t = Date.now(), madeBy = nowIso(t)): Promise<void> {
   const at = nowIso(t);
   const e = normalizeEmail(email);
   await env.DB.batch([
-    env.DB.prepare(`UPDATE invitations SET revoked_at=? WHERE trip_id=? AND email=? AND role='follower' AND ${PENDING}`).bind(at, tripId, e, at),
-    env.DB.prepare(`UPDATE trip_members SET left_at=? WHERE trip_id=? AND role='follower' AND left_at IS NULL AND user_id IN (SELECT id FROM "user" WHERE email=?)`).bind(at, tripId, e),
+    env.DB.prepare(`UPDATE invitations SET revoked_at=? WHERE trip_id=? AND email=? AND role='follower' AND created_at<=? AND ${PENDING}`).bind(at, tripId, e, madeBy, at),
+    // Someone who came back through an invitation made after `madeBy` stays.
+    env.DB.prepare(
+      `UPDATE trip_members SET left_at=? WHERE trip_id=? AND role='follower' AND left_at IS NULL AND user_id IN (SELECT id FROM "user" WHERE email=?)
+         AND NOT EXISTS (SELECT 1 FROM invitations WHERE trip_id=? AND email=? AND created_at>? AND accepted_at IS NOT NULL)`,
+    ).bind(at, tripId, e, tripId, e, madeBy),
+  ]);
+}
+
+/** Take back one follower's invitation whose approval ended while it was being made: the link, and the membership if it was already accepted. */
+export async function undoFollowerInvitation(env: Pick<Env, "DB">, tripId: string, id: string, t = Date.now()): Promise<void> {
+  const at = nowIso(t);
+  await env.DB.batch([
+    env.DB.prepare("UPDATE invitations SET revoked_at=? WHERE id=? AND trip_id=?").bind(at, id, tripId),
+    env.DB.prepare(
+      `UPDATE trip_members SET left_at=? WHERE trip_id=? AND role='follower' AND left_at IS NULL
+         AND user_id IN (SELECT u.id FROM "user" u JOIN invitations i ON i.email=u.email WHERE i.id=? AND i.accepted_at IS NOT NULL)`,
+    ).bind(at, tripId, id),
   ]);
 }
 
