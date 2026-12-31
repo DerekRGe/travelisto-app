@@ -71,6 +71,38 @@ describe("the routes that read together", () => {
     expect(lines.results.map((l) => JSON.parse(l.fields).part)).toEqual(["item_owners"]);
   });
 
+  it("/api/state reads bookings, closed bookings and refunds in one batch even when another table breaks the first", async () => {
+    const batches: string[][] = [];
+    const ns = h.env.TRIP_DB;
+    h.env.TRIP_DB = {
+      idFromName: (n: string) => ns.idFromName(n),
+      get: (id: never) =>
+        new Proxy(ns.get(id) as unknown as Record<string, (...a: unknown[]) => unknown>, {
+          get: (t, p) => {
+            const v = Reflect.get(t, p);
+            if (typeof v !== "function") return v;
+            return (...a: unknown[]) => (p === "stmtBatch" && batches.push((a[0] as { sql: string }[]).map((s) => s.sql)), v.apply(t, a));
+          },
+        }),
+    } as never;
+    try {
+      await without("item_owners", async () => expect((await h.call("GET", "/api/state", undefined, ALEX)).status).toBe(200));
+    } finally {
+      h.env.TRIP_DB = ns;
+    }
+    const together = batches.filter((b) => b.some((sql) => sql.includes("FROM booking_reports WHERE status='active'")));
+    expect(together).toHaveLength(2); // the whole answer, then the parts that must be there
+    for (const b of together) for (const part of ["status<>'active'", "FROM booking_refunds", "FROM expenses"]) expect(b.some((sql) => sql.includes(part)), part).toBe(true);
+    expect(together[1].some((sql) => sql.includes("item_owners"))).toBe(false);
+  });
+
+  it("/api/state never carries the text of a forwarded email", async () => {
+    await h.tripDb.prepare("INSERT INTO inbound_emails (id,user_id,subject,body,attachments,received_at) VALUES ('em-1','seed-alex','Your booking','only-triage-reads-this','[]','2027-01-01T00:00:00.000Z')").run();
+    const r = await h.call("GET", "/api/state", undefined, ALEX);
+    expect(r.json.emails.map((e: { subject: string }) => e.subject)).toEqual(["Your booking"]);
+    expect(r.text).not.toContain("only-triage-reads-this");
+  });
+
   it("/api/state gets over a fault that has passed by the second try, and says it took more calls", async () => {
     h.failD1(/FROM expenses ORDER BY/);
     expect((await h.call("GET", "/api/state", undefined, ALEX)).status).toBe(200);

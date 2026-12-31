@@ -67,4 +67,18 @@ describe("a trip that waits for its first outline", () => {
     expect((await status({})).kickoff_waiting).toBe(true);
     expect((await status({ ASSISTANT: "none" })).kickoff_waiting).toBe(false);
   });
+
+  it.each([
+    ["its route sketches are with the owner", "kickoff_stage", "research"],
+    ["the outline is done", "kickoff_done_at", "2027-01-02T03:04:05.000Z"],
+  ])("stops waiting once %s", async (_when, key, value) => {
+    await h.tripDb.prepare("INSERT INTO meta (key,value,updated_at) VALUES ('setup','{}','t') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+    expect((await status({})).kickoff_waiting).toBe(true);
+    await h.tripDb.prepare("INSERT INTO meta (key,value,updated_at) VALUES (?,?,'t')").bind(key, value).run();
+    try {
+      expect((await status({})).kickoff_waiting).toBe(false);
+    } finally {
+      await h.tripDb.prepare("DELETE FROM meta WHERE key=?").bind(key).run();
+    }
+  });
 });
