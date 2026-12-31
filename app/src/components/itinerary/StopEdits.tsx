@@ -266,7 +266,9 @@ export function StopChangeMenu({ view: v, date, className, noSkip = false, row }
   const canSkip = !!markKey && !isGhost(v) && people.isTraveler && !people.readOnly && !tripReadOnly(people.me) && date <= today && !did;
   const editable = can && !!v.key && !isGhost(v);
   const canUndoSkip = inPlace && did === "skipped" && !!markKey && !isGhost(v) && people.isTraveler && !people.readOnly && !tripReadOnly(people.me);
-  if (!canSkip && !editable && !canUndoSkip) return null;
+  // Edit day's row always has its words, whatever can be changed about it.
+  const words = row && <span className="min-w-0 flex-1">{row.words}</span>;
+  if (!canSkip && !editable && !canUndoSkip) return words ?? null;
   const skip: RowMenuItem = { id: "skip", label: inPlace ? t.itinerary.inPlace.didntGo : t.itinerary.day.detour.skip, onSelect: () => didntGo(v) };
   // A place inside a block: Skip, or take it out of the block. Its time is the block's.
   if (v.member) {
@@ -275,10 +277,11 @@ export function StopChangeMenu({ view: v, date, className, noSkip = false, row }
       ...(canSkip ? [skip] : []),
       ...(can ? [{ id: "out", label: t.itinerary.blocks.removeName(v.name), onSelect: () => member(date, m.blockKey, m.itemId, "out") }] : []),
     ];
-    if (!own.length) return null;
+    if (!own.length) return words ?? null;
     return (
       <>
       {question}
+      {words}
       <RowMenu
         label={e().changeName(v.name)}
         trigger={
@@ -344,13 +347,13 @@ export function StopChangeMenu({ view: v, date, className, noSkip = false, row }
       {question}
       {row ? (
         <>
-          <button type="button" onClick={() => setOpen(true)} className="press group/edit flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left">
+          {editable ? <button type="button" onClick={() => setOpen(true)} className="press group/edit flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left">
             <span className="min-w-0 flex-1">
               <span className="sr-only">{t.itinerary.inPlace.edit} </span>
               {row.words}
             </span>
             <PencilLine size={14} className="edit-in shrink-0 text-ink-3 group-hover/edit:text-ink" aria-hidden />
-          </button>
+          </button> : words}
           <RowMenu
             label={t.itinerary.inPlace.moreFor(v.name)}
             trigger={<MoreHorizontal size={18} aria-hidden />}
@@ -360,7 +363,7 @@ export function StopChangeMenu({ view: v, date, className, noSkip = false, row }
               ...(canUndoSkip ? [{ id: "undo-skip", label: t.itinerary.inPlace.undoDidntGo, onSelect: () => undoDidntGo(markKey!) }] : []),
               ...(row.up ? [{ id: "up", label: t.itinerary.inPlace.moveUp, onSelect: row.up }] : []),
               ...(row.down ? [{ id: "down", label: t.itinerary.inPlace.moveDown, onSelect: row.down }] : []),
-              { id: "drop", label: t.itinerary.inPlace.takeOff, onSelect: askDrop },
+              ...(editable ? [{ id: "drop", label: t.itinerary.inPlace.takeOff, onSelect: askDrop }] : []),
             ]}
           />
         </>

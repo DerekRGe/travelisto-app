@@ -439,6 +439,7 @@ export function LegLine({ leg, className }: { leg: Leg; className?: string }) {
 
 /** `road`: the trip has started, so a stop still to book says that and no more (lib/on-the-road.ts); one that is over says nothing. */
 function BookingChip({ booking, road, over }: { booking: StopBooking; road?: boolean; over?: boolean }) {
+  const today = useToday();
   if (road && over && booking.state !== "booked") return null;
   if (booking.state === "booked")
     return (
@@ -449,7 +450,9 @@ function BookingChip({ booking, road, over }: { booking: StopBooking; road?: boo
         {booking.toPay && <span className="rounded-full bg-highlight-soft px-2 py-0.5 text-xs font-semibold tabular-nums text-highlight">{t.money.toPay.dayChip(booking.toPay)}</span>}
       </>
     );
-  const label = road && !booking.booking_opens ? t.itinerary.day.notBooked : booking.booking_opens ? t.itinerary.day.opensShort(fmtDate(booking.booking_opens)) : booking.book_by ? t.itinerary.day.bookByShort(fmtDate(booking.book_by)) : t.itinerary.day.toBook;
+  // On the trip, a day booking opens is worth saying only while it is ahead.
+  const opens = booking.booking_opens && !(road && booking.booking_opens <= today) ? booking.booking_opens : undefined;
+  const label = opens ? t.itinerary.day.opensShort(fmtDate(opens)) : road ? t.itinerary.day.notBooked : booking.book_by ? t.itinerary.day.bookByShort(fmtDate(booking.book_by)) : t.itinerary.day.toBook;
   return <span className="rounded-full bg-highlight-soft px-2 py-0.5 text-xs font-semibold text-highlight">{label}</span>;
 }
 
@@ -468,6 +471,9 @@ function WentStamp({ view: v }: { view: StopView }) {
 /** Went, on any stop: an optional stop keeps its mark on `detour` (DayPage), and once marked Went it is drawn on the day's line like the rest. */
 const wentTo = (v: StopView) => (v.detour?.outcome ?? v.outcome) === "done";
 
+/** Nothing left to book for it: they went, or its day has gone. */
+const isOver = (v: StopView, today: string) => (wentTo(v) && !isGhost(v)) || (!!v.key && keyDate(v.key) < today);
+
 /**
  * One stop. With a photo: a tall card with the thumbnail. Without one (lunch "near Wangfujing", a store
  * we have no good picture of): a compact row with the kind's icon, so a missing photo never leaves a big
@@ -485,7 +491,7 @@ function StopCard({ view: v, n, selected, onOpen, tone, mark }: { view: StopView
   const went = wentTo(v) && !ghost;
   const done = went && !clear;
   const stamped = went && clear && !skipped;
-  const over = went || (!!v.key && keyDate(v.key) < today);
+  const over = isOver(v, today);
   // A logo sits in the small tile, like an icon.
   const compact = !v.photo || v.photo.kind === "logo" || skipped;
   // A long note is for the sheet; on the card it would only be cut off.
@@ -708,6 +714,7 @@ export function StopSheet({
 }) {
   const people = usePeople();
   const inPlace = useDayInPlace();
+  const road = useOnTheRoad();
   const phase = usePhase();
   // On the road (H3): the trip layout; planning keeps decide, discuss, price first.
   const trip = phase.mode === "trip" || editableNow(date, today, "near");
@@ -787,7 +794,7 @@ export function StopSheet({
       {v.detour && <span className="italic">{t.itinerary.day.detour.label}</span>}
       {v.stop.group && <span>{t.common.list(groupNames(v.stop.group))}</span>}
       <span className="text-ink-3">{fmtDay(date)}</span>
-      {v.booking && <BookingChip booking={v.booking} />}
+      {v.booking && <BookingChip booking={v.booking} road={road} over={isOver(v, today)} />}
     </div>
   );
   // did we go? Any stop, from its own day onward, past ones too (travelers only; roadmap D.8, S-F17: never on a day still

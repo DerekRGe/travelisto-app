@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BookingReport } from "@/shared/api";
 import type { ContentBundle, PrepTask } from "@/shared/schema";
-import { beforeTrip, toBookCounts, type BeforeTripInput } from "./before-trip";
+import { beforeTrip, onTheRoad, ownDay, toBookCounts, type BeforeTripInput } from "./before-trip";
 import { partiesOf, withBookings } from "./booked";
 import { isMe as isMeReal } from "./identity";
 import { bookedIds } from "./prep";
@@ -197,5 +197,20 @@ describe("beforeTrip: what is left for me, in one list (roadmap D.8)", () => {
     expect(n).toMatchObject({ all: 4, hotel: 1, transport: 1, experience: 2 });
     // Mine: the list's booking rows are Bookings' "Mine" (Blair took x1).
     expect(rows.filter((r) => r.kind === "booking").map((r) => r.id).sort()).toEqual(["h1", "tr1", "x2"]);
+  });
+
+  it("a booking whose book-by date is its own day is over once that day has gone, and says the day until then", () => {
+    const day = "2027-02-10";
+    const p = plan({ hotels: [], transport: [], experiences: [{ id: "x1", status: "chosen", name_en: "Glow-worm cave", city: "lisbon", needs_booking: "yes", book_by: day, date: day }] });
+    const at = (today: string) => {
+      const { rows } = beforeTrip(input({ plan: p, today }));
+      const { ahead, before } = onTheRoad(rows, "2027-02-09", today);
+      return { rows, ahead: ahead.map((r) => r.id), before: before.map((r) => r.id) };
+    };
+    expect(at(day)).toMatchObject({ ahead: ["x1"], before: [] });
+    expect(ownDay(at(day).rows[0])).toEqual({ what: "day", date: day });
+    expect(at("2027-02-12")).toMatchObject({ ahead: [], before: ["x1"] });
+    // A deadline with no day of its own says nothing about when it is over.
+    expect(ownDay({ act: "bookBy", date: day })).toBeUndefined();
   });
 });

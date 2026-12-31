@@ -108,6 +108,30 @@ describe("a stop still to book, once the trip has started", () => {
     chip("2027-02-10", { state: "open", book_by: "2027-01-08" });
     expect(screen.queryByText("Not booked yet")).toBeNull();
   });
+  it("names the day booking opens only while it is ahead", () => {
+    chip(TODAY, { state: "open", booking_opens: "2027-01-08" });
+    expect(screen.getAllByText("Not booked yet")).toHaveLength(2);
+    expect(screen.queryByText(/Opens/)).toBeNull();
+    cleanup();
+    chip(TODAY, { state: "open", booking_opens: "2027-02-20" });
+    expect(screen.getAllByText(/Opens/)).toHaveLength(2);
+  });
+  it("the stop's own sheet says the same as its card", () => {
+    const open = (day: string, outcome?: "done") => {
+      people.value = { ...people.value, viewer: { switches: { "clear-pages": true } } } as PeopleData;
+      const v = views({}, day).map((x) => ({ ...x, outcome, booking: { state: "open" as const, book_by: "2027-01-08" } }));
+      render(<MemoryRouter><StopSheet views={v} index={0} onIndex={() => {}} date={day} today={TODAY} /></MemoryRouter>);
+      expect(screen.queryByText(/Book by/)).toBeNull();
+    };
+    open(TODAY);
+    expect(screen.getByText("Not booked yet")).toBeTruthy();
+    cleanup();
+    open(TODAY, "done");
+    expect(screen.queryByText("Not booked yet")).toBeNull();
+    cleanup();
+    open("2027-02-10");
+    expect(screen.queryByText("Not booked yet")).toBeNull();
+  });
 });
 
 describe("Went on the card", () => {

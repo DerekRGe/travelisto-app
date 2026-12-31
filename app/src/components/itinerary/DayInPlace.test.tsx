@@ -74,6 +74,36 @@ describe("the day's own words", () => {
     expect(write).toHaveBeenCalledTimes(2);
     expect(close).toHaveBeenCalledTimes(2);
   });
+
+  it("Enter in the title saves: the box is in the form that the Save button under it sends", () => {
+    const close = vi.fn();
+    render(<DayWordsDialog date={TODAY} title="On foot" summary="A slow day" onClose={close} />);
+    type("Title of the day", "Along the river");
+    // The browser's own Enter clicks the form's first submit button, which jsdom does not do: that it is Save, and that it saves.
+    const form = (screen.getByLabelText("Title of the day") as HTMLInputElement).form!;
+    const save = button("Save") as HTMLButtonElement;
+    expect([save.type, save.form]).toEqual(["submit", form]);
+    expect([...form.elements].filter((x) => (x as HTMLButtonElement).type === "submit")).toEqual([save]);
+    fireEvent.click(save);
+    expect(sent()).toEqual([{ edits: [expect.objectContaining({ action: "day_title", title: "Along the river" })] }]);
+  });
+
+  it("Escape sends nothing: it closes, and asks first when something was typed", async () => {
+    const close = vi.fn();
+    const escape = () => fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+    render(<DayWordsDialog date={TODAY} title="On foot" summary="A slow day" onClose={close} />);
+    type("Title of the day", "Along the river");
+    escape();
+    expect(screen.getByText("Discard changes?")).toBeTruthy();
+    expect(close).not.toHaveBeenCalled();
+    fireEvent.click(button("Discard"));
+    await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    cleanup();
+    render(<DayWordsDialog date={TODAY} title="On foot" summary="A slow day" onClose={close} />);
+    escape();
+    await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(2));
+    expect(write).not.toHaveBeenCalled();
+  });
 });
 
 describe("one stop", () => {
@@ -255,6 +285,24 @@ describe("Edit day's rows", () => {
     expect(screen.queryByRole("button", { name: /^Drag/ })).toBeNull();
     menu("Temple");
     expect(items()).toEqual(["Didn't go", "Take off the day"]);
+  });
+
+  it("a stop that cannot be changed keeps its words, with no form and nothing to take off", () => {
+    const row = (v: StopView) => render(<StopChangeMenu view={v} date={TODAY} row={{ words: <b>{v.name}</b> }} />, { wrapper: MemoryRouter });
+    row({ ...view(`${TODAY}~temple`), key: undefined });
+    expect(screen.getByText("Temple")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    cleanup();
+    // Its mark can still be set (it has a key of its own), but not its words.
+    row({ ...view(`${TODAY}~temple`), key: undefined, detour: { key: `${TODAY}~temple` } });
+    expect(screen.queryByRole("button", { name: /^Edit/ })).toBeNull();
+    menu("Temple");
+    expect(items()).toEqual(["Didn't go"]);
+    cleanup();
+    // A place inside a block: its words beside its own menu.
+    row({ ...view(`${TODAY}~temple`), member: { blockKey: LUNCH, itemId: "temple" } } as StopView);
+    expect(screen.getByText("Temple")).toBeTruthy();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 });
 

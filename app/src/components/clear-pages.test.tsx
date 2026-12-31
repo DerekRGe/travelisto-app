@@ -2,7 +2,7 @@
 /**
  * The `clear-pages` switch: a page opens on its content, with what it is for behind a "?", and a list row says when to act once.
  */
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { installFixtureSettings } from "@/test/trip-settings";
@@ -29,10 +29,11 @@ const header = () =>
 
 describe("clear-pages", () => {
   it("puts what a page is for behind a labelled ?, and keeps what it has to say today", () => {
-    const { container } = header();
-    expect(screen.getByRole("button", { name: "About this page" })).toBeTruthy();
+    header();
     expect(screen.getByText("Two need an answer.")).toBeTruthy();
-    expect(container.querySelector("header > p, header > div + *")?.textContent).not.toContain("Where and what we eat.");
+    expect(screen.queryByText("Where and what we eat.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "About this page" }));
+    expect(screen.getByText("Where and what we eat.")).toBeTruthy();
   });
 
   it("off, the page has no ? and reads as before", () => {

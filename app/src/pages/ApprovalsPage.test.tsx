@@ -30,7 +30,7 @@ vi.mock("@/lib/trip", () => ({
   changesetState: () => ({ approvals: [], approved: [], changes: [], accepted: false, awaitingMe: false, picks: undefined, split: false, rule: { closed: false, ownerDecides: false, legacy: state.legacy } }),
 }));
 vi.mock("@/lib/group-rules", () => ({ useGroupRules: () => ({ proposal_rule: "majority", stop_edits: "any" }), byRule: () => "" }));
-vi.mock("@/components/FeatureScaffold", () => ({ FeatureScaffold: ({ children, lede, about }: { children: React.ReactNode; lede?: string; about?: string }) => <div><p data-lede>{lede ?? about}</p>{children}</div> }));
+vi.mock("@/components/FeatureScaffold", () => ({ FeatureScaffold: ({ children, lede, about }: { children: React.ReactNode; lede?: string; about?: string }) => <div>{lede && <p data-lede>{lede}</p>}<p data-about>{about}</p>{children}</div> }));
 vi.mock("@/components/NotifyPrompt", () => ({ NotifyPrompt: () => null }));
 vi.mock("@/components/collab/ApprovalCard", () => ({ ApprovalCard: () => <div data-card />, proposalOutcome: () => null }));
 vi.mock("@/components/collab/OwnerReviewCard", () => ({ OwnerReviewCard: () => <div data-card /> }));
@@ -70,7 +70,10 @@ describe("Approvals", () => {
     expect(container.querySelector("[data-lede]")?.textContent).toBe("You're all caught up. Waiting on the others.");
     cleanup();
     state.changesets = [];
-    expect(page().container.querySelector("[data-lede]")?.textContent).toBe("Proposals to change the plan, for the group to answer.");
+    const empty = page().container;
+    // Nothing to say today: only what the page is for, which PageHeader puts behind its "?" (or prints, with `clear-pages` off).
+    expect(empty.querySelector("[data-lede]")).toBeNull();
+    expect(empty.querySelector("[data-about]")?.textContent).toBe("Proposals to change the plan, for the group to answer.");
   });
 
   it("an empty page names the assistant, to the owner as you and to a traveler as us", () => {
