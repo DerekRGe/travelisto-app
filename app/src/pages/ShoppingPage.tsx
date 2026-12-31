@@ -19,7 +19,7 @@ const KIND_TILE: Record<ShopKind, { icon: LucideIcon; tone: Tone }> = {
 export default function ShoppingPage() {
   const { data } = useContent();
   return (
-    <FeatureScaffold group="shopping" phoneLede="hide" actions={<QuickAddButton collection="shopping" />} lede={t.explore.shopping.lede}>
+    <FeatureScaffold group="shopping" phoneLede="hide" actions={<QuickAddButton collection="shopping" />} about={t.explore.shopping.lede}>
       <TrackedCollection
         items={data?.shopping ?? []}
         kind="shop"

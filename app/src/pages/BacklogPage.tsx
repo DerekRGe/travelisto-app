@@ -1,3 +1,4 @@
+import { useSwitch } from "@/lib/switches";
 import { questionAudience } from "@/shared/idea-questions";
 import { m } from "motion/react";
 import { useReducedMotion } from "@/lib/reduce-motion";
@@ -82,7 +83,11 @@ function groupByWhen(items: BacklogItem[]): { key: string; label: string; items:
  * so Back closes the sheet; stepping replaces). Links like /backlog#bl-xxxx from Home or a
  * proposal switch to the right stage, drop filters that hide it, and open the sheet.
  */
+/** A list this short is read, not searched. */
+const SEARCH_FROM = 8;
+
 export default function BacklogPage() {
+  const clear = useSwitch("clear-pages");
   const people = usePeople();
   const cities = useCities();
   const planLinks = usePlanLinks();
@@ -234,7 +239,7 @@ export default function BacklogPage() {
   const othersHere = mineOnly ? searched.filter((b) => laneOf(b.status) === lane && !isMe(b.created_by_id, b.created_by)).length : 0;
 
   return (
-    <FeatureScaffold group="backlog" lede={tx.lede}>
+    <FeatureScaffold group="backlog" about={tx.lede}>
       <BacklogComposer onAdded={() => setParams({ stage: null })} />
       <TriageNote />
 
@@ -269,7 +274,7 @@ export default function BacklogPage() {
           </div>
         )}
         <StatusTabs tabs={lanes()} value={lane} onChange={(l) => setParams({ stage: l })} counts={counts} hideEmpty={false} label={tx.stage} fill />
-        <div className="mt-2 flex items-center gap-2">
+        {(!clear || all.length > SEARCH_FROM || narrowed) && <div className="mt-2 flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
             <Search size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3" aria-hidden />
             <label className="sr-only" htmlFor="backlog-search">
@@ -298,7 +303,7 @@ export default function BacklogPage() {
             )}
           </div>
           <FilterButton count={active} onClick={() => setFilterOpen(true)} />
-        </div>
+        </div>}
         <ActiveFilters chips={chips} onClear={clearFilters} />
       </div>
       )}

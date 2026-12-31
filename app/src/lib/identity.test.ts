@@ -43,4 +43,14 @@ describe("the roster", () => {
     expect(travelerTone("Bea")).toBe(before);
     expect(travelerTone("Nobody")).toBe("var(--ink-3)");
   });
+  it("gives no two people on a trip the same colour while there are enough of them, whatever their ids", () => {
+    for (let i = 0; i < 40; i++) {
+      const five = ["a", "b", "c", "d", "e"].map((k) => ({ id: `${k}-${i}`, name: `${k}${i}` }));
+      setRoster(five);
+      expect(new Set(five.map((p) => travelerTone(p.name))).size).toBe(5);
+      const before = five.map((p) => travelerTone(p.id));
+      setRoster([...five].reverse());
+      expect(five.map((p) => travelerTone(p.id))).toEqual(before);
+    }
+  });
 });

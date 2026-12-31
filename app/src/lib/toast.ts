@@ -19,12 +19,15 @@ export interface Toast {
   action?: ToastAction;
   /** A second action, shown before `action` ("Change time" next to Undo). */
   also?: ToastAction;
+  about?: string;
 }
 export interface ToastOptions {
   message: string;
   tone?: Toast["tone"];
   action?: ToastAction;
   also?: ToastAction;
+  /** What it is about ("stop:<key>"): a newer toast about the same thing takes this one's place, so two Undos never disagree. */
+  about?: string;
   /** ms before it disappears (default 3.2s, 5s for errors, 6s with an action) */
   duration?: number;
 }
@@ -38,8 +41,12 @@ const timers = new Map<number, { left: number; started: number; handle: ReturnTy
 
 function push(input: string | ToastOptions, tone: Toast["tone"] = "info", ms?: number): number {
   const o: ToastOptions = typeof input === "string" ? { message: input, tone } : input;
-  const t: Toast = { id: nextId++, message: o.message, tone: o.tone ?? "info", action: o.action, ...(o.also ? { also: o.also } : {}) };
+  const t: Toast = { id: nextId++, message: o.message, tone: o.tone ?? "info", action: o.action, ...(o.also ? { also: o.also } : {}), ...(o.about ? { about: o.about } : {}) };
   const duration = o.duration ?? ms ?? (t.also ? 8000 : t.action ? 6000 : t.tone === "error" ? 5000 : 3200);
+  if (t.about) {
+    for (const old of toasts) if (old.about === t.about) forgetTimer(old.id);
+    toasts = toasts.filter((old) => old.about !== t.about);
+  }
   for (const old of toasts.slice(0, -2)) forgetTimer(old.id);
   toasts = [...toasts.slice(-2), t];
   emit();

@@ -70,6 +70,7 @@ export const common = {
   done: "Done",
   send: "Send",
   retry: "Try again",
+  aboutPage: "About this page",
   loading: "Loading…",
   search: "Search",
   showMore: "Show more",
@@ -118,6 +119,8 @@ export const common = {
     chosen: "Chosen",
     toDo: "To do",
     toBook: "To book",
+    /** The same once the trip has started: a fact, not a deadline. */
+    notBooked: "Not booked yet",
     /** Someone is on it: "Alex is booking" */
     booking: (name: string) => `${name} is booking`,
     youBooking: "You're booking",

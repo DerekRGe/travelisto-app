@@ -1,3 +1,5 @@
+import { HelpTip } from "@/components/ui/HelpTip";
+import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
 import { byRule, useGroupRules } from "@/lib/group-rules";
 import { Send } from "lucide-react";
@@ -86,6 +88,9 @@ export function BacklogComposer({ onAdded, bare, initialText, autoFocus, heading
   const preview = pv?.preview ?? null;
   const c = t.collab.composer;
   const { proposal_rule: passRule } = useGroupRules();
+  const clear = useSwitch("clear-pages");
+  /** What happens to an idea once it is dropped. */
+  const flow = noAssistant(people.state?.triage) ? t.byHand.flow : byRule(passRule, { majority: t.collab.flowMajority, "no-objection": t.collab.flow, everyone: t.collab.flowEveryone });
   const explain = () => explainReadOnly(people, c.paused);
 
   const reset = () => {
@@ -155,8 +160,11 @@ export function BacklogComposer({ onAdded, bare, initialText, autoFocus, heading
     <form onSubmit={submit} noValidate className={clsx("grid grid-cols-[minmax(0,1fr)] gap-3", !bare && "card shadow-card p-4 sm:p-5")} aria-label={heading ?? c.title}>
       {!bare && (
         <div>
-          <h2 className="font-display text-xl font-medium text-ink">{c.title}</h2>
-          <p className="mt-0.5 text-sm text-ink-3">{noAssistant(people.state?.triage) ? t.byHand.flow : byRule(passRule, { majority: t.collab.flowMajority, "no-objection": t.collab.flow, everyone: t.collab.flowEveryone })}</p>
+          <div className="flex items-center gap-1">
+            <h2 className="font-display text-xl font-medium text-ink">{c.title}</h2>
+            {clear && <HelpTip label={t.collab.flowTip}>{flow}</HelpTip>}
+          </div>
+          {!clear && <p className="mt-0.5 text-sm text-ink-3">{flow}</p>}
         </div>
       )}
 

@@ -167,7 +167,6 @@ export function TripCalendar({ className, device: deviceProp }: { className?: st
         layout={layout}
         today={today}
         byDate={byDate}
-        zone={zoneShort(zone, noon)}
         label={t.calendar.gridLabel(shown.length > 0 ? fmtRange(shown[0], shown[shown.length - 1]) : "")}
         picked={picked}
         onPick={(id) => setPicked((p) => (p === id ? null : id))}
@@ -184,7 +183,6 @@ function Grid({
   layout,
   today,
   byDate,
-  zone,
   label,
   picked,
   onPick,
@@ -193,7 +191,6 @@ function Grid({
   layout: { days: CalDay[]; range: CalRange; firstAt?: number };
   today: string;
   byDate: Map<string, TripDay>;
-  zone: string;
   label: string;
   picked: string | null;
   onPick: (id: string) => void;
@@ -214,7 +211,7 @@ function Grid({
     <div ref={scroller} role="region" aria-label={label} tabIndex={0} className="relative max-h-[65dvh] md:max-h-[75dvh] overflow-y-auto overflow-x-hidden overscroll-contain rounded-xl border border-line bg-paper" data-cal-grid>
       <div className="grid" style={{ gridTemplateColumns: `${GUTTER_PX}px repeat(${days.length}, minmax(0, 1fr))`, gridTemplateRows: `auto auto ${bodyPx}px` }}>
         <div aria-hidden className="col-start-1 row-span-3 row-start-1 grid grid-rows-subgrid">
-          <div className="sticky top-0 z-20 flex h-14 items-end justify-end border-b border-line bg-paper px-1 pb-1.5 text-right text-xs leading-tight text-ink-3">{zone}</div>
+          <div className="sticky top-0 z-20 flex h-14 items-end justify-end border-b border-line bg-paper px-1 pb-1.5 text-right text-xs leading-tight text-ink-3">{t.calendar.localTime}</div>
           <div className="sticky top-14 z-10 flex items-center justify-end border-b border-line bg-paper px-1 text-right text-xs leading-tight text-ink-3">{t.calendar.anyTime}</div>
           <div className="relative">
             {marks.map((m, i) => (

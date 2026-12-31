@@ -2,12 +2,25 @@
 
 Newest first. Add an entry whenever the maintainer decides something (`/record-decision`), and update every doc it affects in the same commit. Do not rewrite old entries; add a new one that replaces them and say which.
 
+## 2026-12-31 — The app should be fun, and it does not nag on the trip
+
+- **The maintainer: this app should be fun, with a few animations here and there.** Three moments were agreed: a stop marked Went gets a small ink stamp that lands on its picture, a day that is wrapped up gets a postmark over the line it drew, and the stops glide into place as Edit day opens and closes. The rules that keep motion rare are in `DESIGN.md` -> Motion. Behind the switch `clear-pages`.
+- **The maintainer: the two answers to "Didn't go" say what they do: "We went somewhere else" and "Just skip it".** The question is headed "Didn't go to <the stop>". Replaces yes and no, decided earlier the same day; the rest of that decision stands.
+- **The maintainer agreed to the fixes from a design review of the app:** once the trip has started nothing says how late it is (what was for before the trip is folded away, and what is still ahead says "Not booked yet"); Went no longer fades a stop, only "Didn't go" does; nights are shown from the day we arrive to the day we leave, everywhere; Spend's Add on a phone is the "+" in the header; and no two people on a trip share a colour while there are enough colours. The first and the Went and Add changes are behind `clear-pages`.
+- Three larger ideas from the review are GitHub issues, not decided: one page in place of More and Trip (#41), a day page laid out for a laptop (#42), more real photos (#43).
+
 ## 2026-12-31 — A day is changed on the day itself, at once, and past days stay open to travelers
 
 - **The maintainer: a traveler's change to a day's title, its summary or any of its stops, planned ones included, goes live at once,** as an added stop does today, on the days the group rule "Changing a day's stops" lets them change directly. No draft, no publish and no comment for these. Today a title, a summary or a planned stop's name needs Edit plan, a save and a publish, which he finds cumbersome and a new person would find confusing, and plans change on the road. A trip with no assistant has no other easy way to do it.
+- **The maintainer, after trying it in the preview: a day shows its buttons for changing it only after "Edit day",** beside the stops where Reorder was. An Edit and a "Didn't go" under every stop made a day with several stops far too long. "Didn't go" asks "Did you go somewhere else?", yes or no, and only a yes asks where; it can be closed without changing anything, and undone later from the stop itself. Replaces the question that opened under the stop.
 - **The maintainer: any traveler can correct a day that has passed, during the trip and after it,** to what really happened ("we didn't go to this stop, we went to this other one instead"). Replaces the rule that a passed day is closed while the trip is on, and the default that only the owner changes days once it is over.
 - **The maintainer: an owner can lock past days when they choose to, and an owner can always make changes,** locked or not. Replaces the "After the trip" choice "Locked for everyone", which closed the days to the owner too.
 - **The maintainer: Edit plan asks for each fact once.** A day's title, summary and "in words" can all retell its stops, so changing one meant changing all, and nothing said when they disagreed. The title, the city and the stops stay up front; the summary, the day in words, the overnight hotel and the status go under More, all optional; the weather text leaves the form, and the photo that heads the day is under More too. A destination's order, dates and nights come from the days. Bookkeeping (who added a row, when, its source ids) is not asked for. What is already stored stays stored. The assistant's skills write the same, smaller set.
+
+## 2026-12-31 — Every button looks like one, and a page shows what is needed now
+
+- **The maintainer: a person should see where to tap, when, and what will happen.** "Didn't go" was words with no edge, so nothing said it could be pressed. Every quiet button now has an edge, everywhere in the app; only a control that is an icon alone (close, previous, help) stays bare.
+- **The maintainer: a page does not show everything at once.** Days, and pages throughout the app, held too much text. What a page is for sits behind a "?" beside its title, a fact is said once on a page, and details open on a tap. The rules are in `DESIGN.md` -> "One thing at a time". On a trip day, Home no longer repeats the route under the map or lists a person's own ideas (this replaces, for that page, the drawing kept beside the route strip on 2026-12-30). It is behind the switch `clear-pages` until a release turns it on.
 
 ## 2026-12-30 — Release 1.1.0 goes out before the maintainer's app is updated
 

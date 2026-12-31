@@ -52,7 +52,7 @@ export default function ExperiencesPage() {
   );
 
   return (
-    <FeatureScaffold group="experiences" phoneLede="hide" actions={<QuickAddButton collection="experiences" />} lede={t.explore.experiences.lede}>
+    <FeatureScaffold group="experiences" phoneLede="hide" actions={<QuickAddButton collection="experiences" />} about={t.explore.experiences.lede}>
       <TrackedCollection
         items={all}
         kind="experience"

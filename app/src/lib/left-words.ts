@@ -8,7 +8,7 @@
  */
 import { t } from "@/i18n";
 import type { StateKind } from "@/components/ItemState";
-import type { ActKind, LeftRow, Who } from "@/lib/before-trip";
+import { ownDay, type ActKind, type LeftRow, type Who } from "@/lib/before-trip";
 import { fmtDay } from "@/lib/dates";
 import { nameOfToken } from "@/lib/roster";
 import { fmtDue } from "@/lib/to-pay";
@@ -55,6 +55,12 @@ export function bookingState(who: Who, late: number): { state: StateKind; words:
   return { state: "toBook", words: s.toBook };
 }
 
+/** The same once the trip has started (lib/on-the-road.ts): no days late and no date that has gone, only what is still open. */
+export function roadState(who: Who): { state: StateKind; words: string } {
+  const st = bookingState(who, 0);
+  return st.state === "toBook" ? { ...st, words: t.common.state.notBooked } : st;
+}
+
 export interface RowWords {
   state: StateKind;
   words: string;
@@ -77,4 +83,21 @@ export function rowWords(row: LeftRow): RowWords {
   }
   const st = bookingState(row.who, row.late);
   return { ...st, when, forWhat, ...(row.who.kind === "nobody" ? { who: s.nobody } : row.who.kind === "each" ? { who: s.eachOwn } : {}) };
+}
+
+/**
+ * The same row in the fewest words that still say when to act (the `clear-pages` switch): a date already says the thing is still to
+ * book or do ("Book by Wed 20 Jan"), being late says the date has passed, and what it is for and who are in the sheet a tap opens.
+ */
+export function shortWords(w: RowWords): RowWords {
+  if (w.state === "late") return { state: w.state, words: w.words };
+  if ((w.state === "toBook" || w.state === "toDo") && w.when) return { state: w.state, words: w.when };
+  return { state: w.state, words: w.words, when: w.when };
+}
+
+/** A row once the trip has started: its state, a payment's date while it is still to come, and the day a booking is for. */
+export function roadWords(row: LeftRow): RowWords {
+  if (row.kind === "task") return { state: "toDo", words: t.common.state.toDo };
+  if (row.kind === "payment") return { state: "toPay", words: t.common.state.toPay(row.amount ? fmtDue(row.amount.value, row.amount.currency) : ""), when: row.late ? undefined : actWords(row.act, row.date) };
+  return { ...roadState(row.who), forWhat: forWords(ownDay(row)) };
 }

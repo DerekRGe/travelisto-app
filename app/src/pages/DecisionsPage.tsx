@@ -57,7 +57,7 @@ export default function DecisionsPage() {
     <>
       <PageHeader
         title={t.shell.nav.decisions.label}
-        lede={w.lede}
+        about={w.lede}
         actions={
           nothingAtAll ? undefined : (
             <Link to="/decisions/roadmap" className="btn btn-secondary btn-sm">

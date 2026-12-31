@@ -5,13 +5,18 @@
  * It isn't a tab or a tile: Home's card (components/home/WrapUpCard.tsx) and the 18:00 notification lead here.
  * `?date=` finishes an earlier trip day ("Finish yesterday").
  */
+import { cityName, useCities, useItemIndex } from "@/lib/items";
+import { useContent } from "@/lib/content";
+import { useMarkStop } from "@/components/itinerary/went";
+import { DayPostmark } from "@/components/DayPostmark";
+import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
 import { ArrowLeft, Check, Plus, SkipForward, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { passedStops, wrapUpName } from "@/components/home/wrap-up-stops";
 import { useDayInPlace } from "@/components/itinerary/DayInPlace";
-import { InsteadHere, useDidntGo } from "@/components/itinerary/instead";
+import { useDidntGo, useUndoDidntGo } from "@/components/itinerary/instead";
 import { PhotoButton } from "@/components/journal/PhotoButton";
 import { openSpendDialog } from "@/components/spend/PaidButton";
 import { useTodayPaid } from "@/components/spend/TodayPaidPrompts";
@@ -19,7 +24,7 @@ import { openPayDialog } from "@/components/bookings/PayDueDialog";
 import { fmtDue } from "@/lib/to-pay";
 import { t } from "@/i18n";
 import { useNow, useToday } from "@/lib/clock";
-import { fmtDay } from "@/lib/dates";
+import { dayNumber, fmtDate, fmtDay } from "@/lib/dates";
 import { tripMinutes } from "@/lib/now-next";
 import { useStopMinutes } from "@/lib/stop-clock";
 import { usePeople } from "@/lib/people";
@@ -33,6 +38,7 @@ type Stop = Day["stops"][number];
 
 export default function WrapUpPage() {
   const people = usePeople();
+  const clear = useSwitch("clear-pages");
   const today = useToday();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -62,6 +68,8 @@ export default function WrapUpPage() {
   const done = Object.values(complete).filter(Boolean).length;
   const all = done === 3;
   const home = t.shell.nav.home.label;
+  // The stamp comes down once, when the last step is finished here; a day that was already wrapped up shows it in place.
+  const [wasDone] = useState(all);
 
   // Wrapped up: remembered for this person and day, so Home stops offering it.
   useEffect(() => {
@@ -87,6 +95,7 @@ export default function WrapUpPage() {
     return (
       <div className="mx-auto max-w-xl" data-testid="wrap-up-done">
         {back}
+        {clear && <DayStamp date={date} went={needs.went} lands={!wasDone} />}
         <h1 className="font-display text-display font-medium text-ink">{w.allDone}</h1>
         <p className="mt-3 flex items-center gap-2 text-copy text-ink-2" role="status">
           <Check size={18} className="text-positive" aria-hidden /> {w.allDoneBody}
@@ -173,8 +182,27 @@ export default function WrapUpPage() {
   );
 }
 
+/** The day's postmark over the line between the places we went to. */
+function DayStamp({ date, went, lands }: { date: string; went: readonly PlannedStop<Stop>[]; lands: boolean }) {
+  const { data } = useContent();
+  const cities = useCities();
+  const index = useItemIndex();
+  const day = data?.days.find((d) => d.date === date);
+  const place = day?.city && day.city !== "transit" ? cityName(cities, day.city).en : undefined;
+  const points = went.flatMap((v) => {
+    const at = v.stop.ref ? index.get(v.stop.ref) : undefined;
+    return at?.lat != null && at.lng != null ? [{ lat: at.lat, lng: at.lng }] : [];
+  });
+  return (
+    <div className="mt-2 mb-5">
+      <DayPostmark day={t.common.dates.dayN(dayNumber(date))} place={place} date={fmtDate(date)} points={points} lands={lands} />
+    </div>
+  );
+}
+
 function Section({ id, title, hint, complete, skipped, onSkip, skipLabel, children }: { id: string; title: string; hint: string; complete: boolean; skipped: boolean; onSkip: (on: boolean) => void; skipLabel?: string; children: React.ReactNode }) {
   const w = t.notify.wrap;
+  const clear = useSwitch("clear-pages");
   return (
     <section aria-labelledby={`wrap-${id}`} className="grid gap-2">
       <div className="flex items-start justify-between gap-3">
@@ -183,7 +211,7 @@ function Section({ id, title, hint, complete, skipped, onSkip, skipLabel, childr
             {title}
             {complete && <Check size={16} className="text-positive" aria-label={w.stepDone} />}
           </h2>
-          <p className="text-meta text-ink-3">{hint}</p>
+          {!clear && <p className="text-meta text-ink-3">{hint}</p>}
         </div>
       </div>
       {children}
@@ -214,12 +242,16 @@ function Section({ id, title, hint, complete, skipped, onSkip, skipLabel, childr
 /** One stop: Went or Skipped in a tap (queued, with Undo), or what it was marked and Undo. */
 function StopRow({ view: v, date }: { view: PlannedStop<Stop>; date: string }) {
   const inPlace = useDayInPlace();
-  const didntGo = useDidntGo(date);
+  const [didntGo, question] = useDidntGo(date);
+  const undoDidntGo = useUndoDidntGo();
   const people = usePeople();
   const w = t.notify.wrap;
   const { name, note } = wrapUpName(v.stop.title);
   const asView = { key: v.key, plan: v, stop: v.stop, name, outcome: v.outcome };
+  const markStop = useMarkStop();
+  // Taking a mark back also takes back the check-in Went made (./went.ts); marking here, at the end of the day, tells family nothing.
   const mark = (o: "done" | "skipped" | null) =>
+    o === null ? markStop({ key: v.key, date }, null) :
     void people.setStopOutcome(v.key, o, { toast: o === "done" ? t.people.done.went : o === "skipped" ? t.people.done.skipped : t.people.done.undecided }).catch(() => {});
   const pill = "hit press inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors duration-(--motion-fast)";
   return (
@@ -232,7 +264,7 @@ function StopRow({ view: v, date }: { view: PlannedStop<Stop>; date: string }) {
       {v.outcome ? (
         <>
           <span className="text-sm text-ink-2">{v.outcome === "done" ? w.went : inPlace ? t.itinerary.inPlace.didntGo : w.skip}</span>
-          <button type="button" onClick={() => mark(null)} aria-label={w.undoFor(name)} className={clsx(pill, "border-line bg-card text-ink-2 hover:text-ink")}>
+          <button type="button" onClick={() => (inPlace && v.outcome === "skipped" ? undoDidntGo(v.key) : mark(null))} aria-label={w.undoFor(name)} className={clsx(pill, "border-line bg-card text-ink-2 hover:text-ink")}>
             <Undo2 size={15} aria-hidden /> {w.undo}
           </button>
         </>
@@ -247,7 +279,7 @@ function StopRow({ view: v, date }: { view: PlannedStop<Stop>; date: string }) {
         </>
       )}
       </span>
-      <InsteadHere view={asView} date={date} />
+      {question}
     </li>
   );
 }

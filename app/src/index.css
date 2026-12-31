@@ -499,6 +499,12 @@
   .btn-ghost {
     color: var(--ink-2);
   }
+  /* The quiet button is drawn as a button (the `clear-pages` switch, set on <html> by Shell): an edge and ink words, so words
+     that can be pressed never read as text. No fill: a grey one reads as switched off. An icon-only control (close, previous, help...) stays bare: its shape says it. */
+  html[data-clear-pages] .btn-ghost:not([data-icon-only]) {
+    border: 1px solid var(--line-strong);
+    color: var(--ink);
+  }
   /* Secondary actions that still need to stand out (Prepare's Not needed / No deadline): the highlight accent, soft. */
   .btn-tonal {
     background: var(--highlight-soft);
@@ -520,6 +526,9 @@
     .btn-ghost:hover:not(:disabled) {
       background: var(--sunken);
       color: var(--ink);
+    }
+    html[data-clear-pages] .btn-ghost:hover:not(:disabled, [data-icon-only]) {
+      border-color: var(--ink-3);
     }
     .btn-tonal:hover:not(:disabled) {
       background: color-mix(in srgb, var(--highlight-soft), var(--highlight) 12%);
@@ -855,12 +864,81 @@
     background-position: -200% 0;
   }
 }
+/* "Went" on a stop's picture: an ink stamp across its lower edge, a little askew. It lands once, on the tap that marked it. */
+.went-stamp {
+  position: absolute;
+  bottom: -5px;
+  left: 50%;
+  translate: -50% 0;
+  transform: rotate(-4deg);
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1.5px solid var(--on-accent);
+  background: var(--positive-fill);
+  color: var(--on-accent);
+  font-size: 0.75rem;
+  line-height: 1.25;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.went-stamp-lands {
+  animation: went-lands 260ms var(--ease-out) both;
+  --rm-dur: 150ms;
+}
+@keyframes went-lands {
+  from {
+    opacity: 0;
+    transform: rotate(-8deg) scale(1.25);
+  }
+}
+
+/* A day wrapped up (components/DayPostmark.tsx): the day's line draws, then the postmark comes down on it. */
+.day-stamp {
+  transform: rotate(-9deg);
+}
+.day-postmark-lands .day-route {
+  stroke-dasharray: 1;
+  animation: day-route 700ms var(--ease-out) both;
+}
+.day-postmark-lands .day-stamp {
+  animation: day-stamp 300ms var(--ease-out) 500ms both;
+}
+@keyframes day-route {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes day-stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-15deg) scale(1.35);
+  }
+}
+
+/* Edit day opening: the handles and pencils arrive while the cards glide (components/itinerary/use-settle.ts). */
+.edit-in {
+  animation: fade-only var(--motion-base) var(--ease-in-out) both;
+  --rm-dur: 120ms;
+}
+
 .seal {
   animation: stamp-in 260ms var(--ease-out) both;
 }
 @media (prefers-reduced-motion: reduce) {
   .seal {
     animation: fade-only 150ms ease both;
+  }
+  .went-stamp-lands,
+  .day-postmark-lands {
+    animation: fade-only 150ms ease both;
+    --rm-dur: 150ms;
+  }
+  .day-postmark-lands .day-route,
+  .day-postmark-lands .day-stamp {
+    animation: none;
   }
 }
 @keyframes stamp-in {
@@ -1336,7 +1414,7 @@
   inset: 0;
   border-radius: inherit;
   background: var(--wx-live);
-  animation: live-pulse 2s var(--ease-out) infinite;
+  animation: live-pulse 2s var(--ease-out) 3;
 }
 @keyframes live-pulse {
   from {
@@ -1725,7 +1803,7 @@ dialog.sheet-side {
 
 /* The family Now map: where the plan has them. Keeps going, unlike the Home map's three pulses. */
 .journey-pulse {
-  animation: journey-pulse 2600ms var(--ease-out) infinite;
+  animation: journey-pulse 2600ms var(--ease-out) 3;
 }
 .journey-pulse-late {
   animation-delay: 1300ms;
@@ -1995,6 +2073,15 @@ dialog.sheet-side {
   .seal {
     animation: fade-only 150ms ease both;
   }
+  .went-stamp-lands,
+  .day-postmark-lands {
+    animation: fade-only 150ms ease both;
+    --rm-dur: 150ms;
+  }
+  .day-postmark-lands .day-route,
+  .day-postmark-lands .day-stamp {
+    animation: none;
+  }
   .seal,
   .map-pin-drop,
   .due-month,
@@ -2056,4 +2143,12 @@ dialog.sheet-side {
     opacity: 0.3;
     transform: scale(1.6);
   }
+}
+
+/* A quiet button used to be pulled sideways so its bare words lined up with the text around it. With an edge, the edge lines up. */
+html[data-clear-pages] .btn-ghost:not([data-icon-only]):is(.-ml-2, .-ml-4) {
+  margin-left: 0;
+}
+html[data-clear-pages] .btn-ghost:not([data-icon-only]).-mr-2 {
+  margin-right: 0;
 }

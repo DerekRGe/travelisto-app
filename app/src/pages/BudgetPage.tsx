@@ -6,6 +6,7 @@
  * Every line is what its bookings (D1) have cost so far plus, for anyone not booked (or booked
  * without a cost), their share of the best other price: actual_local ?? live price quote (D1) ?? estimate.
  */
+import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
 import { ChevronDown, Info } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -40,6 +41,7 @@ type Filter = { by: By; key: string } | null;
 
 export default function BudgetPage() {
   const { data, status, reload, private: priv } = useContent();
+  const clear = useSwitch("clear-pages");
   const people = usePeople();
   const qc = useQuoteContext();
   const quotes = people.state?.quotes;
@@ -85,6 +87,7 @@ export default function BudgetPage() {
   const [by, setBy] = useState<By>(filter?.by ?? "category");
   const notCounted = b.excluded.filter((l) => l.cost !== 0 || l.est !== 0);
 
+  const ratesNote = `${Object.keys(b.rates.rates).length > 0 ? `${t.money.budget.planningRates(b.rates.asOf, rateList(b.rates.rates))} ` : ""}${t.money.budget.paidRate}`;
   return (
     <>
       <PageHeader
@@ -161,10 +164,13 @@ export default function BudgetPage() {
               <DocContent html={data.budget.summaryHtml} />
             </Disclosure>
           )}
-          <p className="text-xs leading-relaxed text-ink-3">
-            {Object.keys(b.rates.rates).length > 0 && `${t.money.budget.planningRates(b.rates.asOf, rateList(b.rates.rates))} `}
-            {t.money.budget.paidRate}
-          </p>
+          {clear ? (
+            <Disclosure title={t.money.dash.aboutAmounts} variant="card">
+              <p className="text-sm leading-relaxed text-ink-2">{ratesNote}</p>
+            </Disclosure>
+          ) : (
+            <p className="text-xs leading-relaxed text-ink-3">{ratesNote}</p>
+          )}
         </div>
       )}
     </>
@@ -210,13 +216,14 @@ function BudgetStatement({ b, m, pp, cur, about }: { b: B; m: Fmt; pp: Fmt; cur:
     { label: d.expectedEach, value: pp(b.targetEst) },
     ...(targetPP === undefined ? [] : [{ label: d.targetEach, value: each(targetPP) }]),
     { label: d.expectedGroup, value: m(b.targetEst) },
-    { label: d.paidSoFar, value: b.actualCount ? m(b.actual) : t.money.budget.nothingSpent, sub: b.actualCount ? d.paidSub(b.actualCount) : undefined },
+    { label: d.paidSoFar, value: b.actualCount ? m(b.actual) : t.money.budget.nothingSpent, sub: b.actualCount ? <>{d.paidSub(b.actualCount)}{cur !== tripSettings().money.localCurrency && <span className="block">{d.paidToday}</span>}</> : undefined },
     ...(b.toPay > 0 ? [{ label: d.toPayRow(b.toPayCount), value: m(b.toPay) }] : []),
   ];
   return <Statement label={t.shell.nav.budget.label} sentence={said.text} problem={said.over} note={firmnessLine(b.firm, pp)} rows={rows} />;
 }
 
 function Breakdown({ b, by, pp, filter, onFilter }: { b: B; by: By; pp: Fmt; filter: Filter; onFilter: (f: Filter) => void }) {
+  const clear = useSwitch("clear-pages");
   const slices = by === "category" ? b.categorySlices : b.citySlices;
   const byKey = new Map(slices.map((s) => [s.key, s]));
   return (
@@ -235,7 +242,7 @@ function Breakdown({ b, by, pp, filter, onFilter }: { b: B; by: By; pp: Fmt; fil
       />
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
         <FirmLegend />
-        <span className="text-xs text-ink-3">{t.money.dash.tapToFilter}</span>
+        {!clear && <span className="text-xs text-ink-3">{t.money.dash.tapToFilter}</span>}
       </div>
     </>
   );

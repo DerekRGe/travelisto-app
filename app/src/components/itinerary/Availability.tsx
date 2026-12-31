@@ -103,15 +103,17 @@ export function zoneNote(date: string, start: string, end: string, device: strin
  * The day page's control (decided 2026-12-09): no section and no empty state, only a bordered button to add hours on this day, and
  * the day's hours as slim chips beside it. A chip opens the form for whoever may change that block; for anyone else it is plain text.
  */
-export function DayHours({ date, className }: { date: string; className?: string }) {
+export function DayHours({ date, className, only }: { date: string; className?: string; /** Just the hours already there, or just the button to add some (in Edit day). */ only?: "hours" | "add" }) {
   const h = useHours();
   const [form, setForm] = useState<{ edit?: Availability } | null>(null);
   if (!h.shown) return null;
   const blocks = onDay(h.blocks, date);
   if (!blocks.length && !h.canWrite) return null;
+  if (only === "hours" && !blocks.length) return null;
+  if (only === "add" && !h.canWrite) return null;
   return (
     <div className={clsx("flex flex-wrap items-center gap-2", className)} data-testid="day-hours">
-      {blocks.length > 0 && (
+      {only !== "add" && blocks.length > 0 && (
         <ul className="contents" aria-label={t.availability.title}>
           {blocks.map((b) => (
             <li key={b.id} className="min-w-0 max-w-full" data-availability={b.id}>
@@ -120,13 +122,13 @@ export function DayHours({ date, className }: { date: string; className?: string
           ))}
         </ul>
       )}
-      {h.canWrite && (
+      {only !== "hours" && h.canWrite && (
         // A bordered button (2026-12-09): a ghost one read as a line of text. Secondary, so the day's plan stays first.
         <button type="button" onClick={() => setForm({})} className="btn btn-secondary btn-sm min-h-11" aria-label={t.availability.dayAddLabel(fmtDay(date))}>
           <Clock size={14} aria-hidden /> {t.availability.dayAdd}
         </button>
       )}
-      {blocks.length > 0 && (
+      {only !== "add" && blocks.length > 0 && (
         <Link to={HOURS_PAGE} className="btn btn-secondary btn-sm min-h-11">
           {t.availability.allHours} <ArrowRight size={14} aria-hidden />
         </Link>

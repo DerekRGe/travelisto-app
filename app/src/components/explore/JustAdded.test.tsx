@@ -19,7 +19,7 @@ const people = () =>
     { get: (target, prop: string) => (prop in target ? target[prop] : () => []) },
   );
 vi.mock("@/lib/people", async (orig) => ({ ...(await orig<typeof import("@/lib/people")>()), usePeople: () => people(), useOptionalPeople: () => people() } satisfies PeopleMock));
-vi.mock("@/lib/content", async (orig) => ({ ...(await orig<typeof import("@/lib/content")>()), useContent: () => ({ data: { destinations: [], images: {}, pages: [] }, status: "ready", reload: () => {} } satisfies ContentResult) } satisfies ContentMock));
+vi.mock("@/lib/content", async (orig) => ({ ...(await orig<typeof import("@/lib/content")>()), useContent: () => ({ data: { destinations: [], hotels: [], restaurants: [], experiences: [], shopping: [], transport: [], days: [], images: {}, pages: [] }, status: "ready", reload: () => {} } satisfies ContentResult) } satisfies ContentMock));
 vi.mock("@/lib/read-only", () => ({ explainReadOnly: () => {} }));
 vi.mock("@/lib/feedback-item", () => ({ useOpenItemForFeedback: () => {} }));
 vi.mock("@/components/CommentThread", () => ({ CommentThread: () => null }));

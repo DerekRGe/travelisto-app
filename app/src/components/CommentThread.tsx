@@ -1,3 +1,4 @@
+import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
 import { ArrowUp, Trash2 } from "lucide-react";
 import { useEffect, useId, useState, type FormEvent } from "react";
@@ -26,6 +27,9 @@ export function CommentThread({ targetId, alsoShow, className, autoFocus }: { ta
   const people = usePeople();
   const own = people.commentsFor(targetId);
   const comments = alsoShow?.length ? [...own, ...alsoShow.filter((id) => id !== targetId).flatMap((id) => people.commentsFor(id))].sort((a, b) => a.created_at.localeCompare(b.created_at)) : own;
+  // Nothing said yet: the box to write in says so by itself.
+  const clear = useSwitch("clear-pages");
+  const canWrite = !people.readOnly;
   const fieldId = useId();
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
@@ -54,7 +58,7 @@ export function CommentThread({ targetId, alsoShow, className, autoFocus }: { ta
 
   return (
     <div className={clsx("space-y-3", className)}>
-      {comments.length === 0 && <p className="text-sm text-ink-3">{t.collab.comments.none}</p>}
+      {comments.length === 0 && !(clear && canWrite) && <p className="text-sm text-ink-3">{t.collab.comments.none}</p>}
       <ul className="space-y-3">
         {comments.map((c) => (
           <li key={c.id} className={clsx("group flex gap-2.5", c.id.startsWith("tmp-") && "is-dimmed")}>

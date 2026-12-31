@@ -1,11 +1,11 @@
 /**
  * The calendar's time zone selector (issue 98): which zone's clock the flights are drawn on. One compact control for the bar above
- * the grid (issue 101): a small button that shows the chosen zone's short name ("NZDT"), with a native select laid invisibly over it so
+ * the grid (issue 101): a small button that says it is for the flights and shows the chosen zone's short name ("Flights: NZDT"), with a native select laid invisibly over it so
  * a phone opens its own picker and a keyboard and a screen reader get a labelled combobox. The select lists the device's own zone
  * first (choosing it goes back to the device's zone), then the zones this trip uses, then every zone the browser knows. The select is
  * 44px high where the button is 32.
  */
-import { ChevronDown, Globe } from "lucide-react";
+import { ChevronDown, Plane } from "lucide-react";
 import { t } from "@/i18n";
 import { zoneChoices } from "@/lib/calendar-zone";
 import { zoneOffset, zonePlace } from "@/lib/zone-names";
@@ -19,9 +19,9 @@ export function ZoneSelect({ value, device, short, tripZones, onChange, now = Da
   const c = t.calendar;
   return (
     <div className="relative inline-flex min-h-8 min-w-0 shrink-0 items-center gap-1 rounded-lg border border-line-strong bg-card px-2 text-meta font-semibold text-ink has-[select:focus-visible]:outline-2 has-[select:focus-visible]:outline-offset-2 has-[select:focus-visible]:outline-accent hover:border-accent" data-cal-zone>
-      <Globe size={14} aria-hidden className="shrink-0 text-ink-2" />
+      <Plane size={14} aria-hidden className="shrink-0 text-ink-2" />
       <span aria-hidden className="tabular-nums">
-        {short}
+        <span className="font-normal text-ink-2">{c.zoneShown}:</span> {short}
       </span>
       <ChevronDown size={14} aria-hidden className="shrink-0 text-ink-2" />
       <select aria-label={c.zoneLabel} className="absolute inset-x-0 -inset-y-1.5 w-full cursor-pointer appearance-none opacity-0" value={value} onChange={(e) => onChange(e.target.value)}>

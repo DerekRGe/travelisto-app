@@ -1,3 +1,4 @@
+import { useSwitch } from "@/lib/switches";
 import { useState } from "react";
 import { RoleBadge } from "@/components/members/MemberList";
 import { SectionTitle } from "@/components/PageHeader";
@@ -14,6 +15,8 @@ import { toast } from "@/lib/toast";
 export function PendingInvitations({ invitations, myRole, myName, myId, api, onIssued }: { invitations: Invitation[]; myRole: MemberRole; myName: string | undefined; myId?: string | null; api: ReturnType<typeof useMembers>; onIssued: (i: Issued) => void }) {
   const m = t.members;
   const pending = invitations.filter((i) => i.status === "pending");
+  const clear = useSwitch("clear-pages");
+  if (clear && !pending.length) return null;
   return (
     <section aria-label={m.pendingTitle}>
       <SectionTitle aside={pending.length ? m.count(pending.length) : undefined}>{m.pendingTitle}</SectionTitle>

@@ -28,7 +28,7 @@ export const people: typeof en = {
     went: "Marcada como «Fuimos».",
     wentHere: "Marcada como «Fuimos». Tu familia ya ve que están ahí.",
     skipped: "Marcada como «Saltada».",
-    undecided: "Otra vez sin decidir.",
+    undecided: "Marca quitada.",
     reordered: "Nuevo orden guardado para todos.",
     orderReset: "De vuelta al orden del plan.",
     voted: "Reacción guardada.",

@@ -5,6 +5,8 @@
  * Interface text comes from t.shell (labels in app/nav.ts are looked up at render time);
  * motion follows the OS reduced-motion setting via MotionConfig.
  */
+import { HEADER_SLOT } from "@/lib/header-slot";
+import { useSwitch } from "@/lib/switches";
 import { useDeviceOnline } from "@/lib/device-online";
 import { setViewingAsFamily, viewingAsFamily } from "@/lib/view-as";
 import clsx from "clsx";
@@ -92,6 +94,12 @@ function AppShell() {
   const pageKey = useWide() && settingsSectionOf(location.pathname) ? SETTINGS : location.pathname;
   useBackClosesSheet();
   useSoftKeyboard();
+  // On <html>, not on a page: dialogs, menus and toasts are drawn at the end of <body> and wear the same buttons (src/index.css).
+  const clear = useSwitch("clear-pages");
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-clear-pages", clear);
+    return () => document.documentElement.removeAttribute("data-clear-pages");
+  }, [clear]);
 
   return (
     <FeedbackProvider>
@@ -366,7 +374,7 @@ export function MobileHeader({ add }: { add: boolean }) {
       <div ref={row} className="flex min-h-14 flex-wrap items-center gap-x-1 pr-1.5 pl-4">
         <Brand />
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          {add && <CaptureButton key={pathname} variant="header" />}
+          {add ? <CaptureButton key={pathname} variant="header" /> : <span id={HEADER_SLOT} className="contents" />}
           <button onClick={openSearch} className={HEADER_ICON} aria-label={t.common.search} title={t.common.search} {...iconOnly("search")}>
             <Search size={20} aria-hidden />
           </button>

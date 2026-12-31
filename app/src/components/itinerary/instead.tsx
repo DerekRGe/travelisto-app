@@ -1,54 +1,73 @@
 /**
- * "Didn't go" on a stop (roadmap E.5, switch `day-in-place`): it is marked at once, then the day asks "Did you go somewhere else instead?".
+ * "Didn't go" on a stop (roadmap E.5, switch `day-in-place`): a small dialog asks what happened: "We went somewhere else" or "Just skip it".
  *
- *   const didntGo = useDidntGo(date);  didntGo(view)   // any "Didn't go" (or, without the switch, Skip) button
- *   <InsteadHere view={v} date={date} />                // the question, under the stop it is about; nothing otherwise
+ *   const [didntGo, question] = useDidntGo(date);   // any "Didn't go" (or, without the switch, Skip) button; draw `question` beside it
+ *   const undo = useUndoDidntGo();                  // takes the whole answer back, whenever
  */
-import { type FormEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type FormEvent, type ReactNode, useId, useMemo, useState } from "react";
 import { fmtDistance } from "@/components/collab/ItemPicker";
+import { Dialog } from "@/components/Dialog";
 import { t } from "@/i18n";
 import { useCanEditDay } from "@/lib/day-plan";
 import { useItemIndex } from "@/lib/items";
 import { usePeople } from "@/lib/people";
 import { distanceKm } from "@/shared/blocks";
-import { addedStopKey } from "@/shared/stop-edits";
+import { addedStopKey, keyDate } from "@/shared/stop-edits";
 import { hhmm, idsOf, isAddedKind, made, useDayChange, useDayInPlace } from "./DayInPlace";
 import { KIND_OF } from "./StopEdits";
 import type { StopView } from "./Timeline";
 
 const w = () => t.itinerary.inPlace;
 
-/** The stop being asked about: one at a time, kept outside the components because the stop's card is drawn anew once it is marked. */
-let asking: MissedStop | null = null;
-const listeners = new Set<() => void>();
-const ask = (m: MissedStop | null) => {
-  asking = m;
-  for (const l of listeners) l();
-};
-const subscribe = (l: () => void) => {
-  listeners.add(l);
-  return () => void listeners.delete(l);
-};
-
-/** Mark a stop as not visited, and ask where people went instead when this day can be changed. */
-export function useDidntGo(date: string) {
+/**
+ * "Didn't go" on a stop: the button's action, and the question it opens. Nothing is stored until it is answered, so closing it changes
+ * nothing. Where the day cannot be changed, and for a block of places or one of them (the block's own places say where people went), it
+ * is marked at once.
+ */
+export function useDidntGo(date: string): [ask: (v: StopView) => void, question: ReactNode] {
   const people = usePeople();
   const inPlace = useDayInPlace();
   const can = useCanEditDay(date);
-  return (v: StopView) => {
+  const [stop, setStop] = useState<MissedStop | null>(null);
+  const skip = (key: string) => void people.setStopOutcome(key, "skipped", { toast: inPlace ? w().markedDidntGo : t.people.done.skipped }).catch(() => {});
+  const ask = (v: StopView) => {
     const missed = missedOf(v);
     if (!missed.key) return;
-    void people.setStopOutcome(missed.key, "skipped", { toast: inPlace ? w().markedDidntGo : t.people.done.skipped }).catch(() => {});
-    // A place inside a block is one of many: the block's own places say where people went.
-    ask(inPlace && can && !v.member && !v.block ? missed : null);
+    if (inPlace && can && !v.member && !v.block) setStop(missed);
+    else skip(missed.key);
+  };
+  return [ask, stop && <InsteadDialog stop={stop} date={date} onNo={() => skip(stop.key)} onClose={() => setStop(null)} />];
+}
+
+/**
+ * Where people went instead of a stop marked Didn't go, while that is still a change of its own. The two are known by being stored in one
+ * change (`POST /api/stops/changes`), which gives both marks one time.
+ */
+export function useInsteadOf() {
+  const people = usePeople();
+  return (key?: string): { id: string; key: string; name: string } | undefined => {
+    const mark = key ? people.stopOutcomes?.get(key) : undefined;
+    if (mark?.outcome !== "skipped") return undefined;
+    for (const e of people.stopEdits ?? []) {
+      if (e.action !== "add" || e.applied_at || e.date !== keyDate(key!)) continue;
+      const other = addedStopKey(e);
+      const went = people.stopOutcomes.get(other);
+      if (went?.outcome === "done" && went.set_at === mark.set_at) return { id: e.id, key: other, name: people.stopEdits.filter((r) => r.action === "rename" && r.stop_key === other).at(-1)?.title ?? e.title ?? "" };
+    }
+    return undefined;
   };
 }
 
-/** The question under the stop it is about, while that stop is marked as not visited. */
-export function InsteadHere({ view: v, date }: { view: StopView; date: string }) {
-  const now = useSyncExternalStore(subscribe, () => asking, () => null);
-  if (!now || now.key !== (v.detour?.key ?? v.key) || (v.detour?.outcome ?? v.outcome) !== "skipped") return null;
-  return <InsteadForm stop={now} date={date} onClose={() => ask(null)} />;
+/** Undo of "Didn't go", at any time: the stop is unmarked, and the place people went to instead leaves the day with it. */
+export function useUndoDidntGo() {
+  const people = usePeople();
+  const change = useDayChange();
+  const insteadOf = useInsteadOf();
+  return (key: string) => {
+    const other = insteadOf(key);
+    if (other) change({ undo: [other.id], marks: [{ stop_key: key, outcome: null }, { stop_key: other.key, outcome: null }] }, t.people.done.undecided);
+    else void people.setStopOutcome(key, null, { toast: t.people.done.undecided }).catch(() => {});
+  };
 }
 
 /** The stop that did not happen, as it was when it was marked. */
@@ -70,19 +89,15 @@ const NEAR_KM = 5;
 const NEAR_ROWS = 4;
 
 /**
- * "Did you go somewhere else instead?" (the maintainer's words, 2026-12-31: never assume they did). The answer takes the stop's time and is
- * marked Went; the stop itself stays, crossed out. One Undo puts both back.
+ * "Didn't go to <stop>", with two buttons that each say what happens (the maintainer, 2026-12-31). "Just skip it" marks the stop. "We went
+ * somewhere else" asks where: that place takes the stop's time and is marked Went; the stop itself stays, crossed out. One Undo puts both back.
  */
-function InsteadForm({ stop, date, onClose }: { stop: MissedStop; date: string; onClose: () => void }) {
+function InsteadDialog({ stop, date, onNo, onClose }: { stop: MissedStop; date: string; onNo: () => void; onClose: () => void }) {
   const change = useDayChange();
   const index = useItemIndex();
-  const people = usePeople();
+  const id = useId();
+  const [where, setWhere] = useState(false);
   const [name, setName] = useState("");
-  const box = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    // In braces: newer browsers give back a promise, and React would call it as this effect's clean-up.
-    box.current?.scrollIntoView?.({ block: "center" });
-  }, []);
   const near = useMemo(() => {
     const here = stop.ref ? index.get(stop.ref) : undefined;
     if (here?.lat == null || here.lng == null) return [];
@@ -109,33 +124,62 @@ function InsteadForm({ stop, date, onClose }: { stop: MissedStop; date: string; 
       ...(stop.group ? { stop_group: stop.group, stop_group_ids: stop.group_ids } : {}),
     });
     const other = addedStopKey(add);
-    // Undo puts the first stop back to not marked, not to Didn't go: it takes back the whole answer.
-    change({ edits: [add], marks: [{ stop_key: stop.key, outcome: "skipped" }, { stop_key: other, outcome: "done" }], before: [{ stop_key: stop.key, outcome: null }] }, w().wentInstead(title));
+    change({ edits: [add], marks: [{ stop_key: stop.key, outcome: "skipped" }, { stop_key: other, outcome: "done" }] }, w().wentInstead(title));
     onClose();
   };
-  if (!people.isTraveler || people.readOnly) return null;
+  if (!where)
+    return (
+      <Dialog open onClose={onClose} title={w().insteadTitle(stop.name)}>
+        <div className="grid gap-2.5 pb-1">
+          <button type="button" className="btn btn-secondary min-h-12" onClick={() => setWhere(true)}>
+            {w().insteadYes}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary min-h-12"
+            onClick={() => {
+              onNo();
+              onClose();
+            }}
+          >
+            {w().insteadNo}
+          </button>
+        </div>
+      </Dialog>
+    );
   return (
-    <form
-      ref={box}
-      onSubmit={(ev: FormEvent) => {
-        ev.preventDefault();
-        if (name.trim()) went(name.trim());
-      }}
-      className="my-2 w-full rounded-2xl bg-accent-soft p-4"
+    <Dialog
+      open
+      onClose={onClose}
+      title={w().insteadWhere}
+      dirty={!!name.trim()}
+      footer={
+        <>
+          <button type="button" className="btn btn-ghost" onClick={() => setWhere(false)}>
+            {t.common.back}
+          </button>
+          <button type="submit" form={id} className="btn btn-primary" disabled={!name.trim()}>
+            {w().insteadAdd}
+          </button>
+        </>
+      }
     >
-      <label className="block font-display text-xl leading-snug font-medium text-ink">
-        {w().insteadTitle}
-        <input className="field mt-2.5 min-h-11 font-sans text-base font-normal" value={name} maxLength={120} placeholder={w().insteadPlaceholder} autoComplete="off" onChange={(x) => setName(x.target.value)} />
-      </label>
-      {name.trim() ? (
-        <button type="submit" className="btn btn-primary mt-2 min-h-11 w-full">
-          {w().insteadAdd}
-        </button>
-      ) : (
-        near.length > 0 && (
+      <form
+        id={id}
+        onSubmit={(ev: FormEvent) => {
+          ev.preventDefault();
+          if (name.trim()) went(name.trim());
+        }}
+      >
+        <label className="block text-sm font-medium text-ink">
+          {w().insteadName}
+          {/* biome-ignore lint/a11y/noAutofocus: opened by "We went somewhere else", which asks for exactly this */}
+          <input className="field mt-1.5 min-h-11" value={name} maxLength={120} autoFocus autoComplete="off" onChange={(x) => setName(x.target.value)} />
+        </label>
+        {near.length > 0 && !name.trim() && (
           <>
-            <p className="mt-3 text-sm text-ink-2">{w().insteadNear}</p>
-            <ul className="divide-y divide-accent/20">
+            <p className="mt-4 text-sm text-ink-2">{w().insteadNear}</p>
+            <ul className="divide-y divide-line">
               {near.map(({ item, km }) => (
                 <li key={item.id}>
                   <button type="button" onClick={() => went(item.name_en, item)} className="press flex min-h-11 w-full items-center justify-between gap-3 py-2 text-left text-copy text-ink hover:text-accent">
@@ -146,11 +190,8 @@ function InsteadForm({ stop, date, onClose }: { stop: MissedStop; date: string; 
               ))}
             </ul>
           </>
-        )
-      )}
-      <button type="button" className="btn btn-ghost mt-1 -ml-4 min-h-11" onClick={onClose}>
-        {w().insteadNo}
-      </button>
-    </form>
+        )}
+      </form>
+    </Dialog>
   );
 }

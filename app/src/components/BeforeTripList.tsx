@@ -12,14 +12,17 @@
  * through the existing paths: the tick queue, the booking form, the paid dialog. On a phone the action sits under
  * the row's words so a long Spanish label never squeezes the date.
  */
+import { useOnTheRoad } from "@/lib/on-the-road";
+import { flushSync } from "react-dom";
+import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
-import { Check, ChevronRight, ClipboardCheck, Wallet } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, ClipboardCheck, Wallet } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { t } from "@/i18n";
 import type { PrepTask } from "@/shared/schema";
 import type { LeftRow } from "@/lib/before-trip";
-import { rowWords } from "@/lib/left-words";
+import { roadWords, rowWords, shortWords } from "@/lib/left-words";
 import { usePeople } from "@/lib/people";
 import { explainReadOnly } from "@/lib/read-only";
 import { BookingReportDialog } from "@/components/BookingReportDialog";
@@ -34,7 +37,9 @@ import type { Prep } from "@/components/prepare/usePrep";
 
 /** The row's line: the status part, then the date to act on, what it is for, and who. */
 export function RowLine({ row }: { row: LeftRow }) {
-  const w = rowWords(row);
+  const clear = useSwitch("clear-pages");
+  const road = useOnTheRoad();
+  const w = road ? roadWords(row) : clear ? shortWords(rowWords(row)) : rowWords(row);
   return (
     <span className="mt-0.5 block text-meta leading-snug text-ink-3">
       <DotList
@@ -126,11 +131,12 @@ function Row({ row, onBook, onTick, onOpenTask, plain }: { row: LeftRow; onBook:
   );
 }
 
-export function BeforeTripList({ rows, prep, cap, more, className, label, plain }: { /** On the page itself, with no card round it (Home). */ plain?: boolean; rows: LeftRow[]; prep: Prep; /** Show at most this many (Home). */ cap?: number; /** Under a capped list: "See all (n)" to Prepare. */ more?: boolean; className?: string; label?: string }) {
+export function BeforeTripList({ rows, prep, cap, more, unfold, className, label, plain }: { /** With `cap`: the rest opens here, under "See all (n)" (Prepare). */ unfold?: boolean; /** On the page itself, with no card round it (Home). */ plain?: boolean; rows: LeftRow[]; prep: Prep; /** Show at most this many (Home). */ cap?: number; /** Under a capped list: "See all (n)" to Prepare. */ more?: boolean; className?: string; label?: string }) {
   const [booking, setBooking] = useState<LeftRow | null>(null);
   const [taskId, setTaskId] = useState<string | null>(null);
   const tick = useTick(prep);
-  const shown = cap ? rows.slice(0, cap) : rows;
+  const [all, setAll] = useState(false);
+  const shown = cap && !all ? rows.slice(0, cap) : rows;
   const task = taskId ? prep.tasks.find((x) => x.id === taskId) : undefined;
   return (
     <>
@@ -138,6 +144,18 @@ export function BeforeTripList({ rows, prep, cap, more, className, label, plain 
         {shown.map((r) => (
           <Row key={r.key} row={r} plain={plain} onBook={setBooking} onTick={(x) => tick(x, true)} onOpenTask={(x) => setTaskId(x.id)} />
         ))}
+        {unfold && rows.length > shown.length && (
+          <li>
+            <button type="button" onClick={(e) => {
+                // The button goes: focus moves to the first row it opened, not to the top of the page.
+                const list = e.currentTarget.closest("ul");
+                flushSync(() => setAll(true));
+                list?.children[shown.length]?.querySelector<HTMLElement>("a, button")?.focus();
+              }} className="flex min-h-12 w-full items-center justify-between gap-2 px-4 text-left text-sm font-semibold text-accent hover:bg-sunken">
+              {t.prepare.seeAllLeft(rows.length)} <ChevronDown size={16} aria-hidden />
+            </button>
+          </li>
+        )}
         {more && rows.length > shown.length && (
           <li>
             <Link to="/prepare" className={clsx("flex min-h-12 items-center justify-between gap-2 text-sm font-semibold text-accent", plain ? "underline-offset-4 hover:underline" : "px-4 hover:bg-sunken")}>

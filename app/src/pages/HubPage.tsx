@@ -7,6 +7,7 @@
  * What a row says follows the trip: before and on it, what is left to do there; after it, nothing about booking or getting
  * ready (that is over), only what really is still open: money to settle, an answer someone waits for.
  */
+import { useSwitch } from "@/lib/switches";
 import { useMemo } from "react";
 import { Link, Navigate, useLocation } from "react-router";
 import type { ContentBundle } from "@/shared/schema";
@@ -104,6 +105,9 @@ const afterBlurb = (to: string): string | undefined => (t.shell.afterBlurbs as R
 type HubId = "trip" | "explore" | "more" | "past";
 const hubId = (pathname: string): HubId => (pathname === TRIP_HUB ? "trip" : pathname === MORE_HUB ? "more" : pathname === PAST_HUB ? "past" : "explore");
 
+/** The rows of More that lead to a list of more pages: they say what is inside. A page's own name says what it is (`clear-pages`). */
+const HUBS = new Set<string>([TRIP_HUB, PAST_HUB, "/explore"]);
+
 const ROW = "group flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-(--motion-fast) hover:bg-sunken";
 
 /** A row's inside: its icon, its name, and one line under it: what needs doing there (`note`) or what it is (`blurb`). */
@@ -125,6 +129,7 @@ function RowBody({ icon: Icon, label, note, blurb, end: End = ChevronRight }: { 
 
 export default function HubPage() {
   const { pathname } = useLocation();
+  const clear = useSwitch("clear-pages");
   const id = hubId(pathname);
   const mode = useNavMode();
   const { end } = usePhase();
@@ -177,7 +182,7 @@ export default function HubPage() {
               {g.items.map((i) => (
                 <li key={i.to}>
                   <Link to={i.to} className={ROW}>
-                    <RowBody icon={i.icon} label={i.label} note={notes[i.to]} blurb={(mode === "after" && afterBlurb(i.to)) || i.blurb} />
+                    <RowBody icon={i.icon} label={i.label} note={notes[i.to]} blurb={clear && !(id === "more" && HUBS.has(i.to)) ? undefined : (mode === "after" && afterBlurb(i.to)) || i.blurb} />
                   </Link>
                 </li>
               ))}
@@ -198,26 +203,27 @@ function AccountRows() {
   const help = useHelpHref();
   const feedback = useFeedback();
   const portal = useAllTripsHref();
+  const clear = useSwitch("clear-pages");
   return (
     <>
       {help && (
         <li>
           <a href={help} className={ROW}>
-            <RowBody icon={CircleHelp} label={t.shell.help} blurb={t.shell.helpHint} end={ArrowUpRight} />
+            <RowBody icon={CircleHelp} label={t.shell.help} blurb={clear ? undefined : t.shell.helpHint} end={ArrowUpRight} />
           </a>
         </li>
       )}
       {feedback && (
         <li>
           <button type="button" onClick={() => feedback(true)} className={ROW}>
-            <RowBody icon={ClipboardPen} label={t.shell.feedback} blurb={t.shell.feedbackHint} />
+            <RowBody icon={ClipboardPen} label={t.shell.feedback} blurb={clear ? undefined : t.shell.feedbackHint} />
           </button>
         </li>
       )}
       {portal && (
         <li>
           <a href={portal} className={ROW}>
-            <RowBody icon={ArrowLeft} label={t.shell.allTrips} blurb={t.shell.allTripsHint} end={ArrowUpRight} />
+            <RowBody icon={ArrowLeft} label={t.shell.allTrips} blurb={clear ? undefined : t.shell.allTripsHint} end={ArrowUpRight} />
           </a>
         </li>
       )}
@@ -227,9 +233,11 @@ function AccountRows() {
 
 /** One title per hub, said once (no eyebrow repeating it). */
 function Header({ id }: { id: HubId }) {
-  if (id === "more") return <PageHeader title={t.shell.more.title} lede={t.shell.more.lede} />;
-  if (id === "past") return <PageHeader title={t.shell.more.pastPlanning} lede={t.shell.more.pastLede} />;
+  // The rows are the explanation.
+  const clear = useSwitch("clear-pages");
+  if (id === "more") return <PageHeader title={t.shell.more.title} lede={clear ? undefined : t.shell.more.lede} />;
+  if (id === "past") return <PageHeader title={t.shell.more.pastPlanning} about={t.shell.more.pastLede} />;
   const section = NAV.find((s) => s.id === id)!;
-  return <PageHeader zh={section.zh} title={section.label} lede={id === "explore" ? t.explore.hub.exploreLede : t.explore.hub.tripLede} actions={id === "explore" ? <QuickAddButton /> : undefined} />;
+  return <PageHeader zh={section.zh} title={section.label} lede={clear ? undefined : id === "explore" ? t.explore.hub.exploreLede : t.explore.hub.tripLede} actions={id === "explore" ? <QuickAddButton /> : undefined} />;
 }
 

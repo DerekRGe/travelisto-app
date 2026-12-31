@@ -106,6 +106,7 @@ export const money: typeof en = {
     tabs: "Reservaciones",
     toBook: "Por reservar",
     doNow: "Hazlo ya",
+    dayGone: "Su día ya pasó",
     otherPlaces: "Otros",
     freeCancelTill: (date) => `Cancelación gratis hasta el ${date}`,
     cancelEnds: (when) => `La cancelación gratis termina ${when}:`,
@@ -293,6 +294,7 @@ export const money: typeof en = {
     targetEach: "Nuestra meta, por persona",
     expectedGroup: "Estimado, para todo el grupo",
     paidSoFar: "Pagado hasta ahora",
+    paidToday: "Al tipo de cambio de hoy. Gastos usa el de cada día.",
     paidSub: (n) => `${n} ${n === 1 ? "pago" : "pagos"}, para todo el grupo`,
     toPayRow: (n) => `Reservado, por pagar (${n})`,
     everyCost: "Todos los costos, por persona",
@@ -326,6 +328,7 @@ export const money: typeof en = {
     markPaidHint: "Tócalo cuando ya se haya enviado el dinero.",
     everyoneSquare: "Todos están a mano. Nadie debe nada.",
     settleUnavailable: "Todavía no se pueden calcular las cuentas: un gasto no tiene tipo de cambio. Aparecerán cuando lleguen los tipos de cambio.",
+    aboutAmounts: "Cómo se calculan los montos",
     howWorked: "Cómo se calcula",
     howWorkedBody:
       "Pagó es lo que cada quien pagó de su bolsa. Costo es su parte de todo: una división pareja de lo que compartió, más lo que fue solo para esa persona. Si pagaste más que tu costo, te regresan la diferencia; si pagaste menos, la debes.",

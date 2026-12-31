@@ -1,3 +1,4 @@
+import { useSwitch } from "@/lib/switches";
 import type { ReactNode } from "react";
 import { navForGroup } from "@/app/nav";
 import { useContent } from "@/lib/content";
@@ -12,7 +13,7 @@ import { PageHeader } from "./PageHeader";
  *
  *   export default function FoodPage() {
  *     return (
- *       <FeatureScaffold group="food" lede="Where and what we eat.">
+ *       <FeatureScaffold group="food" about="Where and what we eat.">
  *         …rich view…
  *       </FeatureScaffold>
  *     );
@@ -22,6 +23,7 @@ export function FeatureScaffold({
   group,
   title,
   zh,
+  about,
   lede,
   phoneLede,
   actions,
@@ -33,7 +35,10 @@ export function FeatureScaffold({
   group: string;
   title?: string;
   zh?: string;
-  lede?: ReactNode;
+  /** What the page is for (PageHeader's `about`). */
+  about?: string;
+  /** Something the page has to say today ("2 need your answer"), always shown. */
+  lede?: string;
   /** On phones: "clamp" the lede to two lines (default), one line, or "hide" it (list pages, so the list starts sooner). */
   phoneLede?: "clamp" | "line" | "hide";
   actions?: ReactNode;
@@ -47,12 +52,14 @@ export function FeatureScaffold({
 }) {
   const nav = navForGroup(group);
   useContent();
+  const clear = useSwitch("clear-pages");
   return (
     <>
       <PageHeader
         zh={zh ?? nav?.zh}
         title={title ?? nav?.label ?? group}
-        lede={lede ?? nav?.blurb}
+        about={about ?? (clear ? undefined : nav?.blurb)}
+        lede={lede}
         phoneLede={phoneLede}
         actions={actions}
       />

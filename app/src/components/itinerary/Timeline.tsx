@@ -5,6 +5,10 @@
  *   <StopTimeline stops={views} date={d.date} city={d.city} onOpen={setOpenStop} selected={k} />
  *   <StopSheet views={views} index={openStop} onIndex={setOpenStop} date={d.date} today={today} />
  */
+import { useToday } from "@/lib/clock";
+import { useOnTheRoad } from "@/lib/on-the-road";
+import { justWent } from "./just-went";
+import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
 import { ArrowRight, CarFront, CarTaxiFront, Plane, TrainFront, TramFront, Check, ChevronLeft, ChevronRight, Clock, Footprints, Navigation, Route, SkipForward, Undo2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
@@ -52,7 +56,7 @@ import { CJK_COMPAT, CJK_IDEOGRAPHS, CJK_SYMBOLS, cjk } from "@/lib/cjk";
 import { BlockCard } from "./BlockCard";
 import { type BlockInfo, timeRange } from "./blockView";
 import { useDayInPlace } from "./DayInPlace";
-import { useDidntGo } from "./instead";
+import { useDidntGo, useInsteadOf, useUndoDidntGo } from "./instead";
 import { EditedLine, PutBack, StopChangeMenu } from "./StopEdits";
 import { useMarkStop } from "./went";
 
@@ -225,6 +229,7 @@ export function StopTimeline({
   /** A Went check (and Skip in a small menu) on each card: today and past trip days, travelers only. */
   quickMark?: boolean;
 }) {
+  const inPlace = useDayInPlace();
   const markOf = (v: StopView): StopMark | undefined => (!v.key ? undefined : v.key === marks?.now ? "now" : v.key === marks?.next ? "next" : undefined);
   const numbers: (number | undefined)[] = [];
   let count = 0;
@@ -250,7 +255,7 @@ export function StopTimeline({
             <div className="min-w-0 flex-1">
               <StopCard view={v} n={numbers[k]} selected={selected === k} onOpen={() => onOpen(k)} tone={isGhost(v) || v.outcome === "skipped" ? "skipped" : undefined} mark={markOf(v)} />
             </div>
-            {quickMark && !isGhost(v) && <QuickMark view={v} />}
+            {!isGhost(v) && (inPlace && v.outcome === "skipped" ? <UndoDidntGo view={v} /> : quickMark && <QuickMark view={v} />)}
           </div>
         )}
         {actions && <RowActions>{actions(v, k)}</RowActions>}
@@ -432,7 +437,10 @@ export function LegLine({ leg, className }: { leg: Leg; className?: string }) {
   );
 }
 
-function BookingChip({ booking }: { booking: StopBooking }) {
+/** `road`: the trip has started, so a stop still to book says that and no more (lib/on-the-road.ts); one that is over says nothing. */
+function BookingChip({ booking, road, over }: { booking: StopBooking; road?: boolean; over?: boolean }) {
+  const today = useToday();
+  if (road && over && booking.state !== "booked") return null;
   if (booking.state === "booked")
     return (
       <>
@@ -442,14 +450,29 @@ function BookingChip({ booking }: { booking: StopBooking }) {
         {booking.toPay && <span className="rounded-full bg-highlight-soft px-2 py-0.5 text-xs font-semibold tabular-nums text-highlight">{t.money.toPay.dayChip(booking.toPay)}</span>}
       </>
     );
-  const label = booking.booking_opens ? t.itinerary.day.opensShort(fmtDate(booking.booking_opens)) : booking.book_by ? t.itinerary.day.bookByShort(fmtDate(booking.book_by)) : t.itinerary.day.toBook;
+  // On the trip, a day booking opens is worth saying only while it is ahead.
+  const opens = booking.booking_opens && !(road && booking.booking_opens <= today) ? booking.booking_opens : undefined;
+  const label = opens ? t.itinerary.day.opensShort(fmtDate(opens)) : road ? t.itinerary.day.notBooked : booking.book_by ? t.itinerary.day.bookByShort(fmtDate(booking.book_by)) : t.itinerary.day.toBook;
   return <span className="rounded-full bg-highlight-soft px-2 py-0.5 text-xs font-semibold text-highlight">{label}</span>;
 }
 
 const NOTE_ON_CARD = 60;
 
+/** The stamp on a stop people went to (switch `clear-pages`). It lands when it is this tap that marked it, and is simply there otherwise. */
+function WentStamp({ view: v }: { view: StopView }) {
+  const [lands] = useState(() => justWent(v.detour?.key ?? v.key));
+  return (
+    <span data-went-stamp={lands ? "lands" : ""} className={clsx("went-stamp", lands && "went-stamp-lands")}>
+      {t.itinerary.day.detour.went}
+    </span>
+  );
+}
+
 /** Went, on any stop: an optional stop keeps its mark on `detour` (DayPage), and once marked Went it is drawn on the day's line like the rest. */
 const wentTo = (v: StopView) => (v.detour?.outcome ?? v.outcome) === "done";
+
+/** Nothing left to book for it: they went, or its day has gone. */
+const isOver = (v: StopView, today: string) => (wentTo(v) && !isGhost(v)) || (!!v.key && keyDate(v.key) < today);
 
 /**
  * One stop. With a photo: a tall card with the thumbnail. Without one (lunch "near Wangfujing", a store
@@ -458,11 +481,17 @@ const wentTo = (v: StopView) => (v.detour?.outcome ?? v.outcome) === "done";
  */
 function StopCard({ view: v, n, selected, onOpen, tone, mark }: { view: StopView; n?: number; selected: boolean; onOpen: () => void; tone?: "detour" | "skipped"; mark?: StopMark }) {
   const inPlace = useDayInPlace();
+  const clear = useSwitch("clear-pages");
+  const road = useOnTheRoad();
+  const today = useToday();
   const ghost = isGhost(v);
   const Icon = iconFor(v);
   const skipped = tone === "skipped";
-  // Went: still readable (the text keeps its contrast), only the picture and the card step back.
-  const done = wentTo(v) && !ghost;
+  // Went: the good news, so the card keeps its colour and gets a stamp; only "Didn't go" fades. (Without the switch, the card steps back.)
+  const went = wentTo(v) && !ghost;
+  const done = went && !clear;
+  const stamped = went && clear && !skipped;
+  const over = isOver(v, today);
   // A logo sits in the small tile, like an icon.
   const compact = !v.photo || v.photo.kind === "logo" || skipped;
   // A long note is for the sheet; on the card it would only be cut off.
@@ -497,7 +526,12 @@ function StopCard({ view: v, n, selected, onOpen, tone, mark }: { view: StopView
         )}
       >
         {/* In px, like an icon: with large text the words grow and the picture keeps its size (roadmap D.18). */}
-        {!skipped && <Photo photo={v.photo} icon={Icon} tone={stopTone(v.stop.kind)} className={clsx(compact ? "size-[40px] rounded-lg" : tone ? "size-[56px] rounded-xl sm:size-[64px]" : "size-[64px] rounded-xl sm:size-[80px]", done && "opacity-60")} />}
+        {!skipped && (
+          <span className="relative shrink-0">
+            <Photo photo={v.photo} icon={Icon} tone={stopTone(v.stop.kind)} className={clsx(compact ? "size-[40px] rounded-lg" : tone ? "size-[56px] rounded-xl sm:size-[64px]" : "size-[64px] rounded-xl sm:size-[80px]", done && "opacity-60")} />
+            {stamped && <WentStamp view={v} />}
+          </span>
+        )}
         <span className={clsx("min-w-0 flex-1", !skipped && "@max-[17rem]:order-last @max-[17rem]:basis-full")}>
           {v.detour && <span className="sr-only">{t.itinerary.day.detour.label}: </span>}
           {(v.stop.time || mark || done) && (
@@ -511,7 +545,7 @@ function StopCard({ view: v, n, selected, onOpen, tone, mark }: { view: StopView
               )}
               <StopTime v={v} />
               {v.moved && <span className="ml-1.5 font-normal text-ink-3">· {t.itinerary.day.reorder.moved}</span>}
-              {wentTo(v) && (
+              {done && (
                 <span className={clsx("inline-flex items-center gap-0.5 font-semibold text-positive", v.stop.time && "ml-1.5")}>
                   {v.stop.time && "· "}
                   <Check size={12} strokeWidth={2.5} aria-hidden /> {t.itinerary.day.detour.went}
@@ -523,11 +557,11 @@ function StopCard({ view: v, n, selected, onOpen, tone, mark }: { view: StopView
           {ghost ? (
             <EditedLine view={v} className="mt-0.5" />
           ) : skipped ? (
-            <span className="mt-0.5 block text-xs text-ink-3">{inPlace ? t.itinerary.inPlace.didntGo : t.itinerary.day.detour.skipped}</span>
+            <span className="mt-0.5 block text-xs text-ink-3">{inPlace ? <DidntGoWords view={v} /> : t.itinerary.day.detour.skipped}</span>
           ) : (
-            (note || v.booking) && (
+            (note || (v.booking && !(road && over && v.booking.state !== "booked"))) && (
               <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                {v.booking && <BookingChip booking={v.booking} />}
+                {v.booking && <BookingChip booking={v.booking} road={road} over={over} />}
                 {note && <span className="min-w-0 text-xs text-ink-2">{note}</span>}
               </span>
             )
@@ -551,7 +585,7 @@ function StopCard({ view: v, n, selected, onOpen, tone, mark }: { view: StopView
 function Detour({ view: v, n, selected, onOpen, through, lastInRun, mark, onDay }: { view: StopView; n?: number; selected: boolean; onOpen: () => void; through: boolean; lastInRun: boolean; mark?: StopMark; /** the day has come (date <= today), and the day is not being edited */ onDay: boolean }) {
   const people = usePeople();
   const skipped = v.detour?.outcome === "skipped";
-  const canMark = onDay && people.isTraveler && !people.readOnly && !!v.detour;
+  const canMark = (onDay || skipped) && people.isTraveler && !people.readOnly && !!v.detour;
   return (
     <div className="relative pl-9">
       {through && <span className="absolute inset-y-0 left-5.5 w-px bg-line-strong" aria-hidden />}
@@ -576,7 +610,8 @@ function DetourActions({ view: v, size = "sm" }: { view: StopView; size?: "sm" |
   const mark = useMarkStop();
   const inPlace = useDayInPlace();
   const key = v.detour?.key ?? v.key;
-  const didntGo = useDidntGo(key ? keyDate(key) : "");
+  const [didntGo, question] = useDidntGo(key ? keyDate(key) : "");
+  const undoDidntGo = useUndoDidntGo();
   const outcome = v.detour?.outcome ?? v.outcome;
   if (!key || !people.isTraveler) return null;
   // Queued on the phone (works offline); the toast's Undo puts back what was there.
@@ -584,12 +619,13 @@ function DetourActions({ view: v, size = "sm" }: { view: StopView; size?: "sm" |
   const pill = clsx("hit press inline-flex items-center gap-1.5 rounded-full border font-semibold transition-colors duration-(--motion-fast)", size === "sm" ? "min-h-8 px-3 text-xs" : "min-h-10 px-4 text-sm");
   if (outcome)
     return (
-      <button type="button" onClick={() => set(null)} aria-label={d.undoFor(v.name)} className={clsx(pill, "border-line bg-card text-ink-2 hover:text-ink")}>
+      <button type="button" onClick={() => (inPlace && outcome === "skipped" ? undoDidntGo(key) : set(null))} aria-label={d.undoFor(v.name)} className={clsx(pill, "border-line bg-card text-ink-2 hover:text-ink")}>
         <Undo2 size={size === "sm" ? 13 : 15} aria-hidden /> {t.common.undo}
       </button>
     );
   return (
     <>
+      {question}
       <button type="button" onClick={() => set("done")} aria-label={d.wentTo(v.name)} className={clsx(pill, "border-transparent bg-positive-soft text-positive hover:border-positive/40")}>
         <Check size={size === "sm" ? 13 : 15} strokeWidth={2.5} aria-hidden /> {d.went}
       </button>
@@ -597,6 +633,24 @@ function DetourActions({ view: v, size = "sm" }: { view: StopView; size?: "sm" |
         <SkipForward size={size === "sm" ? 13 : 15} aria-hidden /> {inPlace ? t.itinerary.inPlace.didntGo : d.skip}
       </button>
     </>
+  );
+}
+
+/** "Didn't go", and where people went instead when they said so. */
+export function DidntGoWords({ view: v }: { view: StopView }) {
+  const other = useInsteadOf()(v.detour?.key ?? v.key);
+  return other ? t.itinerary.inPlace.didntGoWent(other.name) : t.itinerary.inPlace.didntGo;
+}
+
+/** Undo beside a stop marked Didn't go, where its Went check was: it stays there, so the mark can be taken back at any time. */
+function UndoDidntGo({ view: v }: { view: StopView }) {
+  const people = usePeople();
+  const undo = useUndoDidntGo();
+  if (!v.key || !people.isTraveler || people.readOnly) return null;
+  return (
+    <button type="button" onClick={() => undo(v.key!)} aria-label={t.itinerary.day.detour.undoFor(v.name)} className="btn btn-ghost btn-sm min-h-11 shrink-0">
+      <Undo2 size={14} aria-hidden /> {t.common.undo}
+    </button>
   );
 }
 
@@ -660,6 +714,7 @@ export function StopSheet({
 }) {
   const people = usePeople();
   const inPlace = useDayInPlace();
+  const road = useOnTheRoad();
   const phase = usePhase();
   // On the road (H3): the trip layout; planning keeps decide, discuss, price first.
   const trip = phase.mode === "trip" || editableNow(date, today, "near");
@@ -739,12 +794,12 @@ export function StopSheet({
       {v.detour && <span className="italic">{t.itinerary.day.detour.label}</span>}
       {v.stop.group && <span>{t.common.list(groupNames(v.stop.group))}</span>}
       <span className="text-ink-3">{fmtDay(date)}</span>
-      {v.booking && <BookingChip booking={v.booking} />}
+      {v.booking && <BookingChip booking={v.booking} road={road} over={isOver(v, today)} />}
     </div>
   );
   // did we go? Any stop, from its own day onward, past ones too (travelers only; roadmap D.8, S-F17: never on a day still
   // to come). Family see a detour once it's Went, and stop seeing a stop that's Skipped.
-  const wentSkip = canMark && date <= today && (
+  const wentSkip = canMark && (date <= today || (inPlace && did === "skipped")) && (
     <div className="flex flex-wrap items-center gap-2">
       {did && (
         <span className={clsx("inline-flex items-center gap-1.5 text-sm font-semibold", did === "done" ? "text-positive" : "text-ink-3")}>

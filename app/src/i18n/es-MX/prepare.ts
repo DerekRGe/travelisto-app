@@ -9,6 +9,8 @@ export const prepare: typeof en = {
   leaveToday: "Hoy salimos",
   daysSince: (n) => `${n} días desde que salimos`,
   beforeGo: "Antes de irnos",
+  stillLeft: "Todavía por hacer",
+  beforeTrip: "Antes del viaje",
   leftBefore: (n, date) => (n === 1 ? `Queda 1 cosa antes del ${date}` : `Quedan ${n} cosas antes del ${date}`),
   seeAllLeft: (n) => `Ver todo (${n})`,
   seeAll: "Ver todos los pendientes",

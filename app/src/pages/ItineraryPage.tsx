@@ -21,12 +21,14 @@
  * journey as one line (the flight dashed). A flight day frames its Portugal
  * part; the far end shows as an edge indicator (components/map/fit.ts).
  */
+import { RowMenu } from "@/components/ui/RowMenu";
+import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
-import { BedDouble, CalendarCheck, ChevronDown, ChevronRight, ChevronUp, Map as MapIcon, Plane, Route } from "lucide-react";
+import { BedDouble, CalendarCheck, ChevronDown, ChevronRight, ChevronUp, Map as MapIcon, MoreHorizontal, Plane, Route } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { DROP_IDEA_HREF } from "@/app/nav";
-import { SuggestChangeButton, OpenChanges, TRIP_TARGET } from "@/components/collab/SuggestChange";
+import { SuggestChangeButton, SuggestChangeDialog, OpenChanges, TRIP_TARGET } from "@/components/collab/SuggestChange";
 import { FeatureScaffold } from "@/components/FeatureScaffold";
 import { RoleEmptyState } from "@/components/RoleEmptyState";
 import { LoadError } from "@/components/LoadError";
@@ -39,12 +41,12 @@ import { useIsDesktop } from "@/components/explore/ViewToggle";
 import { bookAheadFor, stillOpen, travelLeg, travelWord } from "@/components/itinerary/helpers";
 import { dayMap, mapStops } from "@/components/itinerary/dayPins";
 import { CATEGORY } from "@/components/map/categories";
-import { HoursLink } from "@/components/itinerary/Availability";
+import { HOURS_PAGE, HoursLink, useHours } from "@/components/itinerary/Availability";
 import { splitStopTitle } from "@/components/itinerary/Timeline";
 import { WeatherChip } from "@/components/itinerary/Weather";
 import { LEG_ICON } from "@/components/transport/legs";
 import { useContent } from "@/lib/content";
-import { fmtDay, fmtRange, weekday } from "@/lib/dates";
+import { addDays, fmtDay, fmtRange, weekday } from "@/lib/dates";
 import { cityName, citySlug, itemHref, routeCities, useCities, useItemIndex, type City } from "@/lib/items";
 import { nightOf, runOf, useNights } from "@/lib/nights";
 import { useTripJourney } from "@/lib/trip-journey";
@@ -93,7 +95,30 @@ function writePref(open: boolean) {
   }
 }
 
+/** The phone's "⋯" beside List and Calendar: what else can be done with the whole plan, in words. */
+function DaysMenu({ canSuggest }: { canSuggest: boolean }) {
+  const people = usePeople();
+  const hours = useHours();
+  const navigate = useNavigate();
+  const [suggesting, setSuggesting] = useState(false);
+  const items = [
+    ...(canSuggest && !people.readOnly ? [{ id: "suggest", label: t.collab.suggest.button, onSelect: () => setSuggesting(true) }] : []),
+    ...(hours.shown ? [{ id: "hours", label: t.availability.itineraryLink(hours.blocks.length), onSelect: () => navigate(HOURS_PAGE) }] : []),
+  ];
+  if (!items.length) return null;
+  return (
+    <span className="sm:hidden">
+      <RowMenu label={t.itinerary.list.more} trigger={<MoreHorizontal size={18} aria-hidden />} buttonClassName="btn btn-secondary btn-sm size-9 p-0" items={items} />
+      {suggesting && <SuggestChangeDialog open onClose={() => setSuggesting(false)} scope="trip" targetId={TRIP_TARGET} itemName={t.itinerary.list.theItinerary} />}
+    </span>
+  );
+}
+
+/** How long a scroll to today may take on a laptop. */
+const SETTLE_MS = 1200;
+
 export default function ItineraryPage() {
+  const clear = useSwitch("clear-pages");
   const { data, status, reload } = useContent();
   const days = useTripDays();
   const cities = useCities();
@@ -139,7 +164,13 @@ export default function ItineraryPage() {
   const todayInTrip = days.some((d) => d.date === today);
   // A new trip has its dates and nothing else: no day has a place or a title (S-F26). One empty state, not one card per date.
   const planEmpty = !!data && days.every((d) => !d.title && !d.city && !d.day);
-  const scrollToToday = () => document.getElementById(`day-${today}`)?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
+  /** Until the list has stopped moving by itself: the map shows the day it is going to, not the ones it passes. */
+  const settling = useRef(0);
+  const scrollToToday = () => {
+    settling.current = Date.now() + SETTLE_MS;
+    if (desktop) setPointed(today);
+    document.getElementById(`day-${today}`)?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
+  };
 
   // Scroll once: back to the day we just left, else to today when the trip is under way.
   const did = useRef(false);
@@ -259,7 +290,7 @@ export default function ItineraryPage() {
       setScrolled(cur);
     };
     const onScroll = () => {
-      setPointed(null);
+      if (Date.now() > settling.current) setPointed(null);
       if (!timer) timer = setTimeout(compute, 50);
     };
     compute();
@@ -373,6 +404,7 @@ export default function ItineraryPage() {
 
   /** Back to the whole trip: the list scrolls to its top (where no day is focused). */
   const wholeRoute = () => {
+    settling.current = 0;
     setPointed(null);
     const pane = desktop ? listRef.current : null;
     if (pane) pane.scrollTo({ top: 0, behavior: scrollBehavior() });
@@ -395,10 +427,11 @@ export default function ItineraryPage() {
     writePref(open);
   };
 
+  const suggest = !planEmpty && <SuggestChangeButton scope="trip" targetId={TRIP_TARGET} itemName={t.itinerary.list.theItinerary} phoneIcon />;
   return (
     <FeatureScaffold
       group="itinerary"
-      lede={t.itinerary.list.lede}
+      about={clear ? undefined : t.itinerary.list.lede}
       phoneLede="hide"
       actions={
         data && (
@@ -409,8 +442,21 @@ export default function ItineraryPage() {
                 <CalendarCheck size={16} aria-hidden className="hidden sm:block" /> {t.itinerary.today}
               </button>
             )}
-            {!planEmpty && <SuggestChangeButton scope="trip" targetId={TRIP_TARGET} itemName={t.itinerary.list.theItinerary} phoneIcon />}
-            <HoursLink />
+            {clear ? (
+              <>
+                {/* Words where there is room; on a phone one menu that says them, never two icons to guess. */}
+                <span className="hidden items-center gap-2 sm:flex">
+                  {suggest}
+                  <HoursLink />
+                </span>
+                <DaysMenu canSuggest={!planEmpty} />
+              </>
+            ) : (
+              <>
+                {suggest}
+                <HoursLink />
+              </>
+            )}
           </>
         )
       }
@@ -506,11 +552,13 @@ function CitySegment({ seg, today, active, onPoint }: { seg: Segment; today: str
   // The nights and beds of this run (src/shared/nights.ts), numbered as the map's pins are.
   const nights = useNights();
   const run = seg.run;
+  // Where we sleep: from the night we arrive to the morning we leave, as Home's map and the hotel say it (one night is "11–12 Feb").
+  const slept = seg.days.flatMap((d) => (nights.byDate.get(d.date)?.place ? [d.date] : []));
   const beds = (run?.beds ?? []).flatMap((id) => nights.hotel(id)?.name_en ?? []);
 
   return (
     <section>
-      <div className="sticky top-[calc(var(--header-row,3.5rem)+env(safe-area-inset-top)+var(--itin-sticky,0px)+var(--dev-bar-h,0px))] z-10 -mx-4 mb-3 border-b border-line bg-paper/90 px-4 py-2 backdrop-blur-md sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:backdrop-blur-none">
+      <div className="sticky top-[calc(var(--header-row,3.5rem)+env(safe-area-inset-top)+var(--itin-sticky,0px)+var(--dev-bar-h,0px))] z-10 -mx-4 mb-3 border-b border-line bg-paper px-4 py-2 sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:backdrop-blur-none">
         {/* The dates move under the name when both do not fit on one line (large text, a long name), never over it. */}
         <div className="flex flex-wrap items-center gap-x-2">
           {run?.number != null && (
@@ -522,7 +570,7 @@ function CitySegment({ seg, today, active, onPoint }: { seg: Segment; today: str
             {c.en || t.itinerary.toBePlanned}
           </h2>
           <span className="ml-auto shrink-0 text-xs text-ink-3">
-            {fmtRange(first, last)}
+            {fmtRange(slept[0] ?? first, slept.length ? addDays(slept[slept.length - 1], 1) : last)}
             {!!run?.nights && ` · ${t.itinerary.list.nights(run.nights)}`}
           </span>
         </div>

@@ -60,7 +60,7 @@ export default function HistoryPage() {
   const unpublished = loaded?.draft.total ?? 0;
 
   return (
-    <FeatureScaffold group="history" lede={owner ? tx.lede : tx.ledeTraveler}>
+    <FeatureScaffold group="history" about={owner ? tx.lede : tx.ledeTraveler}>
       {!loaded ? (
         failed ? (
           <LoadError message={tx.loadFailed} onRetry={() => void load()} />

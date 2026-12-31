@@ -8,6 +8,8 @@
  * Everything is saved in the DRAFT; everyone keeps reading the published plan until someone publishes (the bar at the top of
  * every screen). Followers never reach it: the router puts the travelers-only page in front, and the API refuses them anyway.
  */
+import { useSwitch } from "@/lib/switches";
+import clsx from "clsx";
 import { ChevronRight } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { DocEditor, type DocKind } from "@/components/planedit/DocEditor";
@@ -37,6 +39,7 @@ function Hub() {
   const { data, reload } = useDraft();
   const people = usePeople();
   const owner = !!people.viewer?.admin;
+  const clear = useSwitch("clear-pages");
   const noRows = !!data && GROUPS.every((g) => g.ids.every((id) => { const c = collectionOf(id); return !c || listRows(c.id, data).length === 0; }));
   // A new trip: every kind is empty, so the page says where to begin instead of showing fifteen zeros. A trip made here has published an empty first
   // version. One that never published (version null) is served the plan that came with the app, so its pages show a plan: not a new trip (Q.19).
@@ -60,17 +63,17 @@ function Hub() {
         <div key={g.key} className="[&:not(:first-child)]:mt-10">
           <SectionTitle>{t.planEdit.groups[g.key]}</SectionTitle>
           {g.key === "advanced" && <p className="-mt-1 mb-3 text-sm text-ink-3">{t.planEdit.advanced.lede}</p>}
-          <ul className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
+          <ul className={clear ? "card divide-y divide-line overflow-hidden" : "grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-[repeat(2,minmax(0,1fr))]"}>
             {g.ids.map((id) => {
               const c = collectionOf(id);
               if (!c) return null;
               const n = data ? listRows(c.id, data).length : undefined;
               return (
                 <li key={id}>
-                  <Link to={editHref(c.id)} className="card flex min-h-16 items-center gap-3 px-4 py-3 hover:bg-sunken/60">
+                  <Link to={editHref(c.id)} className={clsx("flex items-center gap-3 px-4 hover:bg-sunken/60", clear ? "min-h-12 py-2" : "card min-h-16 py-3")}>
                     <span className="min-w-0 flex-1">
                       <span className="block text-base font-medium text-ink">{t.planEdit.collections[id]}</span>
-                      <span className="line-clamp-2 text-meta text-ink-3">{t.planEdit.blurbs[id]}</span>
+                      {!clear && <span className="line-clamp-2 text-meta text-ink-3">{t.planEdit.blurbs[id]}</span>}
                     </span>
                     {n !== undefined && <span className="shrink-0 rounded-full bg-sunken px-2.5 py-0.5 text-sm tabular-nums whitespace-nowrap text-ink-3">{t.planEdit.countOf(n, t.planEdit.units[id])}</span>}
                     <ChevronRight size={16} className="shrink-0 text-ink-3" aria-hidden />
@@ -108,7 +111,7 @@ export default function PlanEditPage() {
   })();
 
   return (
-    <FeatureScaffold group="editplan" lede={where && c ? t.planEdit.blurbs[c.id] : t.planEdit.hubLede} title={where && c && where.key === undefined ? t.planEdit.collections[c.id] : undefined}>
+    <FeatureScaffold group="editplan" about={where && c ? t.planEdit.blurbs[c.id] : t.planEdit.hubLede} title={where && c && where.key === undefined ? t.planEdit.collections[c.id] : undefined}>
       {where && c && (
         <div className="-mt-3 mb-2">
           <Link to={EDITOR} className="hit inline-flex min-h-11 items-center text-sm text-ink-3 hover:text-ink">

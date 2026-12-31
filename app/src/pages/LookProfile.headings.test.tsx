@@ -12,7 +12,7 @@ import { emptyProfileFields } from "@/shared/trip-profile";
 import { installFixtureSettings } from "@/test/trip-settings";
 
 const host = vi.hoisted(() => ({ byHand: false }));
-vi.mock("@/lib/people", () => ({
+vi.mock("@/lib/people", () => ({ useOptionalPeople: () => null,
   usePeople: () => ({ state: { triage: { enabled: false, running: false, by_hand: host.byHand } }, me: { name: "Alex", admin: true }, myId: "u1", online: true, readOnly: false, roster: [{ id: "u1", name: "Alex" }], personName: (_id: string, n?: string) => n ?? "Alex" } satisfies PeopleData),
 } satisfies PeopleMock));
 vi.mock("@/lib/content", () => ({ useContent: () => ({ data: { changesets: [] }, status: "ready", reload: () => {} } satisfies ContentResult)} satisfies ContentMock));
