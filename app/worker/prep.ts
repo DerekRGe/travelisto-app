@@ -6,6 +6,7 @@
  * (`audience_ids`, account ids). Whoever added it, or an owner, changes that: the rule that already governs removing it. A task of the
  * plan keeps who it is for in its own row (`who`, src/shared/plan/people.ts) and is changed through the plan's write routes.
  */
+import { emptyOn, type Read } from "./reads";
 import { z } from "zod";
 import { CHANGED_MEANWHILE, PREP_AUDIENCE_MAX, PREP_CUSTOM_TITLE_MAX, PREP_OVERRIDE_SCOPES, PREP_OVERRIDE_STATES, type PrepCustom, type PrepOverride } from "../src/shared/api";
 import { ID_TOKEN } from "../src/shared/plan/people";
@@ -84,18 +85,11 @@ async function notTravelers(c: Ctx, ids: readonly string[] | null | undefined, k
  * For /api/state: every override (travelers only), and the active custom tasks this person may see.
  * Fails soft: a preview running ahead of migration 0026 must not take the whole people layer down.
  */
-export async function prepState(db: D1Database, userId: string): Promise<{ prep_overrides: PrepOverride[]; prep_custom: PrepCustom[] }> {
-  try {
-    const [overrides, custom] = await Promise.all([
-      all<Row>(db, "SELECT * FROM prep_overrides ORDER BY set_at ASC"),
-      all<Row>(db, "SELECT * FROM prep_custom WHERE status='active' AND (who='group' OR created_by_id=?) ORDER BY created_at ASC", userId),
-    ]);
-    return { prep_overrides: overrides.map(overrideOut), prep_custom: custom.map(customOut) };
-  } catch (e) {
-    log.warn("db.read_degraded", { part: "prep" }, { err: e });
-    return { prep_overrides: [], prep_custom: [] };
-  }
-}
+export const prepRead = (db: D1Database, userId: string): Read<{ prep_overrides: PrepOverride[]; prep_custom: PrepCustom[] }> => ({
+  stmts: [db.prepare("SELECT * FROM prep_overrides ORDER BY set_at ASC"), db.prepare("SELECT * FROM prep_custom WHERE status='active' AND (who='group' OR created_by_id=?) ORDER BY created_at ASC").bind(userId)],
+  out: ([overrides, custom]) => ({ prep_overrides: overrides.map(overrideOut), prep_custom: custom.map(customOut) }),
+  failed: emptyOn("prep", { prep_overrides: [], prep_custom: [] }),
+});
 
 export function registerPrepRoutes(app: App) {
   app.put("/prep/override", async (c) => {

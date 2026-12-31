@@ -5,6 +5,7 @@
  * once the rules close a proposal, its outcome, once. Triage reads closed outcomes from /triage/proposals, applies a
  * passed proposal or archives an expired one in the repo, and acks it.
  */
+import { type Read, readOne } from "./reads";
 import { z } from "zod";
 import type { Approval } from "../src/shared/api";
 import { isFinal, proposalStatus, whoHasNotAnswered, type ProposalLike, type ProposalRecord } from "../src/shared/proposals";
@@ -42,7 +43,11 @@ const answersOut = (json: string | null): string | null => {
     return json;
   }
 };
-export const proposalRecords = async (db: D1Database) => (await all<ProposalRecord & { answers?: string | null }>(db, "SELECT * FROM proposal_outcomes")).map((r) => ("answers" in r ? { ...r, answers: answersOut(r.answers ?? null) } : r)) as ProposalRecord[];
+export const proposalRecordsRead = (db: D1Database): Read<ProposalRecord[]> => ({
+  stmts: [db.prepare("SELECT * FROM proposal_outcomes")],
+  out: ([rows]) => rows.map((r) => ("answers" in r ? { ...r, answers: answersOut((r.answers as string | null) ?? null) } : r)) as unknown as ProposalRecord[],
+});
+export const proposalRecords = (db: D1Database) => readOne(db, proposalRecordsRead(db));
 /** Every answer on every proposal, with the person's name under `user` (the stored column is an account id). */
 export const approvalRows = async (db: D1Database, order = ""): Promise<Approval[]> => namedRows(await all<Record<string, unknown>>(db, "SELECT * FROM approvals" + order), { user_id: "user" }) as unknown as Approval[];
 

@@ -4,6 +4,7 @@
  * Travelers only: userAuth refuses family members. Flights are booked one person at a time, so the app shows
  * per-person state for them rather than an owner (the endpoint doesn't forbid one).
  */
+import { emptyOn, type Read } from "./reads";
 import { z } from "zod";
 import type { ItemOwner } from "../src/shared/api";
 import { requireKnownTarget } from "./catalog";
@@ -19,14 +20,11 @@ const ownerBody = z.object({ item_id: targetId, owner: z.string().trim().min(1).
 const OWNER_NAMES = { owner_id: "owner", set_by_id: "set_by" } as const;
 
 /** For /api/state. Fails soft, so a preview ahead of migration 0039 still loads. */
-export async function ownerState(db: D1Database): Promise<{ item_owners: ItemOwner[] }> {
-  try {
-    return { item_owners: namedRows(await all<Row>(db, "SELECT item_id,owner_id,set_by_id,set_at FROM item_owners ORDER BY set_at ASC"), OWNER_NAMES) as unknown as ItemOwner[] };
-  } catch (e) {
-    log.warn("db.read_degraded", { part: "item_owners" }, { err: e });
-    return { item_owners: [] };
-  }
-}
+export const ownerRead = (db: D1Database): Read<{ item_owners: ItemOwner[] }> => ({
+  stmts: [db.prepare("SELECT item_id,owner_id,set_by_id,set_at FROM item_owners ORDER BY set_at ASC")],
+  out: ([rows]) => ({ item_owners: namedRows(rows, OWNER_NAMES) as unknown as ItemOwner[] }),
+  failed: emptyOn("item_owners", { item_owners: [] }),
+});
 
 export function registerOwnerRoutes(app: App) {
   app.put("/bookings/owner", async (c) => {

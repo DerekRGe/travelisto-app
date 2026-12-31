@@ -15,6 +15,7 @@
  * No proposal, no routine run and no plan publish is involved, so the published plan never changes.
  * The reason is typed personal text: it is stored and sent back, and never logged.
  */
+import { emptyOn, type Read } from "./reads";
 import { z } from "zod";
 import { AVAILABILITY_PER_DAY_MAX, AVAILABILITY_REASON_MAX, type Availability, cleanReason, hoursOn, inTripWindow, intervalProblem } from "../src/shared/availability";
 import { STOP_TIME } from "../src/shared/stop-edits";
@@ -75,15 +76,11 @@ function off(c: Ctx) {
 }
 
 /** For /api/state (travelers). Empty while the trip has them off. Fails soft, so a trip database ahead of migration 0097 still loads. */
-export async function availabilityState(db: D1Database): Promise<{ availability: Availability[] }> {
-  if (!hoursOn()) return { availability: [] };
-  try {
-    return { availability: (await all<Raw>(db, `SELECT ${COLS} FROM availability ORDER BY date ASC, start_time ASC, id ASC`)).map(out) };
-  } catch (e) {
-    log.warn("db.read_degraded", { part: "availability" }, { err: e });
-    return { availability: [] };
-  }
-}
+export const availabilityRead = (db: D1Database): Read<{ availability: Availability[] }> => ({
+  stmts: hoursOn() ? [db.prepare(`SELECT ${COLS} FROM availability ORDER BY date ASC, start_time ASC, id ASC`)] : [],
+  out: ([rows = []]) => ({ availability: (rows as unknown as Raw[]).map(out) }),
+  failed: emptyOn("availability", { availability: [] }),
+});
 
 const find = (id: string) => tripData().prepare(`SELECT ${COLS} FROM availability WHERE id=?`).bind(id).first<Raw>();
 

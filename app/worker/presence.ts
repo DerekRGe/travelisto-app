@@ -4,6 +4,7 @@
  * (GET /presence): check-ins and the Went/Skipped marks, by stop key and time. Nothing else crosses over:
  * no `set_by`, no coordinates, no names beyond the travelers' first names.
  */
+import { emptyOn, type Read } from "./reads";
 import { z } from "zod";
 import { CHECKIN_NOTE_MAX, type CheckIn, type FamilyCheckIn, type FamilyOutcome, type FamilyPresence } from "../src/shared/api";
 import { STOP_KEY } from "../src/shared/stops";
@@ -66,14 +67,11 @@ const PRESENCE_ROWS = 500;
 const since = (days = RECENT_DAYS) => new Date(Date.now() - days * 86_400_000).toISOString();
 
 /** For /api/state (travelers). Fails soft, so a preview ahead of migration 0038 still loads. */
-export async function checkinState(db: D1Database): Promise<{ checkins: CheckIn[] }> {
-  try {
-    return { checkins: (await all<Raw>(db, `SELECT ${COLS} FROM checkins WHERE at>? ORDER BY at ASC LIMIT 300`, since())).map(out) };
-  } catch (e) {
-    log.warn("db.read_degraded", { part: "presence" }, { err: e });
-    return { checkins: [] };
-  }
-}
+export const checkinRead = (db: D1Database): Read<{ checkins: CheckIn[] }> => ({
+  stmts: [db.prepare(`SELECT ${COLS} FROM checkins WHERE at>? ORDER BY at ASC LIMIT 300`).bind(since())],
+  out: ([rows]) => ({ checkins: (rows as unknown as Raw[]).map(out) }),
+  failed: emptyOn("presence", { checkins: [] }),
+});
 
 export function registerPresenceRoutes(app: App) {
   app.post("/checkins", operation(), async (c) => {

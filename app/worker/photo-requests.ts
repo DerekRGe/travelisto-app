@@ -19,6 +19,7 @@
  * writes the plan. Each close is decided by its own update: one cancelled meanwhile is reported unmatched, never closed.
  * The reason is typed personal text: it is stored and sent back, and never logged.
  */
+import { emptyOn, type Read } from "./reads";
 import { z } from "zod";
 import { cleanPhotoReason, PHOTO_REQUEST_NOTE_MAX, PHOTO_REQUEST_REASON_MAX, PHOTO_REQUEST_SHOWN_DAYS, type PhotoRequest, type PhotoRequestStatus } from "../src/shared/photo-requests";
 import { IMAGE_FILE } from "../src/shared/schema";
@@ -90,16 +91,15 @@ const find = (id: string) => tripData().prepare(`SELECT ${COLS} FROM photo_reque
 const openFor = (item: string) => tripData().prepare(`SELECT ${COLS} FROM photo_requests WHERE item_id=? AND status='open'`).bind(item).first<Raw>();
 
 /** For /api/state (travelers): the open requests and the ones answered lately. Fails soft, so a trip database ahead of migration 0100 still loads. */
-export async function photoRequestState(db: D1Database, t = Date.now()): Promise<{ photo_requests: PhotoRequest[] }> {
-  try {
-    const since = new Date(t - PHOTO_REQUEST_SHOWN_DAYS * 86_400_000).toISOString();
-    const rows = await all<Raw>(db, `SELECT ${COLS} FROM photo_requests WHERE status='open' OR (status IN ('replaced','kept') AND closed_at >= ?) ORDER BY created_at ASC, id ASC`, since);
-    return { photo_requests: rows.map(out) };
-  } catch (e) {
-    log.warn("db.read_degraded", { part: "photo_requests" }, { err: e });
-    return { photo_requests: [] };
-  }
-}
+export const photoRequestRead = (db: D1Database, t = Date.now()): Read<{ photo_requests: PhotoRequest[] }> => ({
+  stmts: [
+    db
+      .prepare(`SELECT ${COLS} FROM photo_requests WHERE status='open' OR (status IN ('replaced','kept') AND closed_at >= ?) ORDER BY created_at ASC, id ASC`)
+      .bind(new Date(t - PHOTO_REQUEST_SHOWN_DAYS * 86_400_000).toISOString()),
+  ],
+  out: ([rows]) => ({ photo_requests: (rows as unknown as Raw[]).map(out) }),
+  failed: emptyOn("photo_requests", { photo_requests: [] }),
+});
 
 /** A request as the routine reads it: with every photo the item has already shown and had asked about or replaced. */
 export type PendingPhotoRequest = PhotoRequest & { tried: string[] };

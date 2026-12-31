@@ -43,10 +43,42 @@ describe("the assistant in the trip's state", () => {
   });
 });
 
+describe("whether a run is going on", () => {
+  const put = (key: string, value: string) => h.tripDb.prepare("INSERT INTO meta (key,value,updated_at) VALUES (?,?,'t') ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(key, value).run();
+  it("says so while its lock is live, and gives the last start and finish otherwise", async () => {
+    const [started, finished] = ["2027-01-02T03:04:05.000Z", "2027-01-02T04:05:06.000Z"];
+    await put("triage_started_at", started);
+    await put("triage_finished_at", finished);
+    const at = new Date(Date.now() - 60_000).toISOString();
+    await put("triage_lock", JSON.stringify({ run: "r", at }));
+    try {
+      expect(await status({})).toMatchObject({ running: true, last_started_at: at, last_finished_at: finished });
+      await put("triage_lock", JSON.stringify({ run: "r", at: new Date(Date.now() - 2 * 3_600_000).toISOString() }));
+      expect(await status({})).toMatchObject({ running: false, last_started_at: started, last_finished_at: finished });
+    } finally {
+      await h.tripDb.prepare("DELETE FROM meta WHERE key LIKE 'triage_%'").run();
+    }
+  });
+});
+
 describe("a trip that waits for its first outline", () => {
   it("does not wait where no assistant runs", async () => {
     await h.tripDb.prepare("INSERT INTO meta (key,value,updated_at) VALUES ('setup','{}','t') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
     expect((await status({})).kickoff_waiting).toBe(true);
     expect((await status({ ASSISTANT: "none" })).kickoff_waiting).toBe(false);
+  });
+
+  it.each([
+    ["its route sketches are with the owner", "kickoff_stage", "research"],
+    ["the outline is done", "kickoff_done_at", "2027-01-02T03:04:05.000Z"],
+  ])("stops waiting once %s", async (_when, key, value) => {
+    await h.tripDb.prepare("INSERT INTO meta (key,value,updated_at) VALUES ('setup','{}','t') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+    expect((await status({})).kickoff_waiting).toBe(true);
+    await h.tripDb.prepare("INSERT INTO meta (key,value,updated_at) VALUES (?,?,'t')").bind(key, value).run();
+    try {
+      expect((await status({})).kickoff_waiting).toBe(false);
+    } finally {
+      await h.tripDb.prepare("DELETE FROM meta WHERE key=?").bind(key).run();
+    }
   });
 });

@@ -141,6 +141,7 @@ export const LOG_EVENTS = {
   // ---------- shared plumbing (inherit the service that caused them) ----------
   "db.read_degraded": { service: "inherit", level: "warn", fields: { part: READ_PARTS }, doc: "A read failed and the answer fell back to empty for that part." },
   "db.read_failed": { service: "inherit", level: "error", fields: { part: READ_PARTS }, doc: "A read failed and the error was passed on (the request fails)." },
+  "db.batch_split": { service: "inherit", level: "warn", fields: { parts: "num" }, doc: "Reads sent as one call failed together and then worked one by one: the answer is whole but took more calls (worker/reads.ts)." },
   "db.write_failed": { service: "inherit", level: "error", fields: { part: WRITE_PARTS, count: "num" }, doc: "A side write failed; the main change stands." },
   "db.migration_failed": {
     service: "inherit",

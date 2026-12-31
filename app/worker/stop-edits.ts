@@ -15,6 +15,7 @@
  * a day after tomorrow (any change there, judged when it was made) is also reviewed once (step 3h): `stop_reviews` lists those, and POST
  * /api/triage/stop-edits/reviewed marks them, with the proposal triage opened when the edit was unreasonable.
  */
+import { emptyOn, type Read, readOne } from "./reads";
 import { z } from "zod";
 import { tripSettings } from "../src/shared/trip-settings";
 import { isAdmin } from "./auth";
@@ -257,11 +258,11 @@ const outsideWindow = async (c: Ctx, dates: (string | null | undefined)[]) => {
 };
 
 /** Edits every reader lays over the plan: not reverted, and not yet in a day file (or written there in the last two days, until the deploy that has them is everywhere). */
-async function liveEdits(db: D1Database): Promise<StopEdit[]> {
-  const since = new Date(Date.now() - 2 * 86_400_000).toISOString();
-  const rows = await all<Row>(db, `SELECT ${READ_COLS} FROM stop_edits WHERE reverted_at IS NULL AND (applied_at IS NULL OR applied_at > ?) ORDER BY set_at ASC, id ASC`, since);
-  return rows.map(out);
-}
+const liveEditStmt = (db: D1Database) =>
+  db
+    .prepare(`SELECT ${READ_COLS} FROM stop_edits WHERE reverted_at IS NULL AND (applied_at IS NULL OR applied_at > ?) ORDER BY set_at ASC, id ASC`)
+    .bind(new Date(Date.now() - 2 * 86_400_000).toISOString());
+const liveEdits = async (db: D1Database): Promise<StopEdit[]> => (await liveEditStmt(db).all<Row>()).results.map(out);
 
 /** For the family plan (worker/assets.ts). Throws on a database fault: the caller then serves the plan as it is. */
 export const servedStopEdits = liveEdits;
@@ -283,14 +284,12 @@ const withNames = (e: StopEdit): StopEdit => (e.stop_group ? { ...e, stop_group:
 const shown = (r: Row): StopEdit => withNames(out(r));
 
 /** For /api/state. Fails soft, so a preview ahead of migration 0033 still loads. The people a stop is for are named here, like every other person the app reads. */
-export async function stopEditState(db: D1Database): Promise<{ stop_edits: StopEdit[] }> {
-  try {
-    return { stop_edits: (await liveEdits(db)).map(withNames) };
-  } catch (e) {
-    log.warn("db.read_degraded", { part: "stop_edits" }, { err: e });
-    return { stop_edits: [] };
-  }
-}
+export const stopEditRead = (db: D1Database): Read<{ stop_edits: StopEdit[] }> => ({
+  stmts: [liveEditStmt(db)],
+  out: ([rows]) => ({ stop_edits: rows.map(out).map(withNames) }),
+  failed: emptyOn("stop_edits", { stop_edits: [] }),
+});
+export const stopEditState = (db: D1Database) => readOne(db, stopEditRead(db));
 
 /** For /api/triage/pending: edits on days that are over and left alone for a day (`settledEdits`), not yet written into the day files. Fails soft. */
 export async function pendingStopEdits(db: D1Database, t = shiftNow()): Promise<StopEdit[]> {

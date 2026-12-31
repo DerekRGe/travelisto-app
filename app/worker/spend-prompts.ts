@@ -4,6 +4,7 @@
  * One row per traveler per item, only ever their own; clearing it (reason null) brings the prompt back.
  * Travelers only: userAuth refuses family members before any route runs.
  */
+import { emptyOn, type Read } from "./reads";
 import { z } from "zod";
 import { SPEND_DISMISS_REASONS, type SpendDismissal } from "../src/shared/api";
 import { requireKnownTarget } from "./catalog";
@@ -25,15 +26,11 @@ const body = z
 const out = (r: Row): SpendDismissal => named(r, { user_id: "user" }) as unknown as SpendDismissal;
 
 /** For /api/state: this traveler's hidden prompts. Fails soft, so a preview ahead of migration 0028 still loads. */
-export async function spendPromptState(db: D1Database, userId: string): Promise<{ spend_dismissals: SpendDismissal[] }> {
-  try {
-    const rows = await all<Row>(db, "SELECT item_id,user_id,reason,created_at FROM spend_prompt_dismissals WHERE user_id=? ORDER BY created_at ASC", userId);
-    return { spend_dismissals: rows.map(out) };
-  } catch (e) {
-    log.warn("db.read_degraded", { part: "spend_prompts" }, { err: e });
-    return { spend_dismissals: [] };
-  }
-}
+export const spendPromptRead = (db: D1Database, userId: string): Read<{ spend_dismissals: SpendDismissal[] }> => ({
+  stmts: [db.prepare("SELECT item_id,user_id,reason,created_at FROM spend_prompt_dismissals WHERE user_id=? ORDER BY created_at ASC").bind(userId)],
+  out: ([rows]) => ({ spend_dismissals: rows.map(out) }),
+  failed: emptyOn("spend_prompts", { spend_dismissals: [] }),
+});
 
 export function registerSpendPromptRoutes(app: App) {
   app.put("/spend/prompts", async (c) => {

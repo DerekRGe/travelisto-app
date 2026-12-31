@@ -12,6 +12,7 @@
  * Only a row that is still `suggested` is served before a publish: an option someone has since turned down, or moved on to another
  * status in Edit plan, reaches people the way every plan edit does, with the next publish. No other unpublished edit is served.
  */
+import { type Read } from "../reads";
 import { type ExploreAdded, type ExploreAddedItem, isExploreAddedKind } from "../../src/shared/explore-added";
 import { ITEM_SCHEMA } from "./collections";
 
@@ -56,9 +57,16 @@ function itemOf(line: Line): ExploreAddedItem | null {
  * publish cannot land between the two reads and leave a reader with the new list (the option gone from it, now the plan's) under the
  * old publish time, which is what tells an open page to read the plan again (src/lib/content.ts).
  */
-export async function exploreAddedState(db: D1Database): Promise<{ explore_added: ExploreAdded[]; plan_published_at: string | null }> {
-  const [read, version] = await db.batch([db.prepare(LINES), db.prepare("SELECT published_at FROM plan_versions ORDER BY version DESC LIMIT 1")]);
-  const lines = (read.results ?? []) as Line[];
+export const exploreAddedRead = (db: D1Database): Read<{ explore_added: ExploreAdded[]; plan_published_at?: string | null }> => ({
+  // The publish time is read with the list, always in one batch, and that is the one served: a publish between two reads would otherwise pair
+  // the old list with the new time, and an open page would not know to read the plan again.
+  stmts: [db.prepare(LINES), db.prepare("SELECT published_at FROM plan_versions ORDER BY version DESC LIMIT 1")],
+  out: ([lines, version]) => ({ explore_added: addedIn(lines as unknown as Line[]), plan_published_at: (version[0]?.published_at as string | undefined) ?? null }),
+  // Quiet: it fails ahead of migration 0099.
+  failed: () => ({ explore_added: [] }),
+});
+
+function addedIn(lines: Line[]): ExploreAdded[] {
   const out: ExploreAdded[] = [];
   for (const l of lines) {
     if (!isExploreAddedKind(l.kind) || l.status === "rejected") continue;
@@ -71,7 +79,7 @@ export async function exploreAddedState(db: D1Database): Promise<{ explore_added
     const item = itemOf(l);
     if (item) out.push({ id: l.id, kind: l.kind, details_coming: l.details_at === null, item });
   }
-  return { explore_added: out, plan_published_at: (version.results?.[0] as { published_at: string } | undefined)?.published_at ?? null };
+  return out;
 }
 
 /** Whether an id is a hand-added option still in the draft: people may react to it and discuss it before a publish lists it in the plan. */
