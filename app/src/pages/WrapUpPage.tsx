@@ -5,6 +5,7 @@
  * It isn't a tab or a tile: Home's card (components/home/WrapUpCard.tsx) and the 18:00 notification lead here.
  * `?date=` finishes an earlier trip day ("Finish yesterday").
  */
+import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
 import { ArrowLeft, Check, Plus, SkipForward, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -175,6 +176,7 @@ export default function WrapUpPage() {
 
 function Section({ id, title, hint, complete, skipped, onSkip, skipLabel, children }: { id: string; title: string; hint: string; complete: boolean; skipped: boolean; onSkip: (on: boolean) => void; skipLabel?: string; children: React.ReactNode }) {
   const w = t.notify.wrap;
+  const clear = useSwitch("clear-pages");
   return (
     <section aria-labelledby={`wrap-${id}`} className="grid gap-2">
       <div className="flex items-start justify-between gap-3">
@@ -183,7 +185,7 @@ function Section({ id, title, hint, complete, skipped, onSkip, skipLabel, childr
             {title}
             {complete && <Check size={16} className="text-positive" aria-label={w.stepDone} />}
           </h2>
-          <p className="text-meta text-ink-3">{hint}</p>
+          {!clear && <p className="text-meta text-ink-3">{hint}</p>}
         </div>
       </div>
       {children}

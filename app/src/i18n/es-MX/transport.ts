@@ -3,6 +3,7 @@ import type { transport as en } from "../en/transport";
 const s = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const transport: typeof en = {
+  details: "Detalles",
   lede: "Vuelos, ferris, autos de renta y traslados.",
   kinds: {
     flight: "Vuelo",

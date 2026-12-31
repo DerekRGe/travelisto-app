@@ -268,7 +268,7 @@ export default function TransportPage() {
     <FeatureScaffold
       group="transport"
       phoneLede="hide"
-      lede={t.transport.lede}
+      about={t.transport.lede}
     >
       {body()}
     </FeatureScaffold>

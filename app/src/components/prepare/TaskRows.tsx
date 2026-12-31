@@ -5,6 +5,7 @@
  *   <TaskRows tasks={open} prep={prep} showTopic />                // All tasks
  *   <TaskRows tasks={next3} prep={prep} leaveOnTick showTopic />   // the hub: a ticked row slides out
  */
+import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
 import { Check, ChevronRight } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
@@ -34,10 +35,10 @@ export function whoLabel(task: PrepTask): string | undefined {
 }
 
 /** "was due 14 Oct" / "by 24 Oct" / "opens 7 Nov". */
-export function dueLabel(task: PrepTask, today: string): { text: string; late: boolean } | undefined {
+export function dueLabel(task: PrepTask, today: string): { text: string; late: boolean; days?: number } | undefined {
   if (!isOpen(task, today) && task.opens) return { text: t.prepare.opensOn(fmtDate(task.opens)), late: false };
   if (!task.due) return undefined;
-  if (isOverdue(task, today)) return { text: t.prepare.overdueDays(daysBetween(task.due, today), fmtDate(task.due)), late: true };
+  if (isOverdue(task, today)) return { text: t.prepare.overdueDays(daysBetween(task.due, today), fmtDate(task.due)), late: true, days: daysBetween(task.due, today) };
   return { text: t.prepare.dueBy(fmtDate(task.due)), late: false };
 }
 
@@ -148,7 +149,9 @@ function Row({
   const bookedLabel = auto ? t.prepare.booked : plan.length > 1 && bookedCount ? t.prepare.bookedOf(bookedCount, plan.length) : undefined;
   const who = whoLabel(task);
   const addedBy = prep.addedBy(task);
-  const meta = [showTopic ? topicLabel(task.topic) : undefined, task.minutes ? t.prepare.minutes(task.minutes) : undefined, who, bookedLabel, addedBy && (addedBy === me ? t.prepare.addedByYou : t.prepare.addedBy(addedBy))]
+  const clear = useSwitch("clear-pages");
+  const minutes = clear || !task.minutes ? undefined : t.prepare.minutes(task.minutes);
+  const meta = [showTopic ? topicLabel(task.topic) : undefined, minutes, clear && task.who === "group" ? undefined : who, bookedLabel, addedBy && (addedBy === me ? t.prepare.addedByYou : t.prepare.addedBy(addedBy))]
     .filter(Boolean)
     .join(" · ");
   const late = mine && !!due?.late && !done && !prep.skippedForMe(task);
@@ -188,7 +191,7 @@ function Row({
             {due && (
               <>
                 {meta && " · "}
-                <span className={clsx(late && "font-semibold text-ink")}>{due.text}</span>
+                <span className={clsx(late && "font-semibold text-ink")}>{clear && due.days ? t.common.state.late(due.days) : due.text}</span>
               </>
             )}
           </span>

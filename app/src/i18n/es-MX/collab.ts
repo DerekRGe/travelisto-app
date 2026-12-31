@@ -37,6 +37,7 @@ export const collab: typeof en = {
   },
   ideaStates: { open: "Abierta", "in-plan": "En el plan", "not-this-time": "Esta vez no" },
   reachesPlan: (assistant) => `Aprobar guarda tu respuesta; el plan todavía no cambia. Cuando una propuesta pasa, ${assistant} la agrega al borrador, y todos la ven cuando se publica el borrador.`,
+  flowTip: "Qué pasa con una idea",
   flowMajority: "Comparte una idea → se vuelve una propuesta → entra al borrador cuando más personas la aprueban que las que piden cambios.",
   flow: "Comparte una idea → se vuelve una propuesta → entra al borrador si nadie pide cambios.",
   flowEveryone: "Comparte una idea → se vuelve una propuesta → entra al borrador cuando todos la aprueban.",

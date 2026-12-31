@@ -213,3 +213,46 @@ export function WeatherChip({ date, city }: { date: string; city?: string }) {
     </span>
   );
 }
+
+/**
+ * The day's weather as one row of its facts (the `clear-pages` switch): the figures, and the sentence, with the other places on the
+ * way, a tap away. The same readings as `DayWeather`.
+ */
+export function WeatherRow({ date, fallback }: { date: string; fallback?: string }) {
+  const { data } = useContent();
+  const allCities = useCities();
+  const { cities, found, typical } = useDayForecasts(date);
+  const read = readingsFor(cities, found, typical);
+  const sleep = nightOf(data, date).place;
+  const spent = data?.days.find((d) => d.date === date)?.city;
+  const lead = read.find((r) => r.city === sleep) ?? read.find((r) => r.city === spent) ?? read[0];
+  if (!lead)
+    return fallback ? (
+      <div className="flex min-h-11 items-center gap-1.5 py-1.5 text-sm text-ink-2">
+        <CloudSun size={16} className="shrink-0 text-ink-3" aria-hidden />
+        <span className="min-w-0">{fallback}</span>
+      </div>
+    ) : null;
+  const w = found.find((x) => x.city === lead.city);
+  const c = typical.find((x) => x.city === lead.city);
+  const Icon = lead.kind ? KIND_ICON[lead.kind] : CloudSun;
+  const rain = w?.rain_chance != null && w.rain_chance >= RAIN_SHOWN_FROM ? t.itinerary.weather.plain.rainChance(w.rain_chance) : undefined;
+  return (
+    <details className="group text-sm text-ink-2">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 hover:text-ink [&::-webkit-details-marker]:hidden">
+        <Icon size={16} className={clsx("shrink-0", lead.kind ? KIND_ICON_TONE[lead.kind] : "text-ink-3")} aria-hidden />
+        <span className="min-w-0 flex-1 tabular-nums text-ink">
+          {lead.kind && `${t.itinerary.weather.kinds[lead.kind]} · `}
+          <HighLow hi={w?.t_max ?? c?.hi ?? null} lo={w?.t_min ?? c?.lo ?? null} typical={!w} />
+          {rain && <span className="text-ink-2"> · {rain}</span>}
+        </span>
+        <ChevronDown size={16} className="shrink-0 text-ink-3 transition-transform duration-(--motion-fast) group-open:rotate-180" aria-hidden />
+      </summary>
+      <div className="grid gap-1.5 pb-3">
+        {[lead, ...read.filter((r) => r !== lead)].map((r) => (
+          <ReadingLine key={r.city} r={r} place={read.length > 1 ? cityName(allCities, r.city).en : undefined} />
+        ))}
+      </div>
+    </details>
+  );
+}

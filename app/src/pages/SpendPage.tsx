@@ -35,6 +35,7 @@
  * trip's own currency, which every lock carries, and the statement says why (lib/spend settleFigures). An entry with no amount in
  * any currency yet (saved offline before any rate arrived) makes Settle up "can't be worked out yet", never "all square".
  */
+import { useSwitch } from "@/lib/switches";
 import { ToPayList } from "@/components/bookings/ToPay";
 import clsx from "clsx";
 import { Check, CloudOff, HandCoins, Plus } from "lucide-react";
@@ -87,6 +88,7 @@ const bandLabel = (b: SpendBand) => (b === "daily" ? t.money.dash.dayToDay : CAT
 
 export default function SpendPage() {
   const people = usePeople();
+  const clear = useSwitch("clear-pages");
   const { data } = useContent();
   const latest = people.state?.fx_latest;
   const rates = useMemo(() => planningRates(latest), [latest]);
@@ -350,7 +352,7 @@ export default function SpendPage() {
     <FeatureScaffold
       group="spend"
       // No lede: the page opens with its own sentence (what I owe or am owed), D.9.
-      lede=""
+      about=""
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <CurrencyToggle />
@@ -423,7 +425,7 @@ export default function SpendPage() {
                   <span className="font-display text-2xl leading-none font-medium tabular-nums text-ink">{show(chartTotal)}</span>
                   {tripDays > 0 && <span className="text-meta text-ink-3">{t.money.dash.perDayOver(show(chartTotal / tripDays), tripDays)}</span>}
                 </p>
-                <Columns cols={dayCols} fmt={show} selected={day} onSelect={pickDay} hint={t.money.dash.dayHint} />
+                <Columns cols={dayCols} fmt={show} selected={day} onSelect={pickDay} hint={clear ? "" : t.money.dash.dayHint} />
                 {bandsShown.length > 1 && (
                   <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-2">
                     {bandsShown.map((b) => (
@@ -438,11 +440,11 @@ export default function SpendPage() {
                 <div className="mt-5 border-t border-line pt-4">
                   <h3 className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 text-sm font-semibold text-ink">
                     {day ? fmtDay(day) : t.money.dash.byCategory}
-                    <span className="text-xs font-normal text-ink-3">{t.money.dash.tapCategory}</span>
+                    {!clear && <span className="text-xs font-normal text-ink-3">{t.money.dash.tapCategory}</span>}
                   </h3>
                   <HBars rows={catRows} fmt={show} pressed={cats} onSelect={toggleCat} />
                 </div>
-                <p className="mt-4 text-xs leading-relaxed text-ink-3">{t.money.dash.dayPlacement}</p>
+                {!clear && <p className="mt-4 text-xs leading-relaxed text-ink-3">{t.money.dash.dayPlacement}</p>}
               </Panel>
 
               <p role="status" className="sr-only">
@@ -540,7 +542,20 @@ export default function SpendPage() {
           </div>
         )}
 
-        {converted && (
+        {clear && list.length > 0 && (
+          <Disclosure title={t.money.dash.aboutAmounts} variant="card">
+            <div className="space-y-2 text-sm leading-relaxed text-ink-2">
+              <p>{t.money.dash.dayPlacement}</p>
+              {converted && (
+                <p>
+                  {t.money.spend.rateNote}
+                  {cur !== tripSettings().money.localCurrency && todayRate !== undefined && ` ${t.money.spend.shownIn(cur, todayRate, rates.asOf && !rates.fallback ? fmtDate(rates.asOf) : undefined)}`}
+                </p>
+              )}
+            </div>
+          </Disclosure>
+        )}
+        {!clear && converted && (
           <p className="text-xs leading-relaxed text-ink-3">
             {t.money.spend.rateNote}
             {cur !== tripSettings().money.localCurrency && todayRate !== undefined && ` ${t.money.spend.shownIn(cur, todayRate, rates.asOf && !rates.fallback ? fmtDate(rates.asOf) : undefined)}`}

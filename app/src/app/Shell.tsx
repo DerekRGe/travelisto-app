@@ -5,6 +5,7 @@
  * Interface text comes from t.shell (labels in app/nav.ts are looked up at render time);
  * motion follows the OS reduced-motion setting via MotionConfig.
  */
+import { useSwitch } from "@/lib/switches";
 import { useDeviceOnline } from "@/lib/device-online";
 import { setViewingAsFamily, viewingAsFamily } from "@/lib/view-as";
 import clsx from "clsx";
@@ -92,6 +93,12 @@ function AppShell() {
   const pageKey = useWide() && settingsSectionOf(location.pathname) ? SETTINGS : location.pathname;
   useBackClosesSheet();
   useSoftKeyboard();
+  // On <html>, not on a page: dialogs, menus and toasts are drawn at the end of <body> and wear the same buttons (src/index.css).
+  const clear = useSwitch("clear-pages");
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-clear-pages", clear);
+    return () => document.documentElement.removeAttribute("data-clear-pages");
+  }, [clear]);
 
   return (
     <FeedbackProvider>

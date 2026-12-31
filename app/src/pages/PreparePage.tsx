@@ -5,6 +5,7 @@
  *   2. Topic tiles in a fixed order, each with one status line (the same tiles as Explore and Trip)
  *   3. Save for offline, folded to one row until the week before we fly
  */
+import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
 import { CloudDownload, Sparkles } from "lucide-react";
 import { Link } from "react-router";
@@ -28,6 +29,9 @@ import { lastSaved, offlineSupported } from "@/lib/offline";
 import { isNewTip, isOpen, isSkipped, mine, PACKING_OPENS, TOPICS, topicStatus, type TopicStatus } from "@/lib/prep";
 import { usePhase } from "@/lib/phase";
 import type { PrepTask, PrepTopic } from "@/shared/schema";
+
+/** The most pressing few; the rest open under them. */
+const FIRST_LEFT = 5;
 
 export default function PreparePage() {
   const prep = usePrep();
@@ -69,6 +73,7 @@ export default function PreparePage() {
 function BeforeWeGo({ prep }: { prep: Prep }) {
   const { rows, ready } = useBeforeTrip();
   const p = t.prepare;
+  const clear = useSwitch("clear-pages");
   if (!prep.people.isTraveler && prep.me) return null;
   return (
     <section aria-labelledby="before-we-go" className="grid gap-3">
@@ -80,7 +85,7 @@ function BeforeWeGo({ prep }: { prep: Prep }) {
       ) : ready && rows.length === 0 ? (
         <RoleEmptyState compact words={t.empty.beforeGo} className="card" />
       ) : (
-        <BeforeTripList rows={rows} prep={prep} label={p.beforeGo} />
+        <BeforeTripList rows={rows} prep={prep} label={p.beforeGo} cap={clear ? FIRST_LEFT : undefined} unfold={clear} />
       )}
       <Progress prep={prep} />
     </section>

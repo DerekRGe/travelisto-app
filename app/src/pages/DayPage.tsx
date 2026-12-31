@@ -33,7 +33,7 @@ import { moved, ReorderList } from "@/components/itinerary/ReorderList";
 import { type AddAt, AddStopDialog } from "@/components/itinerary/AddStop";
 import { blockInfo, blockName } from "@/components/itinerary/blockView";
 import { AddHereButton, DayEditNote, PutBack, RetimeStop, StopChangeMenu, type TimedStop } from "@/components/itinerary/StopEdits";
-import { DayWeather } from "@/components/itinerary/Weather";
+import { DayWeather, WeatherRow } from "@/components/itinerary/Weather";
 import { LegCard } from "@/components/transport/legs";
 import { useContent } from "@/lib/content";
 import { estimateTravel } from "@/lib/geo";
@@ -140,6 +140,7 @@ export default function DayPage() {
   // Changing the day on the day itself (DayInPlace.tsx): "Edit day" turns the stops into short rows, each the way to its own form.
   const inPlace = useSwitch("day-in-place");
   const here = inPlace && canEdit;
+  const clear = useSwitch("clear-pages");
   const [words, setWords] = useState(false);
   // Another day: whatever was open belongs to the one before.
   const [shownDate, setShownDate] = useState(date);
@@ -334,6 +335,7 @@ export default function DayPage() {
     }
   };
 
+  const fold = clear ? ("inset" as const) : ("card" as const);
   // Each stop carries its own Booked chip, so the day doesn't repeat it.
   const dayBadge = d.status && !["planned", "booked", "confirmed"].includes(d.status) && <DayStatusBadge status={d.status} />;
   const title = d.title ?? (c.en || t.itinerary.toBePlanned);
@@ -352,6 +354,16 @@ export default function DayPage() {
       date={d.date}
     />
   );
+  const dueLine = (due: (typeof hotelDue)[number]) =>
+          people.isTraveler && !people.readOnly ? (
+            <button key={due.report.id} type="button" onClick={() => openPayDialog(due.report.id)} aria-label={`${t.money.toPay.dayChip(fmtDue(due.amount, due.currency))}. ${t.money.toPay.dialogTitle}`} className="hit -my-1 inline-flex items-center gap-1 py-1 font-medium tabular-nums text-highlight underline decoration-highlight/40 underline-offset-2">
+              <Wallet size={16} className="shrink-0" aria-hidden /> {t.money.toPay.dayChip(fmtDue(due.amount, due.currency))}
+            </button>
+          ) : (
+            <span key={due.report.id} className="inline-flex items-center gap-1 font-medium tabular-nums text-highlight">
+              <Wallet size={16} className="shrink-0" aria-hidden /> {t.money.toPay.dayChip(fmtDue(due.amount, due.currency))}
+            </span>
+          );
   const dateLine = (
     <>
       {d.n > 0 ? t.common.dates.dayN(d.n) : t.itinerary.day.departure} · {fmtDay(d.date)}
@@ -418,26 +430,28 @@ export default function DayPage() {
 
       {inPlace && d.summary && <p className="mb-3 max-w-[70ch] text-copy text-ink-2 [overflow-wrap:anywhere]">{d.summary}</p>}
 
+      {clear ? (
+        // What the day needs before its stops, a line each: where we sleep, the weather, who can't join, what is due at the door.
+        <div className="divide-y divide-line border-y border-line empty:hidden">
+          <SleepLine date={d.date} short />
+          <WeatherRow date={d.date} fallback={d.day?.weather} />
+          {hotelDue.length > 0 && <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1.5 py-1.5 text-sm">{hotelDue.map(dueLine)}</div>}
+          <DayHours date={d.date} only={canEdit ? "hours" : undefined} className="py-1.5" />
+        </div>
+      ) : (
+        <>
       <DayZoneLine date={d.date} city={city} />
       {/* Where we sleep, in words, on its own line (src/shared/nights.ts); then the weather. */}
       <SleepLine date={d.date} />
       <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-ink-2">
         <DayWeather date={d.date} fallback={d.day?.weather} />
         {/* Paid at check-in: the expected amount on its check-in day, in highlight (not spent yet); Paid from here too. */}
-        {hotelDue.map((due) =>
-          people.isTraveler && !people.readOnly ? (
-            <button key={due.report.id} type="button" onClick={() => openPayDialog(due.report.id)} aria-label={`${t.money.toPay.dayChip(fmtDue(due.amount, due.currency))}. ${t.money.toPay.dialogTitle}`} className="hit -my-1 inline-flex items-center gap-1 py-1 font-medium tabular-nums text-highlight underline decoration-highlight/40 underline-offset-2">
-              <Wallet size={16} className="shrink-0" aria-hidden /> {t.money.toPay.dayChip(fmtDue(due.amount, due.currency))}
-            </button>
-          ) : (
-            <span key={due.report.id} className="inline-flex items-center gap-1 font-medium tabular-nums text-highlight">
-              <Wallet size={16} className="shrink-0" aria-hidden /> {t.money.toPay.dayChip(fmtDue(due.amount, due.currency))}
-            </span>
-          ),
-        )}
+        {hotelDue.map(dueLine)}
       </div>
       {/* Unavailable hours (decided 2026-12-09): a small button to add some on this day, and the day's hours as slim chips. Nothing on a trip without them. */}
       <DayHours date={d.date} className="mt-2" />
+        </>
+      )}
 
       <OpenChanges targetId={d.date} className="mt-4" />
 
@@ -453,7 +467,7 @@ export default function DayPage() {
                     setEditing((x) => !x);
                   }}
                   aria-pressed={editing}
-                  className={clsx("btn btn-sm min-h-11", editing ? "btn-primary" : "btn-ghost")}
+                  className={clsx("btn btn-sm min-h-11", editing ? "btn-primary" : clear ? "btn-secondary" : "btn-ghost")}
                 >
                   {editing ? <Check size={14} aria-hidden /> : <PencilLine size={14} aria-hidden />} {editing ? t.itinerary.edits.done : t.itinerary.edits.start}
                 </button>
@@ -465,6 +479,7 @@ export default function DayPage() {
           }
         >
           {t.itinerary.day.stops}
+          {clear && <DayZoneLine short date={d.date} city={city} className="ml-2 font-sans text-meta font-normal text-ink-3" />}
         </SectionTitle>
         {order && reordered && (
           <div className="mb-4 flex items-start gap-3 rounded-xl border border-line bg-sunken/60 px-3.5 py-3 text-sm">
@@ -563,9 +578,10 @@ export default function DayPage() {
             <p className="mt-3 text-meta text-ink-3">
               {d.date < today ? t.itinerary.inPlace.footPast : t.itinerary.inPlace.foot} {needsReview(d.date, today) && t.itinerary.edits.farAheadNote}
             </p>
-            <div className="-ml-2 flex flex-wrap items-center gap-x-1">
+            <div className={clsx("flex flex-wrap items-center", clear ? "mt-3 gap-2" : "-ml-2 gap-x-1")}>
               <DayHistory key={d.date} date={d.date} nameOf={(k) => views.find((v) => v.key === k)?.name} />
-              {suggest()}
+              {suggest("min-h-11")}
+              {clear && <DayHours date={d.date} only="add" />}
               {d.day && (
                 <Link to={editHref("days", d.date)} className="btn btn-ghost btn-sm min-h-11">
                   {t.itinerary.inPlace.details}
@@ -578,13 +594,13 @@ export default function DayPage() {
             </button>
           </div>
         )}
-        <div className="mt-3 flex flex-wrap items-center gap-2 pl-12">
+        <div className="mt-3 flex flex-wrap items-center gap-2 pl-12 empty:hidden">
           {!here && editing && canEdit && (
             <button type="button" onClick={() => openAdd(live.length - 1)} className="btn btn-secondary btn-sm min-h-11">
               <Plus size={14} aria-hidden className="text-accent" /> {t.itinerary.edits.add}
             </button>
           )}
-          {city && !(here && arranging) && (
+          {city && !clear && !(here && arranging) && (
             <Link to={`/experiences?city=${city}`} className="btn btn-ghost btn-sm">
               <Compass size={14} aria-hidden /> {t.itinerary.day.ideasIn(c.en)}
             </Link>
@@ -599,9 +615,10 @@ export default function DayPage() {
       <StopSheet views={views} index={openStop} onIndex={setOpenStop} date={d.date} city={city} today={today} />
       {placeViews.length > 0 && <StopSheet views={placeViews} index={placeOpen?.i ?? null} onIndex={(i) => setPlaceOpen((o) => (o && i != null ? { ...o, i } : null))} date={d.date} city={city} today={today} />}
 
-      <div className="mt-8 space-y-3">
+      {/* The rest of the day in one list, each closed until asked for. */}
+      <div className={clsx("mt-8 empty:hidden", clear ? "card divide-y divide-line overflow-hidden" : "space-y-3")}>
         {pins.length > 0 && (
-          <Disclosure title={t.itinerary.showMap} variant="card">
+          <Disclosure title={t.itinerary.showMap} variant={fold}>
             <TripMap
               pins={pins}
               lines={lines}
@@ -621,12 +638,12 @@ export default function DayPage() {
           </Disclosure>
         )}
         {otherBook.length > 0 && (
-          <Disclosure title={t.itinerary.day.alsoToBook} count={otherBook.length} variant="card" defaultOpen>
+          <Disclosure title={t.itinerary.day.alsoToBook} count={otherBook.length} variant={fold} defaultOpen>
             <BookAhead items={otherBook} today={today} />
           </Disclosure>
         )}
         {otherLegs.length > 0 && (
-          <Disclosure title={stopRefs.size ? t.itinerary.day.moreTravel : t.itinerary.day.gettingAround} count={otherLegs.length} variant="card">
+          <Disclosure title={stopRefs.size ? t.itinerary.day.moreTravel : t.itinerary.day.gettingAround} count={otherLegs.length} variant={fold}>
             <div className="grid gap-3 md:grid-cols-2">
               {otherLegs.map((l) => (
                 <LegCard key={l.id} leg={l} today={today} />
@@ -635,7 +652,7 @@ export default function DayPage() {
           </Disclosure>
         )}
         {(prose.intro || notes.length > 0) && (
-          <Disclosure title={t.itinerary.day.notesAndTips} variant="card">
+          <Disclosure title={t.itinerary.day.notesAndTips} variant={fold}>
             <div className="space-y-5">
               {prose.intro && <DocContent html={prose.intro} />}
               {notes.map((s) => (
@@ -647,19 +664,26 @@ export default function DayPage() {
             </div>
           </Disclosure>
         )}
+        {clear && city && (
+          <Link to={`/experiences?city=${city}`} className="flex min-h-11 items-center gap-2 px-4 text-sm font-medium text-ink-2 hover:text-ink">
+            <Compass size={16} className="shrink-0 text-ink-3" aria-hidden />
+            <span className="min-w-0 flex-1">{t.itinerary.day.ideasIn(c.en)}</span>
+            <ChevronRight size={16} className="shrink-0 text-ink-3" aria-hidden />
+          </Link>
+        )}
       </div>
 
       {next && (
         <Link
           to={`/itinerary/${next.date}`}
-          className="press card group mt-8 flex items-center gap-3 p-4 transition-[border-color] duration-(--motion-fast) hover:border-line-strong"
+          className={clsx("press card group flex items-center gap-3 transition-[border-color] duration-(--motion-fast) hover:border-line-strong", clear ? "mt-3 px-4 py-3" : "mt-8 p-4")}
         >
           <span className="min-w-0 flex-1">
             <span className="block text-xs font-semibold text-ink-3">
               {t.itinerary.day.upNext} · {fmtDay(next.date)}
             </span>
             <span className="mt-0.5 block font-semibold text-ink">{next.title ?? t.itinerary.toBePlanned}</span>
-            {next.day?.summary && <span className="mt-0.5 block text-sm text-ink-2">{next.day.summary}</span>}
+            {!clear && next.day?.summary && <span className="mt-0.5 block text-sm text-ink-2">{next.day.summary}</span>}
           </span>
           <ChevronRight size={18} className="shrink-0 text-ink-3 transition-transform duration-(--motion-fast) group-hover:translate-x-0.5" aria-hidden />
         </Link>

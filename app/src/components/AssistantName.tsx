@@ -29,7 +29,9 @@ export function AssistantName({ className, avatar = false }: { className?: strin
           setOpen(true);
         }}
         aria-haspopup="dialog"
-        className={className ?? "hit -my-1 inline-flex items-baseline gap-1 py-1 font-medium underline decoration-line-strong underline-offset-2 hover:text-ink"}
+        // h-auto: in a grid list this name can be its row's only element, which index.css stretches to the row (cards); in a sentence that
+        // pushed the words out of their box.
+        className={className ?? "hit -my-1 inline-flex h-auto! items-baseline gap-1 py-1 font-medium underline decoration-line-strong underline-offset-2 hover:text-ink"}
       >
         {avatar && <Avatar name={ASSISTANT} size={16} className="self-center" decorative />}
         {ASSISTANT_DISPLAY_NAME}

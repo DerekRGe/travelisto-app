@@ -60,6 +60,7 @@ export const common: typeof en = {
   done: "Listo",
   send: "Enviar",
   retry: "Intentar de nuevo",
+  aboutPage: "Sobre esta página",
   loading: "Cargando…",
   search: "Buscar",
   showMore: "Ver más",

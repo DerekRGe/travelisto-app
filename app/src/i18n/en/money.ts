@@ -378,6 +378,7 @@ export const money = {
     everyoneSquare: "Everyone is square. Nobody owes anything.",
     /** Q.3: in place of the payments when a spend has no amount in any currency yet. */
     settleUnavailable: "Settle up can't be worked out yet: a spend has no exchange rate. It will show once the rates arrive.",
+    aboutAmounts: "How amounts are worked out",
     howWorked: "How this is worked out",
     howWorkedBody:
       "Paid is what each person paid themselves. Cost is their part of everything: an even split of whatever they shared, plus anything that was just for them. Paid more than your cost and you get the difference back; paid less and you owe it.",

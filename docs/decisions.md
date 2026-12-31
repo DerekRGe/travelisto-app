@@ -10,6 +10,11 @@ Newest first. Add an entry whenever the maintainer decides something (`/record-d
 - **The maintainer: an owner can lock past days when they choose to, and an owner can always make changes,** locked or not. Replaces the "After the trip" choice "Locked for everyone", which closed the days to the owner too.
 - **The maintainer: Edit plan asks for each fact once.** A day's title, summary and "in words" can all retell its stops, so changing one meant changing all, and nothing said when they disagreed. The title, the city and the stops stay up front; the summary, the day in words, the overnight hotel and the status go under More, all optional; the weather text leaves the form, and the photo that heads the day is under More too. A destination's order, dates and nights come from the days. Bookkeeping (who added a row, when, its source ids) is not asked for. What is already stored stays stored. The assistant's skills write the same, smaller set.
 
+## 2026-12-31 — Every button looks like one, and a page shows what is needed now
+
+- **The maintainer: a person should see where to tap, when, and what will happen.** "Didn't go" was words with no edge, so nothing said it could be pressed. Every quiet button now has an edge, everywhere in the app; only a control that is an icon alone (close, previous, help) stays bare.
+- **The maintainer: a page does not show everything at once.** Days, and pages throughout the app, held too much text. What a page is for sits behind a "?" beside its title, a fact is said once on a page, and details open on a tap. The rules are in `DESIGN.md` -> "One thing at a time". On a trip day, Home no longer repeats the route under the map or lists a person's own ideas (this replaces, for that page, the drawing kept beside the route strip on 2026-12-30). It is behind the switch `clear-pages` until a release turns it on.
+
 ## 2026-12-30 — Release 1.1.0 goes out before the maintainer's app is updated
 
 - **The maintainer: what has merged since 1.0.1 ships as v1.1.0, and his app takes it in the same update.** Home in fewer boxes, the line about what changed in a document, and finishing by hand are switched to 1.1, so an update still numbered 1.0.1 would have left them off.

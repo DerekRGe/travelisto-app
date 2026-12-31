@@ -78,3 +78,13 @@ export function rowWords(row: LeftRow): RowWords {
   const st = bookingState(row.who, row.late);
   return { ...st, when, forWhat, ...(row.who.kind === "nobody" ? { who: s.nobody } : row.who.kind === "each" ? { who: s.eachOwn } : {}) };
 }
+
+/**
+ * The same row in the fewest words that still say when to act (the `clear-pages` switch): a date already says the thing is still to
+ * book or do ("Book by Wed 20 Jan"), being late says the date has passed, and what it is for and who are in the sheet a tap opens.
+ */
+export function shortWords(w: RowWords): RowWords {
+  if (w.state === "late") return { state: w.state, words: w.words };
+  if ((w.state === "toBook" || w.state === "toDo") && w.when) return { state: w.state, words: w.when };
+  return { state: w.state, words: w.words, when: w.when };
+}

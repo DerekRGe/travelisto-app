@@ -21,12 +21,14 @@
  * journey as one line (the flight dashed). A flight day frames its Portugal
  * part; the far end shows as an edge indicator (components/map/fit.ts).
  */
+import { RowMenu } from "@/components/ui/RowMenu";
+import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
-import { BedDouble, CalendarCheck, ChevronDown, ChevronRight, ChevronUp, Map as MapIcon, Plane, Route } from "lucide-react";
+import { BedDouble, CalendarCheck, ChevronDown, ChevronRight, ChevronUp, Map as MapIcon, MoreHorizontal, Plane, Route } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { DROP_IDEA_HREF } from "@/app/nav";
-import { SuggestChangeButton, OpenChanges, TRIP_TARGET } from "@/components/collab/SuggestChange";
+import { SuggestChangeButton, SuggestChangeDialog, OpenChanges, TRIP_TARGET } from "@/components/collab/SuggestChange";
 import { FeatureScaffold } from "@/components/FeatureScaffold";
 import { RoleEmptyState } from "@/components/RoleEmptyState";
 import { LoadError } from "@/components/LoadError";
@@ -39,7 +41,7 @@ import { useIsDesktop } from "@/components/explore/ViewToggle";
 import { bookAheadFor, stillOpen, travelLeg, travelWord } from "@/components/itinerary/helpers";
 import { dayMap, mapStops } from "@/components/itinerary/dayPins";
 import { CATEGORY } from "@/components/map/categories";
-import { HoursLink } from "@/components/itinerary/Availability";
+import { HOURS_PAGE, HoursLink, useHours } from "@/components/itinerary/Availability";
 import { splitStopTitle } from "@/components/itinerary/Timeline";
 import { WeatherChip } from "@/components/itinerary/Weather";
 import { LEG_ICON } from "@/components/transport/legs";
@@ -93,7 +95,27 @@ function writePref(open: boolean) {
   }
 }
 
+/** The phone's "⋯" beside List and Calendar: what else can be done with the whole plan, in words. */
+function DaysMenu({ canSuggest }: { canSuggest: boolean }) {
+  const people = usePeople();
+  const hours = useHours();
+  const navigate = useNavigate();
+  const [suggesting, setSuggesting] = useState(false);
+  const items = [
+    ...(canSuggest && !people.readOnly ? [{ id: "suggest", label: t.collab.suggest.button, onSelect: () => setSuggesting(true) }] : []),
+    ...(hours.shown ? [{ id: "hours", label: t.availability.itineraryLink(hours.blocks.length), onSelect: () => navigate(HOURS_PAGE) }] : []),
+  ];
+  if (!items.length) return null;
+  return (
+    <span className="sm:hidden">
+      <RowMenu label={t.itinerary.list.more} trigger={<MoreHorizontal size={18} aria-hidden />} buttonClassName="btn btn-secondary btn-sm size-9 p-0" items={items} />
+      {suggesting && <SuggestChangeDialog open onClose={() => setSuggesting(false)} scope="trip" targetId={TRIP_TARGET} itemName={t.itinerary.list.theItinerary} />}
+    </span>
+  );
+}
+
 export default function ItineraryPage() {
+  const clear = useSwitch("clear-pages");
   const { data, status, reload } = useContent();
   const days = useTripDays();
   const cities = useCities();
@@ -395,10 +417,11 @@ export default function ItineraryPage() {
     writePref(open);
   };
 
+  const suggest = !planEmpty && <SuggestChangeButton scope="trip" targetId={TRIP_TARGET} itemName={t.itinerary.list.theItinerary} phoneIcon />;
   return (
     <FeatureScaffold
       group="itinerary"
-      lede={t.itinerary.list.lede}
+      about={clear ? undefined : t.itinerary.list.lede}
       phoneLede="hide"
       actions={
         data && (
@@ -409,8 +432,21 @@ export default function ItineraryPage() {
                 <CalendarCheck size={16} aria-hidden className="hidden sm:block" /> {t.itinerary.today}
               </button>
             )}
-            {!planEmpty && <SuggestChangeButton scope="trip" targetId={TRIP_TARGET} itemName={t.itinerary.list.theItinerary} phoneIcon />}
-            <HoursLink />
+            {clear ? (
+              <>
+                {/* Words where there is room; on a phone one menu that says them, never two icons to guess. */}
+                <span className="hidden items-center gap-2 sm:flex">
+                  {suggest}
+                  <HoursLink />
+                </span>
+                <DaysMenu canSuggest={!planEmpty} />
+              </>
+            ) : (
+              <>
+                {suggest}
+                <HoursLink />
+              </>
+            )}
           </>
         )
       }

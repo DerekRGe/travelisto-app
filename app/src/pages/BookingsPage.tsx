@@ -179,7 +179,7 @@ export default function BookingsPage() {
   const firstDeadline = cancelDeadline(first?.cancel, now);
 
   return (
-    <FeatureScaffold group="bookings" lede={b.lede}>
+    <FeatureScaffold group="bookings" about={b.lede}>
       {!data && status === "error" ? (
         <LoadError onRetry={reload} />
       ) : !data || priv.status === "loading" ? (

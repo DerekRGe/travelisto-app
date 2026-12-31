@@ -499,6 +499,12 @@
   .btn-ghost {
     color: var(--ink-2);
   }
+  /* The quiet button is drawn as a button (the `clear-pages` switch, set on <html> by Shell): an edge and ink words, so words
+     that can be pressed never read as text. No fill: a grey one reads as switched off. An icon-only control (close, previous, help...) stays bare: its shape says it. */
+  html[data-clear-pages] .btn-ghost:not([data-icon-only]) {
+    border: 1px solid var(--line-strong);
+    color: var(--ink);
+  }
   /* Secondary actions that still need to stand out (Prepare's Not needed / No deadline): the highlight accent, soft. */
   .btn-tonal {
     background: var(--highlight-soft);
@@ -520,6 +526,9 @@
     .btn-ghost:hover:not(:disabled) {
       background: var(--sunken);
       color: var(--ink);
+    }
+    html[data-clear-pages] .btn-ghost:hover:not(:disabled, [data-icon-only]) {
+      border-color: var(--ink-3);
     }
     .btn-tonal:hover:not(:disabled) {
       background: color-mix(in srgb, var(--highlight-soft), var(--highlight) 12%);
@@ -2056,4 +2065,12 @@ dialog.sheet-side {
     opacity: 0.3;
     transform: scale(1.6);
   }
+}
+
+/* A quiet button used to be pulled sideways so its bare words lined up with the text around it. With an edge, the edge lines up. */
+html[data-clear-pages] .btn-ghost:not([data-icon-only]):is(.-ml-2, .-ml-4) {
+  margin-left: 0;
+}
+html[data-clear-pages] .btn-ghost:not([data-icon-only]).-mr-2 {
+  margin-right: 0;
 }

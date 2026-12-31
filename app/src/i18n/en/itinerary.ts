@@ -19,6 +19,7 @@ export const itinerary = {
   list: {
     routeMap: "Route map",
     lede: `Day by day, ${dates.long(tripSettings().dates.start, tripSettings().dates.end)}.`,
+    more: "More for the plan",
     wholeRoute: "Whole route",
     mapLabel: (focus: string) => `Trip map: ${focus}`,
     /** Item name for "Suggest a change" on the whole trip. */
@@ -121,6 +122,7 @@ export const itinerary = {
     },
     moreTravel: "Other travel today",
     /** One quiet line under the day's heading when the reader's clock or the plan has other zones: "Times on this day are Lisbon time (WET, UTC+0)" */
+    zoneShort: (place: string) => `${place} time`,
     zoneNote: (place: string, short: string, offset: string) => `Times on this day are ${place} time (${short}, ${offset})`,
     alsoToBook: "Also to book today",
     upNext: "Next day",
@@ -205,8 +207,8 @@ export const itinerary = {
     save: "Save",
     edit: "Edit",
     editName: (name: string) => `Edit ${name}`,
-    foot: "Changes save straight away for everyone, family included.",
-    footPast: "Changes save straight away for everyone, family included. You can keep fixing this day later.",
+    foot: "Saved for everyone straight away.",
+    footPast: "Saved for everyone straight away. You can come back and fix this day later.",
     daySaved: "Day saved for everyone.",
     stopSaved: "Stop saved for everyone.",
     editStop: "Edit this stop",
@@ -233,7 +235,7 @@ export const itinerary = {
     fromList: "Pick from our list",
     // "Didn't go"
     dayWords: "Title and summary",
-    hint: "Tap a stop to change it, or drag it to another place in the day.",
+    hint: "Tap a stop to change it. Drag it to move it.",
     hintNoDrag: "Tap a stop to change it.",
     moreFor: (name: string) => `More for ${name}`,
     moveUp: "Move earlier",

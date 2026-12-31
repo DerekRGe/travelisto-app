@@ -50,7 +50,7 @@ export default function PrepTasksPage() {
 
   return (
     <>
-      <PageHeader title={t.prepare.allTasks} lede={over ? t.prepare.tripOver : t.prepare.allTasksLede} actions={prep.loaded && !over && <AddTaskButton prep={prep} topic={topic} />} />
+      <PageHeader title={t.prepare.allTasks} lede={over ? t.prepare.tripOver : undefined} about={t.prepare.allTasksLede} actions={prep.loaded && !over && <AddTaskButton prep={prep} topic={topic} />} />
       {!prep.loaded && prep.status === "error" ? (
         <LoadError onRetry={prep.reload} />
       ) : !prep.loaded ? (

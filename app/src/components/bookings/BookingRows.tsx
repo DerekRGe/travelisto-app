@@ -1,3 +1,4 @@
+import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
 import { fmtCutoff } from "@/lib/deadline";
 import { cancelDeadline } from "@/shared/deadline";
@@ -9,7 +10,7 @@ import { IconTile } from "@/components/IconTile";
 import { DotList, tileFor } from "@/components/itemView";
 import type { BookedRow } from "@/components/collab/bookings";
 import { bookingAct, bookingWho, type ToBook } from "@/lib/before-trip";
-import { actWords, bookingState, forWords } from "@/lib/left-words";
+import { actWords, bookingState, forWords, shortWords } from "@/lib/left-words";
 import { ItemState } from "@/components/ItemState";
 import { AvatarStack } from "@/components/Avatar";
 import { journeyLine } from "@/lib/journey-labels";
@@ -90,7 +91,10 @@ export function ToBookRow({ item, today, onOpen, onBook, selected, showCity = tr
   const e = item.entry;
   const act = bookingAct(item, today);
   const who = bookingWho(item, people.itemOwners.get(e.id), people.isMe);
-  const st = bookingState(who, act.late);
+  const clear = useSwitch("clear-pages");
+  const full = bookingState(who, act.late);
+  const short = clear ? shortWords({ ...full, when: actWords(act.act, act.date) }) : undefined;
+  const st = short ?? full;
   const city = cityLabel(cities, e.city);
   const title = bookingTitle(e);
   return (
@@ -116,13 +120,13 @@ export function ToBookRow({ item, today, onOpen, onBook, selected, showCity = tr
           </span>
         ),
         <ItemState key="st" state={st.state} words={st.words} className="align-[-2px]" />,
-        ...[actWords(act.act, act.date), forWords(act.forDate)].filter(Boolean).map((x) => (
+        ...(short ? [short.when] : [actWords(act.act, act.date), forWords(act.forDate)]).filter(Boolean).map((x) => (
           // One line while it fits; wraps within itself only when wider than the row (large text, roadmap D.18).
           <span key={x} className="inline-block max-w-full">
             {x}
           </span>
         )),
-        item.stillToBook?.length ? t.money.bookings.stillToBook(namesOfTokens(item.stillToBook)) : who.kind === "each" ? t.common.state.eachOwn : who.kind === "nobody" ? t.common.state.nobody : undefined,
+        item.stillToBook?.length ? t.money.bookings.stillToBook(namesOfTokens(item.stillToBook)) : clear ? undefined : who.kind === "each" ? t.common.state.eachOwn : who.kind === "nobody" ? t.common.state.nobody : undefined,
         showCity && city,
         partsLabel(e, item.parts),
       ].filter(Boolean)}

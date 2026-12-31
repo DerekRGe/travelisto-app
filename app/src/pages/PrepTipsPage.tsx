@@ -28,7 +28,7 @@ export default function PrepTipsPage() {
     );
   return (
     <>
-      <PageHeader title={t.prepare.tipsTitle} lede={t.prepare.tipsLede} />
+      <PageHeader title={t.prepare.tipsTitle} about={t.prepare.tipsLede} />
       {!prep.loaded && prep.status === "error" ? (
         <LoadError onRetry={prep.reload} />
       ) : !prep.loaded ? (

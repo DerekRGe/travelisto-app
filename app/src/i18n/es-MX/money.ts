@@ -326,6 +326,7 @@ export const money: typeof en = {
     markPaidHint: "Tócalo cuando ya se haya enviado el dinero.",
     everyoneSquare: "Todos están a mano. Nadie debe nada.",
     settleUnavailable: "Todavía no se pueden calcular las cuentas: un gasto no tiene tipo de cambio. Aparecerán cuando lleguen los tipos de cambio.",
+    aboutAmounts: "Cómo se calculan los montos",
     howWorked: "Cómo se calcula",
     howWorkedBody:
       "Pagó es lo que cada quien pagó de su bolsa. Costo es su parte de todo: una división pareja de lo que compartió, más lo que fue solo para esa persona. Si pagaste más que tu costo, te regresan la diferencia; si pagaste menos, la debes.",

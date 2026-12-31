@@ -119,7 +119,7 @@ export default function LookPage() {
   const readable = !!theme && isReadable(theme);
 
   return (
-    <FeatureScaffold group="look" lede={tx.lede}>
+    <FeatureScaffold group="look" about={tx.lede}>
       {!owner ? (
         <p className="text-ink-2">{tx.ownersOnly}</p>
       ) : !state || !theme ? (

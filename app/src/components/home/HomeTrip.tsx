@@ -6,6 +6,7 @@
  *
  * Now and next come from lib/now-next.ts over useDayPlan(today), so the group's order, edits and Went / Skip count.
  */
+import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
 import { BedDouble, BookOpen, Check, ChevronRight, Navigation, Plane, Ticket } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
@@ -28,7 +29,7 @@ import { splitStopTitle, type StopView } from "@/components/itinerary/Timeline";
 import { StopChangeMenu } from "@/components/itinerary/StopEdits";
 import { useMarkStop } from "@/components/itinerary/went";
 import { BookingRefs, ChineseCard, directionsFor, splitPlace } from "@/components/itinerary/StopEssentials";
-import { DayWeather } from "@/components/itinerary/Weather";
+import { DayWeather, WeatherChip } from "@/components/itinerary/Weather";
 import { HeroArt } from "@/components/Motif";
 import { Masthead } from "@/components/home/Masthead";
 import { SectionTitle } from "@/components/PageHeader";
@@ -103,6 +104,7 @@ function useTodayPlan() {
 export function HomeTrip({ top }: { top?: ReactNode }) {
   const { data } = useContent();
   const { today, plan, nn, minutesOf, others } = useTodayPlan();
+  const clear = useSwitch("clear-pages");
   if (!data) return <Skeleton className="h-96" />;
   const day = data.days.find((d) => d.date === today);
   // The card's stop is not listed again under it (roadmap D.10, S-F23): the rest of today starts after it.
@@ -126,17 +128,21 @@ export function HomeTrip({ top }: { top?: ReactNode }) {
         <WrapUpCard date={today} />
       </div>
       <TodayPaidPrompts date={today} />
-      <div className="text-sm text-ink-2">
-        <DayWeather date={today} fallback={day?.weather} />
-      </div>
+      {/* In the day's heading instead, with the date (DayHeading). */}
+      {!clear && (
+        <div className="text-sm text-ink-2">
+          <DayWeather date={today} fallback={day?.weather} />
+        </div>
+      )}
       <NewInExplore compact />
-      <YourIdeas hideWhenEmpty />
+      {/* On the road the page is today. Ideas are on their own page, and the map at the top already shows the route. */}
+      {!clear && <YourIdeas hideWhenEmpty />}
       <JournalCue />
       <ToPayCard />
       <StillToBook />
       <FamilyRequests />
       <GroupQuestions />
-      <RouteStrip today={today} />
+      {!clear && <RouteStrip today={today} />}
     </div>
   );
 }
@@ -166,6 +172,7 @@ function DayHeading({ today }: { today: string }) {
   const h = t.home.trip;
   const day = data?.days.find((d) => d.date === today);
   const city = day ? cityName(cities, day.city).en : "";
+  const clear = useSwitch("clear-pages");
   const dayLine = [phase.day && phase.of ? h.dayOf(phase.day, phase.of) : undefined, fmtDay(today)].filter(Boolean).join(" · ");
   return (
     <div className="flex flex-col gap-0.5 pt-1 pb-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
@@ -174,7 +181,10 @@ function DayHeading({ today }: { today: string }) {
           {day?.title ?? (city || t.home.hero.dayPlan)}
         </Link>
       </h1>
-      <span className="text-meta text-ink-3 tabular-nums sm:shrink-0">{dayLine}</span>
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-ink-3 tabular-nums sm:shrink-0">
+        {dayLine}
+        {clear && <WeatherChip date={today} city={day?.city} />}
+      </span>
     </div>
   );
 }
@@ -182,6 +192,7 @@ function DayHeading({ today }: { today: string }) {
 // ------------------------------------------------------------------ now / next
 function NowNextCard({ today, nn, minutesOf }: { today: string; nn: ReturnType<typeof nowNext<Planned>>; minutesOf: (s: Stop) => number | undefined }) {
   const people = usePeople();
+  const clear = useSwitch("clear-pages");
   const index = useItemIndex();
   const [directions, setDirections] = useState(false);
   const mark = useMarkStop();
@@ -253,8 +264,17 @@ function NowNextCard({ today, nn, minutesOf }: { today: string; nn: ReturnType<t
           <PhotoButton itemId={ref?.id} date={date} variant="tile" />
         </div>
         {/* Skip, Change time, Move, Note for us, Drop: one "Change…" (post-trip UX U3). */}
-        <StopChangeMenu view={view} date={date} className="mt-2 -ml-2" />
-        <CheckInButton date={date} stop={{ key: p.key, name, time: p.stop.time, minutes: minutesOf(p.stop), now: !!nn.now }} className="mt-1 border-t border-line pt-1" />
+        {clear ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <StopChangeMenu view={view} date={date} className="gap-2" />
+            <CheckInButton date={date} stop={{ key: p.key, name, time: p.stop.time, minutes: minutesOf(p.stop), now: !!nn.now }} className="has-[input]:basis-full" />
+          </div>
+        ) : (
+          <>
+            <StopChangeMenu view={view} date={date} className="mt-2 -ml-2" />
+            <CheckInButton date={date} stop={{ key: p.key, name, time: p.stop.time, minutes: minutesOf(p.stop), now: !!nn.now }} className="mt-1 border-t border-line pt-1" />
+          </>
+        )}
         {/* What comes after is the first row of the rest of today, right under this card: not said twice (S-F23). */}
       </section>
       {directions && <DirectionsSheet open={directions} onClose={() => setDirections(false)} place={target} />}

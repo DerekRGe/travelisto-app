@@ -49,7 +49,7 @@ export default function HotelsPage() {
     [staysOf],
   );
   return (
-    <FeatureScaffold group="hotels" phoneLede="hide" actions={<QuickAddButton collection="hotels" />} lede={t.explore.hotels.lede}>
+    <FeatureScaffold group="hotels" phoneLede="hide" actions={<QuickAddButton collection="hotels" />} about={t.explore.hotels.lede}>
       <TrackedCollection
         items={hotels}
         kind="hotel"

@@ -70,6 +70,7 @@ export const common = {
   done: "Done",
   send: "Send",
   retry: "Try again",
+  aboutPage: "About this page",
   loading: "Loading…",
   search: "Search",
   showMore: "Show more",

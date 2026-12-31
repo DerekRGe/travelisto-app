@@ -257,7 +257,7 @@ Enforced by: `app/scripts/no-hand-shadows-radii.test.ts` (an arbitrary radius in
 - **Shape:** gently rounded (10px), 40px high, 44px on touch; 14px text at weight 550. Pressing scales to 0.97.
 - **Primary** (`.btn-primary`): accent fill with `--on-accent` text. One per view where possible.
 - **Secondary** (`.btn-secondary`): card background with a strong hairline.
-- **Ghost** (`.btn-ghost`): text only; a sunken background on hover.
+- **Ghost** (`.btn-ghost`), the quiet button: no fill, ink words and a `--line-strong` edge (switch `clear-pages`, set on `<html>` by the Shell; without it, text only). A sunken background on hover. Never a grey fill at rest: it reads as switched off. An icon-only one (`iconOnly()`) has no edge.
 - **Tonal** (`.btn-tonal`): highlight-soft, for a secondary action that still needs to stand out.
 - **Small** (`.btn-sm`): 32px high, 13px text, with the 44px hit area.
 - **A secondary action is bordered, never bare text** (2026-12-09): a way into a feature that sits beside the page's own content (the itinerary's "Unavailable hours (2)", a day's "Add unavailable hours" and "All unavailable hours") is a `.btn-secondary .btn-sm` with its icon, 44px tall on a day page (`min-h-11`) and the height of its neighbours in a page header's actions. A ghost button alone on a line reads as a sentence.
@@ -349,6 +349,14 @@ The one part a trip document adds (roadmap F.5, documented in F.8; `app/src/comp
 - **Where we sleep:** one answer for every page (`app/src/shared/nights.ts`, roadmap D.2), said in words on a day ("Where we sleep"), never as an unlabelled icon.
 - **Plate:** a place's photo with its credit, which folds away when there is no photo.
 - **Assistant name:** what the assistant wrote is signed "Robotita", which opens a short sheet saying what it is. The sheet is drawn at the end of the page, so the name can sit inside a sentence.
+
+### One thing at a time (switch `clear-pages`)
+
+- **A page opens on its content.** What the page is for is `about` on `PageHeader` / `FeatureScaffold`, behind a "?" beside the title. `lede` is only for something the page has to say today ("2 need your answer", a day's summary).
+- **A fact is said once on a page.** A date to act by already says the thing is still to book or do (`shortWords`, `src/lib/left-words.ts`); a date in the heading is not repeated on the card; who found a place is in its sheet.
+- **Details open on a tap,** under words that say what is there. Several closed parts in a row are one card with hairlines (`Disclosure variant="inset"`), never a card each.
+- **A day, before its first stop:** its title, date and summary, then one line each for where we sleep and the weather, and only what applies.
+- **A long list shows the most pressing few,** then "See all (n)", which opens the rest in place.
 
 ## Do's and Don'ts
 

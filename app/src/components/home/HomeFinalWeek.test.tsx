@@ -25,7 +25,7 @@ const FLIGHTS = [
 ];
 vi.mock("@/lib/phase", () => ({ usePhase: () => ({ mode: "final-week", daysUntil: s.daysUntil, end: "2026-11-21" }) }));
 vi.mock("@/lib/content", () => ({ useContent: () => ({ data: s.data } satisfies ContentResult) } satisfies ContentMock));
-vi.mock("@/lib/people", () => ({ usePeople: () => ({ me: { name: "Alex" }, isTraveler: s.traveler, readOnly: false, online: true, state: { bookings: [] }, itemOwners: new Map() } satisfies PeopleData) } satisfies PeopleMock));
+vi.mock("@/lib/people", () => ({ useOptionalPeople: () => null, usePeople: () => ({ me: { name: "Alex" }, isTraveler: s.traveler, readOnly: false, online: true, state: { bookings: [] }, itemOwners: new Map() } satisfies PeopleData) } satisfies PeopleMock));
 vi.mock("@/lib/before-trip", () => ({ useBeforeTrip: () => ({ rows: s.rows, toBook: [], ready: true }) }));
 vi.mock("@/components/prepare/usePrep", () => ({ usePrep: () => ({ tasks: [], people: {} }) }));
 vi.mock("@/components/BookingReportDialog", () => ({ BookingReportDialog: () => null }));

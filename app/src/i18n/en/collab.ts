@@ -55,6 +55,7 @@ export const collab = {
    */
   reachesPlan: (assistant: string) => `Approving records your answer; the plan does not change yet. Once a proposal passes, ${assistant} adds it to the draft, and everyone sees it when the draft is published.`,
   /** The same sentence under PROPOSAL_PASS_RULE "majority". */
+  flowTip: "What happens to an idea",
   flowMajority: "Drop an idea → it becomes a proposal → it goes into the draft when more of us approve than ask for changes.",
   flow: "Drop an idea → it becomes a proposal → it goes into the draft unless someone asks for changes.",
   /** The same sentence under the group rule "everyone". */

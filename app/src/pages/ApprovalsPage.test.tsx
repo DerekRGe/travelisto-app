@@ -30,7 +30,7 @@ vi.mock("@/lib/trip", () => ({
   changesetState: () => ({ approvals: [], approved: [], changes: [], accepted: false, awaitingMe: false, picks: undefined, split: false, rule: { closed: false, ownerDecides: false, legacy: state.legacy } }),
 }));
 vi.mock("@/lib/group-rules", () => ({ useGroupRules: () => ({ proposal_rule: "majority", stop_edits: "any" }), byRule: () => "" }));
-vi.mock("@/components/FeatureScaffold", () => ({ FeatureScaffold: ({ children, lede }: { children: React.ReactNode; lede?: string }) => <div><p data-lede>{lede}</p>{children}</div> }));
+vi.mock("@/components/FeatureScaffold", () => ({ FeatureScaffold: ({ children, lede, about }: { children: React.ReactNode; lede?: string; about?: string }) => <div><p data-lede>{lede ?? about}</p>{children}</div> }));
 vi.mock("@/components/NotifyPrompt", () => ({ NotifyPrompt: () => null }));
 vi.mock("@/components/collab/ApprovalCard", () => ({ ApprovalCard: () => <div data-card />, proposalOutcome: () => null }));
 vi.mock("@/components/collab/OwnerReviewCard", () => ({ OwnerReviewCard: () => <div data-card /> }));
