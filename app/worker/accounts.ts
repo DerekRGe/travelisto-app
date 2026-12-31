@@ -136,14 +136,19 @@ export async function hasPendingInvitation(env: Pick<Env, "DB">, email: string, 
 }
 
 export type NewInvitation = { tripId: string; email: string; role: TripRole; displayName: string; invitedBy: string | null };
-export type CreatedInvitation = { ok: true; id: string; token: string; expiresAt: string } | { ok: false; reason: "already_member" | "name_taken" };
+export type CreatedInvitation = { ok: true; id: string; token: string; expiresAt: string } | { ok: false; reason: "already_member" | "name_taken" | "owner_invited" | "not_waiting" };
+/** What must hold, in the transaction that writes, for an invitation a traveler sends: `keepOwners`, no traveler or owner invitation is waiting for the address; `onlyAgain`, a follower's is (it is sent again, never a first time). */
+export interface InvitationRule {
+  keepOwners?: boolean;
+  onlyAgain?: boolean;
+}
 
 /**
  * Invite an address to a trip. A newer invitation to the same address replaces the older pending one (a re-sent link
  * makes the old one stop working). Refused when the address is already a member, or when another member or another
  * pending invitation already has the display name (names are how trip data finds a person).
  */
-export async function createInvitation(env: Pick<Env, "DB">, input: NewInvitation, t = Date.now()): Promise<CreatedInvitation> {
+export async function createInvitation(env: Pick<Env, "DB">, input: NewInvitation, t = Date.now(), rule: InvitationRule = {}): Promise<CreatedInvitation> {
   const email = normalizeEmail(input.email);
   const at = nowIso(t);
   const member = await env.DB.prepare(`SELECT 1 AS ok FROM trip_members m JOIN "user" u ON u.id=m.user_id WHERE m.trip_id=? AND u.email=? AND m.left_at IS NULL`).bind(input.tripId, email).first();
@@ -153,9 +158,14 @@ export async function createInvitation(env: Pick<Env, "DB">, input: NewInvitatio
   const token = newInvitationToken();
   const id = `inv-${b64url(crypto.getRandomValues(new Uint8Array(9)))}`;
   const expiresAt = nowIso(t + INVITATION_DAYS * 86_400_000);
-  await env.DB.batch([
-    env.DB.prepare(`UPDATE invitations SET revoked_at=? WHERE trip_id=? AND email=? AND ${PENDING}`).bind(at, input.tripId, email, at),
-    env.DB.prepare("INSERT INTO invitations (id,trip_id,email,role,display_name,invited_by,token_hash,created_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?)").bind(
+  // The rule and the write are one transaction: the new row is written only while the rule holds, and the older ones end only if it was.
+  const mine = "FROM invitations WHERE trip_id=? AND email=?";
+  const rules = [
+    ...(rule.keepOwners ? [`NOT EXISTS (SELECT 1 ${mine} AND role<>'follower' AND ${PENDING})`] : []),
+    ...(rule.onlyAgain ? [`EXISTS (SELECT 1 ${mine} AND role='follower' AND ${PENDING})`] : []),
+  ];
+  const [added] = await env.DB.batch([
+    env.DB.prepare(`INSERT INTO invitations (id,trip_id,email,role,display_name,invited_by,token_hash,created_at,expires_at) SELECT ?,?,?,?,?,?,?,?,?${rules.length ? ` WHERE ${rules.join(" AND ")}` : ""}`).bind(
       id,
       input.tripId,
       email,
@@ -165,8 +175,11 @@ export async function createInvitation(env: Pick<Env, "DB">, input: NewInvitatio
       await hashToken(token),
       at,
       expiresAt,
+      ...rules.flatMap(() => [input.tripId, email, at]),
     ),
+    env.DB.prepare(`UPDATE invitations SET revoked_at=? WHERE trip_id=? AND email=? AND id<>? AND ${PENDING} AND EXISTS (SELECT 1 FROM invitations n WHERE n.id=?)`).bind(at, input.tripId, email, id, at, id),
   ]);
+  if (!added.meta.changes) return { ok: false, reason: (await refusedByRule(env, input.tripId, email, rule, t)) ?? "not_waiting" };
   return { ok: true, id, token, expiresAt };
 }
 
@@ -190,6 +203,13 @@ export async function displayNameTaken(env: Pick<Env, "DB">, tripId: string, nam
 /** Whether an owner's invitation as a traveler or an owner is waiting for this address: only an owner may put another in its place. */
 export async function pendingAboveFollower(env: Pick<Env, "DB">, tripId: string, email: string, t = Date.now()): Promise<boolean> {
   return !!(await env.DB.prepare(`SELECT 1 AS ok FROM invitations WHERE trip_id=? AND email=? AND role<>'follower' AND ${PENDING}`).bind(tripId, normalizeEmail(email), nowIso(t)).first());
+}
+/** Which part of `rule` does not hold now, or null: what a caller asks first, and what `createInvitation` asks when its write was held back. */
+export async function refusedByRule(env: Pick<Env, "DB">, tripId: string, email: string, rule: InvitationRule, t = Date.now()): Promise<"owner_invited" | "not_waiting" | null> {
+  if (rule.keepOwners && (await pendingAboveFollower(env, tripId, email, t))) return "owner_invited";
+  if (!rule.onlyAgain) return null;
+  const waiting = await env.DB.prepare(`SELECT 1 AS ok FROM invitations WHERE trip_id=? AND email=? AND role='follower' AND ${PENDING}`).bind(tripId, normalizeEmail(email), nowIso(t)).first();
+  return waiting ? null : "not_waiting";
 }
 export const INVITED_BY_OWNER = "An owner has already invited this person";
 
@@ -350,7 +370,7 @@ export async function revokeFollowerAccess(env: Pick<Env, "DB">, tripId: string,
   const at = nowIso(t);
   const e = normalizeEmail(email);
   await env.DB.batch([
-    env.DB.prepare(`UPDATE invitations SET revoked_at=? WHERE trip_id=? AND email=? AND ${PENDING}`).bind(at, tripId, e, at),
+    env.DB.prepare(`UPDATE invitations SET revoked_at=? WHERE trip_id=? AND email=? AND role='follower' AND ${PENDING}`).bind(at, tripId, e, at),
     env.DB.prepare(`UPDATE trip_members SET left_at=? WHERE trip_id=? AND role='follower' AND left_at IS NULL AND user_id IN (SELECT id FROM "user" WHERE email=?)`).bind(at, tripId, e),
   ]);
 }

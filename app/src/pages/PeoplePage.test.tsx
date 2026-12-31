@@ -38,6 +38,13 @@ let server: Server;
 let calls: { method: string; url: string; body?: any }[];
 
 beforeEach(() => {
+  // jsdom has no modal dialogs.
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.open = false;
+  };
   installFixtureSettings();
   who.me = { name: "Alex", admin: true };
   who.connection = "online";
@@ -59,6 +66,7 @@ beforeEach(() => {
     if (/^\/api\/trip\/members\/[^/]+$/.test(url)) return json({ ok: true });
     if (url === "/api/family" && method === "GET") return json({ members: server.family, events: [], cap: 8, access: { connected: true } } satisfies FamilyState);
     if (url === "/api/family" && method === "POST") return json({ ...fam("f9", body.name, who.me.admin ? "active" : "pending", who.me.name), invite: { lang: "en", subject: "s", text: "the invite text", link: "https://trip.test/invite/f", emailed: true } });
+    if (/^\/api\/family\/[^/]+\/invite$/.test(url) && method === "POST") return json({ lang: "en", subject: "s", text: "a fresh message", link: "https://trip.test/invite/g" });
     return json({ error: `not stubbed: ${method} ${url}` }, 404);
   });
 });
@@ -237,7 +245,9 @@ describe("People as a traveler", () => {
   it("keeps what the follower list gave: the traveler who added a follower can show their invite, edit and remove them", async () => {
     await show();
     const mum = row("Mum");
-    expect(within(mum).getByRole("button", { name: "Invite message for Mum" })).toBeInTheDocument();
+    fireEvent.click(within(mum).getByRole("button", { name: "Invite message for Mum" }));
+    expect(await screen.findByText(/a fresh message/)).toBeInTheDocument();
+    expect(calls.filter((c) => c.url === "/api/family/f1/invite").map((c) => c.method)).toEqual(["POST"]);
     expect(within(mum).getByRole("button", { name: "Edit Mum" })).toBeInTheDocument();
     fireEvent.click(within(mum).getByRole("button", { name: "Remove Mum" }));
     fireEvent.click(within(mum).getByRole("button", { name: /^Remove$/ }));

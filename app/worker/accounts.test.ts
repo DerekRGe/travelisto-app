@@ -59,9 +59,75 @@ describe("who may invite", () => {
     const added = await h.call("POST", "/api/family", { email: "f@example.com", name: "Fern" }, BLAIR);
     expect((await invite(BLAIR, { email: "f@example.com", role: "follower", name: "Fern" })).status).toBe(403); // on the list, not approved
     expect((await pending())!.n).toBe(0);
+    for (let i = 0; i < 3; i++) await invite(BLAIR, { email: "f@example.com", role: "follower", name: "Fern" }); // refusals never use up the address's allowance
     await h.call("POST", `/api/family/${added.json.id}/approve`, undefined, CASEY);
     expect((await invite(BLAIR, { email: "f@example.com", role: "follower", name: "Fern" })).status).toBe(200);
     expect((await pending())!.n).toBe(1);
+  });
+
+  it("a traveler sends again a follower's invitation an owner sent, but not once it was withdrawn", async () => {
+    await invite(ALEX, { email: "g@example.com", role: "follower", name: "Gus" });
+    const again = await invite(BLAIR, { email: "g@example.com", role: "follower", name: "Gus" });
+    expect(again.status, again.text).toBe(200);
+    expect((await h.call("DELETE", `/api/trip/invitations/${again.json.id}`, undefined, ALEX)).status).toBe(200);
+    expect((await invite(BLAIR, { email: "g@example.com", role: "follower", name: "Gus" })).status).toBe(403);
+  });
+
+  /** Runs `meanwhile` just before the first invitation is written: another request that lands between a check and the write. */
+  async function interleaved<T>(meanwhile: () => Promise<unknown>, run: () => Promise<T>): Promise<T> {
+    const db = h.env.DB;
+    let fired = false;
+    const watched = (sql: string) => /^INSERT INTO invitations/.test(sql);
+    let armed = false;
+    h.env.DB = new Proxy(db, {
+      get: (t, k) => {
+        if (k === "prepare") return (sql: string) => ((armed ||= watched(sql)), t.prepare(sql));
+        if (k === "batch")
+          return async (s: D1PreparedStatement[]) => {
+            if (armed && !fired) {
+              fired = true;
+              h.env.DB = db;
+              await meanwhile();
+            }
+            return t.batch(s);
+          };
+        const v = Reflect.get(t, k);
+        return typeof v === "function" ? v.bind(t) : v;
+      },
+    });
+    try {
+      return await run();
+    } finally {
+      h.env.DB = db;
+      expect(fired).toBe(true);
+    }
+  }
+  const waiting = async (email: string) => (await h.db.prepare("SELECT role FROM invitations WHERE email=? AND revoked_at IS NULL AND accepted_at IS NULL").bind(email).all<{ role: string }>()).results.map((r) => r.role);
+
+  it("an owner's invitation that lands while a traveler's is being made is the one that stays", async () => {
+    await followerByBlair("f@example.com", "Fern");
+    const r = await interleaved(
+      () => invite(ALEX, { email: "f@example.com", role: "traveler", name: "Fern" }),
+      () => invite(BLAIR, { email: "f@example.com", role: "follower", name: "Fern" }),
+    );
+    expect(r.status).toBe(409);
+    expect(await waiting("f@example.com")).toEqual(["traveler"]);
+  });
+
+  it("a follower removed, or moved to another address, while their link is being made is left with no link that works", async () => {
+    for (const change of ["DELETE", "PATCH"] as const) for (const again of ["members", "family"] as const) {
+      await h.reset();
+      await followerByBlair("f@example.com", "Fern");
+      const id = (await h.call("GET", "/api/family", undefined, BLAIR)).json.members.find((m: { name: string }) => m.name === "Fern").id;
+      h.mail.clear();
+      const r = await interleaved(
+        () => h.call(change, `/api/family/${id}`, change === "PATCH" ? { email: "new@example.com" } : undefined, BLAIR),
+        () => (again === "members" ? invite(BLAIR, { email: "f@example.com", role: "follower", name: "Fern" }) : h.call("POST", `/api/family/${id}/invite`, undefined, BLAIR)),
+      );
+      expect(r.status, `${change} ${again}`).toBe(409);
+      expect(await waiting("f@example.com"), `${change} ${again}`).toEqual([]);
+      expect(h.mail.all().filter((m) => m.to === "f@example.com"), `${change} ${again}`).toEqual([]);
+    }
   });
 
   it("checks what is sent: an address, a name, a role; names and members already on the trip", async () => {

@@ -101,6 +101,9 @@ async function savedLang(env: Env, m: Pick<FamilyRow, "user_id" | "invitee_lang"
   return langFor(env, asPersonId(m.user_id), saved?.lang);
 }
 
+/** Whether this record is still approved, for this address: a removal or a new address may have come while a link was being made. */
+const stillApproved = async (id: string, email: string) => !!(await tripData().prepare("SELECT 1 AS ok FROM family_members WHERE id=? AND invitee_email=? AND status='active'").bind(id, email).first());
+
 /**
  * Invite an ACTIVE follower: create the invitation (replacing an older one) and, if `send`, email its link. The message a
  * traveler can pass on by hand carries the same link. If the invitation cannot be made the message says an email will follow
@@ -114,7 +117,8 @@ async function inviteActive(c: Ctx, m: FamilyRow, preferred: Lang | undefined, s
   const by = adder ? { userId: adder.userId, name: adder.name } : { userId: c.get("userId"), name: nameOf(c.get("userId")) };
   // Already joined: the plain address works, they just sign in.
   if (m.user_id || !m.invitee_email) return inviteFor(c.env, { name }, lng, by.name, appLink(c.env));
-  const r = await issueInvitation(c, { email: m.invitee_email, role: "follower", name, lang: lng, send, by });
+  const email = m.invitee_email;
+  const r = await issueInvitation(c, { email, role: "follower", name, lang: lng, send, by, still: () => stillApproved(m.id, email) });
   if (r.ok) return { ...inviteFor(c.env, { name }, lng, by.name, r.link), ...(r.emailed ? { emailed: true } : {}) };
   if (r.already_member) return inviteFor(c.env, { name }, lng, by.name, appLink(c.env));
   if (r.status === 429) c.header("Retry-After", "3600");
@@ -255,6 +259,7 @@ export function registerFamilyRoutes(app: App) {
       if (/UNIQUE/i.test(String(e))) return err(c, 409, "That email is already on the family list");
       throw e;
     }
+    if (emailChanged && member.status === "active") await revokeFollowerAccess(c.env, tripId, current.email); // again: a link made meanwhile (see the removal below)
     return c.json(familyOut((await getRecord(tripData(), id)) ?? next));
   });
 
@@ -292,9 +297,10 @@ export function registerFamilyRoutes(app: App) {
     if (!mine && !isAdmin(c) && member.status !== "pending") return err(c, 403, "Only the traveler who added them can remove them");
     const action = member.status === "pending" && !mine ? "declined" : "removed";
     // Access ends first: the invitation is withdrawn and the membership removed (by account once they have one), then the list is changed.
+    const email = await emailOf(member);
     if (member.status === "active") {
       if (member.user_id) await revokeFollowerAccessById(c.env, currentTrip()!.id, member.user_id);
-      else await revokeFollowerAccess(c.env, currentTrip()!.id, await emailOf(member));
+      else await revokeFollowerAccess(c.env, currentTrip()!.id, email);
       await reloadRoster(c.env);
     }
     // Only if they are still in the status we read; the event follows only when the row is really gone.
@@ -304,6 +310,8 @@ export function registerFamilyRoutes(app: App) {
       familyEvent(tripData(), member, action, me, undefined, gone),
     ]);
     if (!res[0].meta.changes) return err(c, 409, "It changed while you were looking. Reload and try again.");
+    // Again, now that the record is gone: a link made between the first time and this one ends here, and one made later finds no approval (`still`).
+    if (member.status === "active") await revokeFollowerAccess(c.env, currentTrip()!.id, email);
     return c.json({ ok: true });
   });
 }

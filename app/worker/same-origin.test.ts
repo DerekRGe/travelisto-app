@@ -76,6 +76,12 @@ describe("crossOriginWrite", () => {
 });
 
 it("plain http to a deployed address never reaches the trip lookup or a route", async () => {
+  await h.addTrip("public-trip", "trip.example.com", readTripSettings());
+  const token = () => h.db.prepare("SELECT booking_token AS t FROM trips WHERE id='public-trip'").first();
+  const before = await token();
+  const w = await h.call("POST", "/api/booking-address/rotate", undefined, { host: "trip.example.com", scheme: "http" });
+  expect([w.status, w.json]).toEqual([403, { error: "Use https" }]);
+  expect(await token()).toEqual(before);
   const r = await h.call("GET", "/itinerary", undefined, { host: "trip.example.com", scheme: "http" });
   expect([r.status, r.headers.get("location")]).toEqual([301, "https://trip.example.com/itinerary"]);
   expect((await h.call("GET", "/", undefined, { host: "trip.example.com", scheme: "https" })).headers.get("strict-transport-security")).toBeTruthy();

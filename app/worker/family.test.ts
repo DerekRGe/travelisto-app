@@ -193,6 +193,10 @@ describe("adding family members", () => {
     expect(res.json.invite.text).toContain("apruebe"); // pending: an email will follow
     await h.call("POST", `/api/family/${res.json.id}/approve`, undefined, { as: "casey@example.com" });
     const first = emailedLink("abuela@example.com")!;
+    const links = () => h.db.prepare("SELECT id, revoked_at FROM invitations WHERE email='abuela@example.com' ORDER BY id").all();
+    const before = (await links()).results;
+    expect((await h.call("GET", `/api/family/${res.json.id}/invite`, undefined, { as: "blair@example.com" })).status).toBe(404); // reading never ends a link
+    expect((await links()).results).toEqual(before);
     const again = await h.call("POST", `/api/family/${res.json.id}/invite`, undefined, { as: "blair@example.com" });
     expect(again.json.lang).toBe("es-MX");
     expect(again.json.text).toContain("pantalla de inicio");
