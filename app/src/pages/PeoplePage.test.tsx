@@ -12,11 +12,11 @@ import type { FamilyMember, FamilyState } from "@/shared/api";
 import type { Invitation, Member } from "@/lib/members";
 import { installFixtureSettings } from "@/test/trip-settings";
 
-const who = vi.hoisted(() => ({ me: { name: "Alex", admin: true } as { name: string; admin: boolean }, connection: "online" as "online" | "offline", refresh: vi.fn(async () => {}) }));
+const who = vi.hoisted(() => ({ me: { name: "Alex", admin: true } as { name: string; admin: boolean }, connection: "online" as "online" | "offline", clear: false, refresh: vi.fn(async () => {}) }));
 vi.mock("@/lib/people", async (orig) => ({
   ...(await orig<typeof import("@/lib/people")>()),
   usePeople: () => ({ me: who.me, isTraveler: true, isFamily: false, connection: who.connection, accountGeneration: 0, refresh: who.refresh } satisfies PeopleData),
-  useOptionalPeople: () => ({ isFamily: false } satisfies PeopleData),
+  useOptionalPeople: () => ({ isFamily: false, viewer: { switches: { "clear-pages": who.clear } } }) as unknown as PeopleData,
 } satisfies PeopleMock));
 
 import PeoplePage from "./PeoplePage";
@@ -48,6 +48,7 @@ beforeEach(() => {
   installFixtureSettings();
   who.me = { name: "Alex", admin: true };
   who.connection = "online";
+  who.clear = false;
   server = { members: structuredClone(MEMBERS), invitations: structuredClone(INVITATIONS), family: [fam("f1", "Mum", "active", "Blair"), fam("f2", "Pat", "pending", "Casey")] };
   calls = [];
   const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
@@ -300,5 +301,22 @@ describe("People offline", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Send invitation" }));
     expect(await within(form).findByRole("alert")).toHaveTextContent("You're offline. Invitations are sent when you're online, so nothing was sent.");
     expect(localStorage.getItem("trip-write-queue")).toBeNull();
+  });
+});
+
+describe("with `clear-pages`: the page is who is on the trip, and the form opens from the header", () => {
+  it("starts closed, opens in its first box, and sends the invitation", async () => {
+    who.clear = true;
+    render(<MemoryRouter><main><PeoplePage /></main></MemoryRouter>);
+    await screen.findByRole("region", { name: "Owners" });
+    expect(screen.queryByRole("form", { name: "Invite someone" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Invite someone" }));
+    const form = within(screen.getByRole("form", { name: "Invite someone" }));
+    expect(form.getByLabelText("Name")).toHaveFocus();
+    fireEvent.change(form.getByLabelText("Name"), { target: { value: "Dee" } });
+    fireEvent.change(form.getByLabelText("Email they'll sign in with"), { target: { value: "dee@example.com" } });
+    fireEvent.change(form.getByLabelText("Role"), { target: { value: "traveler" } });
+    fireEvent.click(form.getByRole("button", { name: "Send invitation" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.url === "/api/trip/invitations")?.body).toMatchObject({ name: "Dee", role: "traveler" }));
   });
 });

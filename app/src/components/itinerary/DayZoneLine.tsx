@@ -15,7 +15,7 @@ import { tripSettings } from "@/shared/trip-settings";
 
 const DECIDED = new Set(["chosen", "booked", "confirmed"]);
 
-export function DayZoneLine({ date, city, className }: { date: string; city?: string; className?: string }) {
+export function DayZoneLine({ date, city, className, short = false }: { date: string; city?: string; className?: string; /** "Lisbon time", beside the heading over the times. */ short?: boolean }) {
   const { data } = useContent();
   const timesOf = useJourneyTimes();
   const settings = tripSettings();
@@ -29,6 +29,12 @@ export function DayZoneLine({ date, city, className }: { date: string; city?: st
   }, [data, timesOf, settings]);
   const note = dayZoneNote({ date, zone: (city && settings.cityZones?.[city]) || settings.timeZone, device: deviceZone(), planZones });
   if (!note) return null;
+  if (short)
+    return (
+      <span className={className} title={t.itinerary.day.zoneNote(note.place, note.short, note.offset)}>
+        {t.itinerary.day.zoneShort(note.place)}
+      </span>
+    );
   return (
     <p className={className ?? "mt-1 text-meta text-ink-3"} title={t.transport.zoneTitle(note.long, note.offset)}>
       {t.itinerary.day.zoneNote(note.place, note.short, note.offset)}

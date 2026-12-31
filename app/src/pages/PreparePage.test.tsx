@@ -30,7 +30,7 @@ vi.mock("@/components/prepare/usePrep", async (orig) => ({
   }),
 }));
 vi.mock("@/lib/before-trip", () => ({ useBeforeTrip: () => ({ rows: s.rows, toBook: [], ready: true }) }));
-vi.mock("@/lib/people", () => ({ usePeople: () => ({ isTraveler: s.traveler, readOnly: false, online: true, me: { name: "Alex" } } satisfies PeopleData) } satisfies PeopleMock));
+vi.mock("@/lib/people", () => ({ useOptionalPeople: () => null, usePeople: () => ({ isTraveler: s.traveler, readOnly: false, online: true, me: { name: "Alex" } } satisfies PeopleData) } satisfies PeopleMock));
 vi.mock("@/lib/phase", () => ({ usePhase: () => ({ mode: "planning" }) }));
 vi.mock("@/lib/offline", async (original) => ({ ...(await original<typeof import("@/lib/offline")>()), offlineSupported: () => false, lastSaved: () => null }));
 vi.mock("@/components/prepare/AddTask", () => ({ AddTaskButton: () => null }));

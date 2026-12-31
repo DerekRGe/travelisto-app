@@ -1,3 +1,4 @@
+import { useOnTheRoad } from "@/lib/on-the-road";
 import { CalendarClock, CalendarDays, ChevronRight, List } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
@@ -15,7 +16,7 @@ import { PrivatePlanNotice } from "@/components/PrivatePlanNotice";
 import { SkeletonList } from "@/components/Skeleton";
 import { Chip } from "@/components/ui/Chip";
 import { Segmented } from "@/components/ui/Segmented";
-import { isNow, useBeforeTrip, type ToBook } from "@/lib/before-trip";
+import { bookingAct, isNow, ownDay, useBeforeTrip, type ToBook } from "@/lib/before-trip";
 import { FeatureScaffold } from "@/components/FeatureScaffold";
 import { StatusTabs, type TabDef } from "@/components/StatusTabs";
 import { bookedRows, cancellationsEnding, type BookedRow } from "@/components/collab/bookings";
@@ -75,22 +76,27 @@ export default function BookingsPage() {
   const [mineOnly, setMineOnly] = useMine();
   const myIds = useMemo(() => new Set(left.rows.filter((r) => r.kind === "booking").map((r) => r.id)), [left.rows]);
   const keep = (tb: ToBook) => !mineOnly || myIds.has(tb.entry.id);
-  const todo = useMemo(() => todoAll.filter((tb) => !tb.maybe && (!mineOnly || myIds.has(tb.entry.id))), [todoAll, mineOnly, myIds]);
+  const road = useOnTheRoad();
+  const allTodo = useMemo(() => todoAll.filter((tb) => !tb.maybe && (!mineOnly || myIds.has(tb.entry.id))), [todoAll, mineOnly, myIds]);
+  // On the trip, what was for a day that has gone is folded away: there is nothing left to book for it.
+  const gone = useMemo(() => (road ? allTodo.filter((tb) => (ownDay(bookingAct(tb, today))?.date ?? today) < today) : []), [road, allTodo, today]);
+  const todo = useMemo(() => (gone.length ? allTodo.filter((tb) => !gone.includes(tb)) : allTodo), [allTodo, gone]);
   const maybes = useMemo(() => todoAll.filter((tb) => tb.maybe && !mineOnly), [todoAll, mineOnly]);
-  const dated = useMemo(() => dueDates(todoAll.filter((tb) => !tb.maybe), today), [todoAll, today]);
+  const dated = useMemo(() => dueDates(todoAll.filter((tb) => !tb.maybe), today).filter((i) => !road || !i.overdue), [todoAll, today, road]);
   const todoById = useMemo(() => new Map(todoAll.map((tb) => [tb.entry.id, tb])), [todoAll]);
   const bookedById = useMemo(() => new Map(booked.map((r) => [r.targetId, r])), [booked]);
   // Booked by their own day (no book-by or on-sale date): listed under the calendar.
-  const undatedTodo = todo.filter((tb) => tb.dueKind === "date" || !tb.due);
+  // On the trip, one whose book-by date has gone too: the calendar no longer marks it (`dated`), and it can still be booked.
+  const undatedTodo = todo.filter((tb) => tb.dueKind === "date" || !tb.due || (road && tb.dueKind === "deadline" && tb.due < today));
   const cities = useCities();
   // List view: "Do now" (overdue or on sale now) on top, then one group per city in trip order
   // (by the city's first day), each sorted by when to book. Rows keep their countdown colour.
   // Maybes (when shown) go after their city's chosen rows and never into "Do now".
-  const doNow = todo.filter((tb) => isNow(tb, today));
+  const doNow = road ? [] : todo.filter((tb) => isNow(tb, today));
   const byCity = useMemo(() => {
     const m = new Map<string, { slug?: string; first: string; items: ToBook[] }>();
     for (const tb of showMaybes ? [...todo, ...maybes] : todo) {
-      if (!tb.maybe && isNow(tb, today)) continue;
+      if (!road && !tb.maybe && isNow(tb, today)) continue;
       const slug = tb.entry.city;
       const g = m.get(slug ?? "") ?? { slug, first: "9999", items: [] };
       const it = tb.entry.item as { date?: string; check_in?: string };
@@ -100,7 +106,7 @@ export default function BookingsPage() {
       m.set(slug ?? "", g);
     }
     return [...m.values()].sort((a, z) => (!a.slug ? 1 : !z.slug ? -1 : a.first.localeCompare(z.first)));
-  }, [todo, maybes, showMaybes, today]);
+  }, [todo, maybes, showMaybes, today, road]);
   // Free cancellations still open that end within the warning window, earliest first.
   // An exact cutoff (18:00 trip time) drops out the moment it passes; a date-only one at the end of that day.
   // `now` ticks every minute so a cutoff passing while the page is open is picked up.
@@ -179,7 +185,7 @@ export default function BookingsPage() {
   const firstDeadline = cancelDeadline(first?.cancel, now);
 
   return (
-    <FeatureScaffold group="bookings" lede={b.lede}>
+    <FeatureScaffold group="bookings" about={b.lede}>
       {!data && status === "error" ? (
         <LoadError onRetry={reload} />
       ) : !data || priv.status === "loading" ? (
@@ -230,7 +236,7 @@ export default function BookingsPage() {
               // The second (and last) control row: filters on the left, List / Calendar on the right.
               <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                 {people.isTraveler && (
-                  <Chip pressed={mineOnly} count={myIds.size} onClick={() => setMineOnly(!mineOnly)}>
+                  <Chip pressed={mineOnly} count={myIds.size - gone.filter((tb) => myIds.has(tb.entry.id)).length} onClick={() => setMineOnly(!mineOnly)}>
                     {b.mine}
                   </Chip>
                 )}
@@ -265,7 +271,7 @@ export default function BookingsPage() {
                       }}
                     />
                   </div>
-                  {toBookRows(showMaybes ? [...undatedTodo, ...maybes] : undatedTodo, b.noDeadline, { className: "mt-6" })}
+                  {toBookRows(showMaybes ? [...undatedTodo, ...maybes] : undatedTodo, road ? undefined : b.noDeadline, { className: "mt-6" })}
                 </>
               ) : (
                 <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
@@ -274,6 +280,11 @@ export default function BookingsPage() {
                     <Fragment key={g.slug ?? "other"}>{toBookRows(g.items, g.slug ? cityLabel(cities, g.slug)! : b.otherPlaces, { showCity: false })}</Fragment>
                   ))}
                 </div>
+              )}
+              {gone.length > 0 && (
+                <Disclosure title={b.dayGone} count={gone.length} className="mt-6">
+                  {toBookRows(gone)}
+                </Disclosure>
               )}
             </>
           ) : booked.length === 0 ? (

@@ -56,13 +56,13 @@ export default function ApprovalsPage() {
   );
 
   const mine = needsMe.length + (isOwner ? ownerQueue.length : 0);
-  const lede = !data ? tx.lede : mine ? tx.needYourVote(mine) : open.length ? tx.caughtUp : tx.lede;
+  const news = !data ? undefined : mine ? tx.needYourVote(mine) : open.length ? tx.caughtUp : undefined;
   // An older proposal (before the group's current rule) is judged by the old rule, which "How it works" says only while one is on the page.
   const byHand = noAssistant(people.state?.triage);
   const hasOlder = withState.some(({ st }) => st.rule.legacy);
 
   return (
-    <FeatureScaffold group="approvals" lede={lede}>
+    <FeatureScaffold group="approvals" lede={news} about={tx.lede}>
       <NotifyPrompt className="mb-6" />
       <ReachesPlan className="mb-6 max-w-prose text-sm text-ink-3" />
       {!data && status === "error" ? (

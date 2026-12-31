@@ -16,7 +16,7 @@ const posts = [
   post("new-day16", "2026-11-09", "2026-11-09T20:00:00.000Z"),
   post("mine-day17", "2026-11-10", "2026-11-10T10:00:00.000Z", true),
 ];
-vi.mock("@/lib/people", () => ({ usePeople: () => ({ isFamily, viewer: { name: "Mum", email: "mum@example.com", role: "family" }, accountGeneration: 1, connection: "online", refresh: async () => {} } satisfies PeopleData) } satisfies PeopleMock));
+vi.mock("@/lib/people", () => ({ useOptionalPeople: () => null, usePeople: () => ({ isFamily, viewer: { name: "Mum", email: "mum@example.com", role: "family" }, accountGeneration: 1, connection: "online", refresh: async () => {} } satisfies PeopleData) } satisfies PeopleMock));
 vi.mock("@/lib/journal", () => ({ useJournal: () => ({ posts, seen, waiting: [], failed: false, canCompose: false, delivery: { state: "idle" } }) }));
 vi.mock("@/components/family/JournalPostCard", () => ({
   JournalPostCard: ({ post, isNew, showDay }: { post: JournalPost; isNew?: boolean; showDay?: boolean }) => (

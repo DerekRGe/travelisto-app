@@ -1,4 +1,6 @@
 /** Shared transport helpers + the leg card used by /transport and the day page. */
+import { useSwitch } from "@/lib/switches";
+import { Disclosure } from "../Disclosure";
 import clsx from "clsx";
 import { tripSettings } from "@/shared/trip-settings";
 import {
@@ -175,6 +177,7 @@ export function LegCard({
   const money = useMoney();
   const qc = useQuoteContext();
   const [open, setOpen] = useState(false);
+  const clear = useSwitch("clear-pages");
   const Icon = LEG_ICON[leg.kind] ?? TrainFront;
   const from = splitLocal(leg.from_place);
   const to = splitLocal(leg.to_place);
@@ -206,6 +209,7 @@ export function LegCard({
   const nextDay = line.mark;
   const dashed = leg.status === "shortlisted" || leg.status === "suggested";
   const estimate = legEstimate(leg);
+  const hasMore = (!journey && !!(leg.from_place || leg.to_place)) || !!leg.notes || (!!parent && people.isTraveler);
   const hasQuote = !!people.latestQuote(leg.id);
   const priced = legPriced(leg, people.quotesFor(leg.id).length);
   const party = qc.party(leg.id);
@@ -246,16 +250,30 @@ export function LegCard({
             </h3>
             {showStatus && <ItemState state={state.state} words={state.words} />}
           </div>
-          <p className="mt-0.5 text-xs text-ink-3">
-            {legLabel(leg.kind)} · {fmtDate(leg.date)} ·{" "}
-            {travelersLabel(leg.travelers)}
-          </p>
+          {clear ? (
+            // The date is the heading it sits under, and "everyone" goes without saying: how, how long, and who only when not all of us.
+            <p className="mt-0.5 text-meta text-ink-3">
+              {[
+                legLabel(leg.kind),
+                muted && fmtDate(leg.date),
+                !journey && times && `${times}${nextDay ?? ""}`,
+                !journey && leg.duration,
+                travelersLabel(leg.travelers) !== t.transport.allTravelers && travelersLabel(leg.travelers),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          ) : (
+            <p className="mt-0.5 text-xs text-ink-3">
+              {legLabel(leg.kind)} · {fmtDate(leg.date)} · {travelersLabel(leg.travelers)}
+            </p>
+          )}
         </div>
       </div>
 
       {journey && <Journey leg={leg} className="mt-3" />}
 
-      {!journey && (leg.from_place || leg.to_place) && (
+      {!clear && !journey && (leg.from_place || leg.to_place) && (
         <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 text-sm">
           <Place p={from} />
           <span className="pt-0.5 text-accent">→</span>
@@ -263,8 +281,8 @@ export function LegCard({
         </div>
       )}
 
-      <dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-2">
-        {times && !journey && (
+      <dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-2 empty:hidden">
+        {times && !journey && !clear && (
           <div>
             <dt className="sr-only">{t.transport.times}</dt>
             <dd className="font-medium tabular-nums text-ink">
@@ -273,7 +291,7 @@ export function LegCard({
             </dd>
           </div>
         )}
-        {leg.duration && <Fact label={t.transport.duration} v={leg.duration} />}
+        {leg.duration && (!clear || journey) && <Fact label={t.transport.duration} v={leg.duration} />}
         {leg.class && <Fact label={t.transport.class} v={leg.class} />}
         {hasQuote || estimate ? (
           <div>
@@ -301,7 +319,26 @@ export function LegCard({
           <TrainFront size={14} /> {sale.text}
         </p>
       )}
-      {leg.notes && (
+      {clear && hasMore && (
+        <Disclosure title={t.transport.details} className="mt-1 -mb-2">
+          <div className="grid gap-3 pb-2 text-sm text-ink-2">
+            {!journey && (leg.from_place || leg.to_place) && (
+              <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2">
+                <Place p={from} />
+                <span className="pt-0.5 text-ink-3" aria-hidden>→</span>
+                <Place p={to} />
+              </div>
+            )}
+            {leg.notes && <p className="leading-relaxed">{leg.notes}</p>}
+            {parent && people.isTraveler && (
+              <Link to={`/bookings?open=${encodeURIComponent(parent.id)}`} className="hit inline-flex items-center gap-1 justify-self-start font-medium text-ink underline decoration-line-strong underline-offset-2">
+                {t.transport.partOf(legLabel(parent.kind).toLowerCase(), legRoute(parent))}
+              </Link>
+            )}
+          </div>
+        </Disclosure>
+      )}
+      {!clear && leg.notes && (
         <ClampText className="mt-3 text-xs leading-relaxed text-ink-3">
           {leg.notes}
         </ClampText>
@@ -325,7 +362,7 @@ export function LegCard({
         </div>
       )}
 
-      {parent && people.isTraveler && (
+      {!clear && parent && people.isTraveler && (
         <Link to={`/bookings?open=${encodeURIComponent(parent.id)}`} className="hit mt-3 inline-flex items-center gap-1 text-meta font-medium text-ink-2 hover:underline">
           {t.transport.partOf(legLabel(parent.kind).toLowerCase(), legRoute(parent))} <ArrowRight size={14} aria-hidden />
         </Link>

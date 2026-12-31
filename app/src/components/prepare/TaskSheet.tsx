@@ -3,6 +3,7 @@
  * Under Mark done, "Not needed" and "No deadline", each for Just me or Everyone (reversible, no vote).
  * A side panel on laptops and a bottom sheet on phones, with ‹ › through the list it came from.
  */
+import { useOnTheRoad } from "@/lib/on-the-road";
 import clsx from "clsx";
 import { ArrowRight, Ban, CalendarOff, Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -49,7 +50,10 @@ export function TaskSheet({
   const auto = prep.isBooked(task);
   const plan = prep.itemsOf(task);
   // Nothing is due once it's booked.
-  const due = auto ? undefined : dueLabel(task, today);
+  // Once the trip has started a date that has gone is not said again.
+  const road = useOnTheRoad();
+  const dated = auto ? undefined : dueLabel(task, today);
+  const due = road && dated?.late ? undefined : dated;
   const groupSkip = prep.overrideOf(task).group?.state === "skip";
   // Whoever marked it "Not needed" for themselves isn't waited on.
   const skippedFor = groupSkip ? [] : travelers.filter((u) => isFor(task, u) && !finished.includes(u) && isSkipped(task, people.prepOverrides, u));

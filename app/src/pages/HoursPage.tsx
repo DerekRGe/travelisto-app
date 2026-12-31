@@ -33,7 +33,7 @@ export default function HoursPage() {
   return (
     <div className="max-w-2xl">
       <Back inPage className="btn btn-secondary btn-sm mb-3 min-h-11" />
-      <PageHeader title={t.availability.title} lede={t.availability.lede} actions={h.canWrite && <AddHoursButton onClick={() => setForm({})} />} />
+      <PageHeader title={t.availability.title} about={t.availability.lede} actions={h.canWrite && <AddHoursButton onClick={() => setForm({})} />} />
       <p className="-mt-2 mb-6 text-meta text-ink-2" data-testid="hours-zone">
         {zone}
       </p>

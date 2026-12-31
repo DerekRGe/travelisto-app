@@ -26,8 +26,8 @@ export function Disclosure({
   count?: number;
   defaultOpen?: boolean;
   keepMounted?: boolean;
-  /** row: a quiet text row (lists, "Show N rejected"); card: bordered block (map, notes) */
-  variant?: "row" | "card";
+  /** row: a quiet text row (lists, "Show N rejected"); card: bordered block (map, notes); inset: a row of a card that holds several */
+  variant?: "row" | "card" | "inset";
   onToggle?: (open: boolean) => void;
   id?: string;
   className?: string;
@@ -50,14 +50,14 @@ export function Disclosure({
       <summary
         className={clsx(
           "flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-ink-2 transition-colors duration-(--motion-fast) select-none hover:text-ink",
-          variant === "card" && "px-4",
+          variant !== "row" && "px-4",
         )}
       >
         <ChevronDown size={16} className="shrink-0 text-ink-3 transition-transform duration-(--motion-base) group-open:rotate-180" aria-hidden />
         <span className="min-w-0 flex-1">{title}</span>
         {count != null && <span className="rounded-full bg-sunken px-2 text-xs leading-5 tabular-nums text-ink-3">{count}</span>}
       </summary>
-      {(open || keepMounted) && <div className={clsx(variant === "card" ? "px-4 pb-4" : "pt-2")}>{children}</div>}
+      {(open || keepMounted) && <div className={clsx(variant !== "row" ? "px-4 pb-4" : "pt-2")}>{children}</div>}
     </details>
   );
 }

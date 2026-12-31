@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/people", () => ({ usePeople: () => ({} satisfies PeopleData) } satisfies PeopleMock));
 import { wentCheckInUndoWrite, wentCheckInWrite } from "@/lib/people-writes";
 import type { PeopleState } from "@/shared/api";
-import { wentChecksIn } from "./went";
+import { wentCheckIns, wentChecksIn } from "./went";
 import type { PeopleData, PeopleMock } from "@/test/typed-mocks";
 
 const KEY = "2026-11-13~x-temple";
@@ -36,6 +36,32 @@ describe("Went that tells family", () => {
     const undone = wentCheckInUndoWrite.def.apply(after, inverse.args as never, ctx);
     expect(undone.stop_outcomes).toEqual([]);
     expect(undone.checkins).toEqual([]);
+  });
+});
+
+describe("Went taken back", () => {
+  const byWent = { id: "ci_went_1", stop_key: KEY };
+  it("withdraws the check-in Went made, never one a person sent themselves", () => {
+    expect(wentCheckIns(KEY, [byWent], [{ stop_key: KEY, outcome: "done" }])).toEqual([byWent]);
+    expect(wentCheckIns(KEY, [{ id: "ci_abc12345", stop_key: KEY }], [])).toEqual([]);
+    expect(wentCheckIns("2026-11-13~other", [byWent], [])).toEqual([]);
+  });
+  it("withdraws both when two people marked it at once", () => {
+    const second = { id: "ci_went_2", stop_key: KEY };
+    expect(wentCheckIns(KEY, [byWent, second], [{ stop_key: KEY, outcome: "done" }])).toEqual([byWent, second]);
+  });
+  it("a block's check-in stays while another of its places is still Went", () => {
+    expect(wentCheckIns(`${KEY}#a`, [byWent], [{ stop_key: `${KEY}#a`, outcome: "done" }, { stop_key: `${KEY}#b`, outcome: "done" }])).toEqual([]);
+    expect(wentCheckIns(`${KEY}#a`, [byWent], [{ stop_key: `${KEY}#a`, outcome: "done" }, { stop_key: `${KEY}#b`, outcome: "skipped" }])).toEqual([byWent]);
+  });
+  it("its Undo marks the stop and tells family again", () => {
+    const checkin = { id: "ci_went_1", date: "2026-11-13", stop_key: KEY, note: null, at: "2026-11-13T03:00:00Z" };
+    const went = wentCheckInWrite.def.apply(empty, { stop_key: KEY, checkin }, ctx);
+    const inverse = wentCheckInUndoWrite.def.inverse!({ stop_key: KEY, outcome: null, checkin_id: checkin.id }, went, ctx)!;
+    expect(inverse.write).toBe(wentCheckInWrite);
+    expect(inverse.args).toEqual({ stop_key: KEY, checkin });
+    // Someone else's cannot be sent again as theirs: no Undo that would put the wrong person there.
+    expect(wentCheckInUndoWrite.def.inverse!({ stop_key: KEY, outcome: null, checkin_id: checkin.id }, went, { user: "Blair" })).toBeNull();
   });
 });
 

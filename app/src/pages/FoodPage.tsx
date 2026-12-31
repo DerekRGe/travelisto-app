@@ -45,7 +45,7 @@ export default function FoodPage() {
   const tierFacets = useMemo(() => facets(restaurants), [restaurants]);
   const priced = (r: Restaurant) => quotable(r) || people.quotesFor(r.id).length > 0;
   return (
-    <FeatureScaffold group="food" phoneLede="hide" actions={<QuickAddButton collection="restaurants" />} lede={t.explore.food.lede}>
+    <FeatureScaffold group="food" phoneLede="hide" actions={<QuickAddButton collection="restaurants" />} about={t.explore.food.lede}>
       <TrackedCollection
         items={restaurants}
         kind="restaurant"

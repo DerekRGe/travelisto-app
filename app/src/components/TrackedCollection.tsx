@@ -1,3 +1,4 @@
+import { useSwitch } from "@/lib/switches";
 import { Check } from "lucide-react";
 import { ItemState } from "./ItemState";
 import type { LucideIcon } from "lucide-react";
@@ -571,13 +572,15 @@ function CityGroup<T extends CardItem>({
   focusId?: string;
   render: (item: T) => ReactNode;
 }) {
+  // Its chosen items are right under the heading, each with its own state: the heading does not say it again.
+  const clear = useSwitch("clear-pages");
   const focusInOptions = !!focusId && options.some((o) => o.id === focusId);
   return (
     <section id={`city-${slug}`} aria-label={part ? `${name} · ${part}` : name}>
       <h2 className="mb-1.5 flex flex-wrap items-baseline gap-x-2 font-display text-lead leading-6 font-medium text-ink sm:mb-2 sm:text-xl">
         {name}
         {part && <span className="font-sans text-sm font-medium text-ink-2">· {part}</span>}
-        {chosen.length > 0 ? (
+        {chosen.length > 0 && clear ? null : chosen.length > 0 ? (
           // The shared status part (roadmap D.8, W-F17): Chosen, or Booked once every chosen item is.
           <ItemState state={chosen.every((c) => isBooked(c.status)) ? "booked" : "chosen"} className="font-sans" />
         ) : (

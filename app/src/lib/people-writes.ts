@@ -242,6 +242,7 @@ export const stopOutcomeWrite = defineWrite<OutcomeArgs, StopOutcome | { ok: tru
   send: (a) => api<StopOutcome | { ok: true }>("PUT", "/api/stops/outcome", { stop_key: a.stop_key, outcome: a.outcome }),
   usageNames: ["stop.outcome"],
   usage: (a) => ({ name: "stop.outcome", detail: a.outcome ?? "clear" }),
+  toastAbout: (a) => `stop:${a.stop_key}`,
   settle: (st, a, r, { user }) => ("stop_key" in r ? { ...st, stop_outcomes: upsert(st.stop_outcomes ?? [], (o) => o.stop_key === a.stop_key, r) } : applyOutcome(st, a, user)),
   inverse: (a, before): Inverse | null => {
     const prev = (before?.stop_outcomes ?? []).find((o) => o.stop_key === a.stop_key)?.outcome ?? null;
@@ -311,6 +312,7 @@ export const wentCheckInWrite = defineWrite<WentArgs, { ok: true }>("stop.went_c
   // Recorded as the same usage event as a plain Went, so the counts stay comparable (docs/development/write-usage-events.md).
   usageNames: ["stop.outcome"],
   usage: () => ({ name: "stop.outcome", detail: "done" }),
+  toastAbout: (a) => `stop:${a.stop_key}`,
   apply: (st, a, ctx) => checkInWrite.def.apply(applyOutcome(st, { stop_key: a.stop_key, outcome: "done" }, ctx.user), a.checkin, ctx),
   // Both requests are safe to repeat: a set-to-value PUT, and a POST with the entry's idempotency key. A key names one request
   // (docs/development/architecture.md §6): the outcome's PUT is not an operation and is sent with no key, so the entry's key is the check-in's alone.
@@ -339,4 +341,12 @@ export const wentCheckInUndoWrite = defineWrite<WentUndoArgs, { ok: true }>("sto
   },
   // The check-in already gone (deleted elsewhere) is fine: the outcome was set first.
   goneIsDone: true,
+  toastAbout: (a) => `stop:${a.stop_key}`,
+  // Went, taken back by mistake: marked again, and family told again. Only for my own check-in: sent again it is about whoever sends it,
+  // so for someone else's there is no Undo, and the stop's check marks it again.
+  inverse: (a, before, { user }): Inverse | null => {
+    const was = before?.checkins?.find((c) => c.id === a.checkin_id);
+    const went = before?.stop_outcomes?.some((o) => o.stop_key === a.stop_key && o.outcome === "done");
+    return was && went && was.user === user ? undoWith(wentCheckInWrite, { stop_key: a.stop_key, checkin: { id: was.id, date: was.date, stop_key: was.stop_key, note: was.note, at: was.at } }) : null;
+  },
 });

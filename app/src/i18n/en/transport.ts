@@ -2,6 +2,7 @@
 const s = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const transport = {
+  details: "Details",
   lede: "Flights, ferries, rental cars and transfers.",
   /** Leg kinds (data ids stay English). */
   kinds: {

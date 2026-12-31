@@ -1,15 +1,15 @@
 /**
- * Changing a day on the day itself (roadmap E.4 to E.6, switch `day-in-place`; docs/development/architecture.md section 6). No separate form
- * and no publish ("Didn't go" is in ./instead.tsx): each Save is one change for everyone, with one Undo (dayChangeWrite, lib/stop-edit-writes.ts).
+ * Changing a day on the day itself (roadmap E.4 to E.6, switch `day-in-place`; docs/development/architecture.md section 6): the parts the Day
+ * page shows after "Edit day". No publish ("Didn't go" is in ./instead.tsx): each Save is one change for everyone, with one Undo (dayChangeWrite, lib/stop-edit-writes.ts).
  *
- *   <DayWordsForm date title summary focus onClose />   // the day's title and summary, open in their place
+ *   <DayWordsDialog date title summary onClose />       // the day's title and summary
  *   <EditStopDialog view={v} date onClose onDrop />     // everything about one stop: name, times, note, and the rest under More
  *   <QuickAddStop date time onList />                   // a new stop: a name is enough
  *   <DayHistory date name />                            // who changed what and when, and putting one change back
  */
 import clsx from "clsx";
 import { ChevronDown, Plus } from "lucide-react";
-import { type FormEvent, type KeyboardEvent, useEffect, useId, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
 import { Dialog, DialogCancel, useDirtyForm } from "@/components/Dialog";
 import { Segmented } from "@/components/ui/Segmented";
 import { locale, t } from "@/i18n";
@@ -47,10 +47,12 @@ export const made = (e: Omit<NewStopEdit, "id">): NewStopEdit => ({ id: newStopE
 
 // ---------------------------------------------------------------- the day's own words
 
-export function DayWordsForm({ date, title, summary, focus, onClose }: { date: string; title: string; summary: string; focus: "title" | "summary"; onClose: () => void }) {
+export function DayWordsDialog({ date, title, summary, onClose }: { date: string; title: string; summary: string; onClose: () => void }) {
   const change = useDayChange();
+  const id = useId();
   const [name, setName] = useState(title);
   const [line, setLine] = useState(summary);
+  const { dirty } = useDirtyForm([name, line]);
   // A day keeps a title once it has one.
   const ok = !!name.trim() || !title;
   const submit = (ev?: FormEvent) => {
@@ -63,35 +65,44 @@ export function DayWordsForm({ date, title, summary, focus, onClose }: { date: s
     if (edits.length) change({ edits }, w().daySaved);
     onClose();
   };
-  const onKey = (ev: KeyboardEvent) => {
-    if (ev.key === "Escape") onClose();
-    // One line, not a letter: Enter saves in both.
-    if (ev.key === "Enter" && !ev.nativeEvent.isComposing) {
-      ev.preventDefault();
-      submit();
-    }
-  };
   return (
-    <form onSubmit={submit} onKeyDown={(ev) => (ev.target as HTMLElement).tagName !== "BUTTON" && onKey(ev)} className="mb-4 max-w-xl space-y-3">
-      <label className={LABEL}>
-        {w().dayTitle}
-        {/* biome-ignore lint/a11y/noAutofocus: opened by a tap on these very words */}
-        <input className={FIELD} value={name} maxLength={120} required={!!title} autoFocus={focus === "title"} autoComplete="off" onChange={(x) => setName(x.target.value)} />
-      </label>
-      <label className={LABEL}>
-        {w().daySummary}
-        {/* biome-ignore lint/a11y/noAutofocus: opened by a tap on these very words */}
-        <textarea className={clsx(FIELD, "resize-y")} rows={2} value={line} maxLength={300} autoFocus={focus === "summary"} onChange={(x) => setLine(x.target.value)} />
-      </label>
-      <div className="flex items-center gap-2">
-        <button type="submit" className="btn btn-primary min-h-11" disabled={!ok}>
-          {w().save}
-        </button>
-        <button type="button" className="btn btn-ghost min-h-11" onClick={onClose}>
-          {w().cancel}
-        </button>
-      </div>
-    </form>
+    <Dialog
+      open
+      onClose={onClose}
+      title={w().dayWords}
+      dirty={dirty}
+      footer={
+        <>
+          <DialogCancel />
+          <button type="submit" form={id} className="btn btn-primary" disabled={!ok}>
+            {w().save}
+          </button>
+        </>
+      }
+    >
+      <form id={id} onSubmit={submit} className="space-y-4">
+        <label className={LABEL}>
+          {w().dayTitle}
+          <input className={FIELD} value={name} maxLength={120} required={!!title} autoComplete="off" onChange={(x) => setName(x.target.value)} />
+        </label>
+        <label className={LABEL}>
+          {w().daySummary}
+          <textarea
+            className={clsx(FIELD, "resize-y")}
+            rows={2}
+            value={line}
+            maxLength={300}
+            onChange={(x) => setLine(x.target.value)}
+            // One line, not a letter: Enter saves here too.
+            onKeyDown={(ev) => {
+              if (ev.key !== "Enter" || ev.nativeEvent.isComposing) return;
+              ev.preventDefault();
+              submit();
+            }}
+          />
+        </label>
+      </form>
+    </Dialog>
   );
 }
 
@@ -290,61 +301,72 @@ export function EditStopDialog({ view: v, date, onClose, onDrop }: { view: StopV
 
 // ---------------------------------------------------------------- a new stop
 
-/** "Add a stop", open under the day's stops: a name is enough. `onList`: the full picker, with our list and shopping blocks. */
+/** "Add a stop", at the end of the day being edited: a name is enough. `onList`: the full picker, with our list and shopping blocks. */
 export function QuickAddStop({ date, time: suggested, onList }: { date: string; time?: string; onList: () => void }) {
-  const change = useDayChange();
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [time, setTime] = useState("");
-  const start = () => {
-    setName("");
-    setTime(suggested ?? "");
-    setOpen(true);
-  };
-  if (!open)
-    return (
-      <button type="button" onClick={start} className="press flex min-h-12 w-full items-center gap-2.5 rounded-xl border border-dashed border-line-strong px-3.5 text-copy font-semibold text-accent hover:border-accent">
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="press flex min-h-12 w-full items-center gap-2.5 rounded-xl border border-dashed border-line-strong px-3.5 text-copy font-semibold text-accent hover:border-accent">
         <Plus size={18} strokeWidth={2.25} aria-hidden /> {t.itinerary.edits.add}
       </button>
-    );
+      {open && (
+        <QuickAddDialog
+          date={date}
+          time={suggested}
+          onClose={() => setOpen(false)}
+          onList={() => {
+            setOpen(false);
+            onList();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function QuickAddDialog({ date, time: suggested, onClose, onList }: { date: string; time?: string; onClose: () => void; onList: () => void }) {
+  const change = useDayChange();
+  const id = useId();
+  const [name, setName] = useState("");
+  const [time, setTime] = useState(suggested ?? "");
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
     if (!name.trim()) return;
     change({ edits: [made({ date, action: "add", title: name.trim(), kind: "free", ...(time ? { time } : {}) })] }, t.itinerary.edits.added);
-    setOpen(false);
+    onClose();
   };
   return (
-    <form onSubmit={submit} onKeyDown={(ev) => ev.key === "Escape" && setOpen(false)} className="card space-y-3 p-4" aria-label={t.itinerary.edits.add}>
-      <div className="grid grid-cols-[minmax(0,1fr)_8.75rem] gap-3">
-        <label className={LABEL}>
-          {w().what}
-          {/* biome-ignore lint/a11y/noAutofocus: opened by a tap on "Add a stop" */}
-          <input className={FIELD} value={name} maxLength={120} required autoFocus autoComplete="off" onChange={(x) => setName(x.target.value)} />
-        </label>
-        <label className={LABEL}>
-          {w().time}
-          <input type="time" className={FIELD} value={time} onChange={(x) => setTime(x.target.value)} />
-        </label>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" className="btn btn-primary min-h-11" disabled={!name.trim()}>
-          {t.itinerary.edits.save}
-        </button>
-        <button type="button" className="btn btn-ghost min-h-11" onClick={() => setOpen(false)}>
-          {w().cancel}
-        </button>
-        <button
-          type="button"
-          className="btn btn-ghost min-h-11 sm:ml-auto"
-          onClick={() => {
-            setOpen(false);
-            onList();
-          }}
-        >
+    <Dialog
+      open
+      onClose={onClose}
+      title={t.itinerary.edits.add}
+      dirty={!!name.trim()}
+      footer={
+        <>
+          <DialogCancel />
+          <button type="submit" form={id} className="btn btn-primary" disabled={!name.trim()}>
+            {t.itinerary.edits.save}
+          </button>
+        </>
+      }
+    >
+      <form id={id} onSubmit={submit} className="space-y-3">
+        <div className="grid grid-cols-[minmax(0,1fr)_8.75rem] gap-3">
+          <label className={LABEL}>
+            {w().what}
+            {/* biome-ignore lint/a11y/noAutofocus: opened by a tap on "Add a stop" */}
+            <input className={FIELD} value={name} maxLength={120} required autoFocus autoComplete="off" onChange={(x) => setName(x.target.value)} />
+          </label>
+          <label className={LABEL}>
+            {w().time}
+            <input type="time" className={FIELD} value={time} onChange={(x) => setTime(x.target.value)} />
+          </label>
+        </div>
+        <button type="button" className="btn btn-ghost -ml-4 min-h-11" onClick={onList}>
           {w().fromList}
         </button>
-      </div>
-    </form>
+      </form>
+    </Dialog>
   );
 }
 

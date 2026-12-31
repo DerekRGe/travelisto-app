@@ -326,7 +326,7 @@ export function Columns<K extends string>({
           </span>
         ))}
       </div>
-      <p className="mt-2 min-h-8 px-2 text-xs leading-snug text-ink-2" aria-live="polite">
+      <p className={clsx("px-2 text-xs leading-snug text-ink-2", (picked || hint !== "") && "mt-2 min-h-8")} aria-live="polite">
         {picked?.tip ?? hint ?? (onSelect ? t.money.dash.tapToFilter : null)}
       </p>
     </div>

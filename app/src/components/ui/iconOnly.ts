@@ -27,6 +27,7 @@ export const ICON_ONLY = {
   // (2026-12-07), and a follower's phone header says "Settings" in words: they have no More tab to find it in.
   search: "the magnifier in the phone header: opens search",
   account: "a traveler's avatar in the phone header: opens Settings (also a named row in More)",
+  add: "the + in the phone header: adds the one thing the page is for (Spend: a spend), where every other page has the app's Add",
   // The itinerary's header on a phone (2026-12-10): its actions have to sit on one line at 360px, so the two secondary ones
   // are pictures there and words from 640px. Each keeps its whole phrase as its name and tooltip.
   suggest: "the speech-bubble in the itinerary's header on a phone: suggests a change (the words from 640px)",

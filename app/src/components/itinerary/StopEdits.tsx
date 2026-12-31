@@ -15,8 +15,8 @@
  * kept offline, Undo in the toast. Nothing renders for family, in a preview, or on a day outside the edit window.
  */
 import clsx from "clsx";
-import { PencilLine, Plus, Undo2 } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { MoreHorizontal, PencilLine, Plus, SkipForward, Undo2 } from "lucide-react";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { editHref } from "@/lib/plan-links";
 import { Dialog, DialogCancel } from "@/components/Dialog";
@@ -39,7 +39,7 @@ import { type AddedStopKind, addDays, addedStopKey, editableNow, isOptionalStop,
 import { endFor, HowLong, initialLength, type Length } from "./HowLong";
 import { StopNameFields } from "./StopFields";
 import { EditStopDialog, useDayInPlace } from "./DayInPlace";
-import { InsteadHere, useDidntGo } from "./instead";
+import { useDidntGo, useUndoDidntGo } from "./instead";
 import { isGhost, type StopView } from "./Timeline";
 import { tripReadOnly } from "@/shared/api";
 
@@ -242,9 +242,10 @@ function dropRisk(v: StopView, bookings: number, me: string | null): "booked" | 
  * for everyone at once with Undo in the toast. Dropping a booked, priced or someone else's stop asks first. A dropped
  * or moved-away stop gets "Put back" instead (<PutBack />).
  */
-export function StopChangeMenu({ view: v, date, className, noSkip = false }: { view: StopView; date: string; className?: string; /** "Didn't go" is already beside it. */ noSkip?: boolean }) {
+export function StopChangeMenu({ view: v, date, className, noSkip = false, row }: { view: StopView; date: string; className?: string; /** "Didn't go" is already beside it. */ noSkip?: boolean; /** Edit day's list, changing a day in place: the stop's words are the way to its form, and one small menu holds the rest. */ row?: { words: ReactNode; up?: () => void; down?: () => void } }) {
   const inPlace = useDayInPlace();
-  const didntGo = useDidntGo(date);
+  const [didntGo, question] = useDidntGo(date);
+  const undoDidntGo = useUndoDidntGo();
   const [open, setOpen] = useState(false);
   const people = usePeople();
   const today = useToday();
@@ -264,7 +265,10 @@ export function StopChangeMenu({ view: v, date, className, noSkip = false }: { v
   const did = v.detour?.outcome ?? v.outcome;
   const canSkip = !!markKey && !isGhost(v) && people.isTraveler && !people.readOnly && !tripReadOnly(people.me) && date <= today && !did;
   const editable = can && !!v.key && !isGhost(v);
-  if (!canSkip && !editable) return inPlace ? <InsteadHere view={v} date={date} /> : null;
+  const canUndoSkip = inPlace && did === "skipped" && !!markKey && !isGhost(v) && people.isTraveler && !people.readOnly && !tripReadOnly(people.me);
+  // Edit day's row always has its words, whatever can be changed about it.
+  const words = row && <span className="min-w-0 flex-1">{row.words}</span>;
+  if (!canSkip && !editable && !canUndoSkip) return words ?? null;
   const skip: RowMenuItem = { id: "skip", label: inPlace ? t.itinerary.inPlace.didntGo : t.itinerary.day.detour.skip, onSelect: () => didntGo(v) };
   // A place inside a block: Skip, or take it out of the block. Its time is the block's.
   if (v.member) {
@@ -273,8 +277,11 @@ export function StopChangeMenu({ view: v, date, className, noSkip = false }: { v
       ...(canSkip ? [skip] : []),
       ...(can ? [{ id: "out", label: t.itinerary.blocks.removeName(v.name), onSelect: () => member(date, m.blockKey, m.itemId, "out") }] : []),
     ];
-    if (!own.length) return null;
+    if (!own.length) return words ?? null;
     return (
+      <>
+      {question}
+      {words}
       <RowMenu
         label={e().changeName(v.name)}
         trigger={
@@ -286,6 +293,7 @@ export function StopChangeMenu({ view: v, date, className, noSkip = false }: { v
         className={className}
         items={own}
       />
+      </>
     );
   }
   const key = v.key ?? "";
@@ -336,18 +344,47 @@ export function StopChangeMenu({ view: v, date, className, noSkip = false }: { v
   ];
   return (
     <>
-      {inPlace && editable ? (
+      {question}
+      {row ? (
+        <>
+          {editable ? <button type="button" onClick={() => setOpen(true)} className="press group/edit flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left">
+            <span className="min-w-0 flex-1">
+              <span className="sr-only">{t.itinerary.inPlace.edit} </span>
+              {row.words}
+            </span>
+            <PencilLine size={14} className="edit-in shrink-0 text-ink-3 group-hover/edit:text-ink" aria-hidden />
+          </button> : words}
+          <RowMenu
+            label={t.itinerary.inPlace.moreFor(v.name)}
+            trigger={<MoreHorizontal size={18} aria-hidden />}
+            className="size-11"
+            items={[
+              ...(canSkip ? [skip] : []),
+              ...(canUndoSkip ? [{ id: "undo-skip", label: t.itinerary.inPlace.undoDidntGo, onSelect: () => undoDidntGo(markKey!) }] : []),
+              ...(row.up ? [{ id: "up", label: t.itinerary.inPlace.moveUp, onSelect: row.up }] : []),
+              ...(row.down ? [{ id: "down", label: t.itinerary.inPlace.moveDown, onSelect: row.down }] : []),
+              ...(editable ? [{ id: "drop", label: t.itinerary.inPlace.takeOff, onSelect: askDrop }] : []),
+            ]}
+          />
+        </>
+      ) : inPlace && (editable || canUndoSkip) ? (
         // Changing a day in place: one form for the whole stop instead of a menu of small ones.
         <span className={clsx("flex flex-wrap items-center gap-1", className)}>
           {canSkip && !noSkip && (
             <button type="button" className="btn btn-ghost btn-sm min-h-11" onClick={() => didntGo(v)} aria-label={t.itinerary.inPlace.didntGoTo(v.name)}>
-              {t.itinerary.inPlace.didntGo}
+              <SkipForward size={14} aria-hidden /> {t.itinerary.inPlace.didntGo}
             </button>
           )}
-          <button type="button" className="btn btn-ghost btn-sm min-h-11" onClick={() => setOpen(true)} aria-label={t.itinerary.inPlace.editName(v.name)}>
-            <PencilLine size={14} aria-hidden /> {t.itinerary.inPlace.edit}
-          </button>
-          <InsteadHere view={v} date={date} />
+          {canUndoSkip && !noSkip && (
+            <button type="button" className="btn btn-ghost btn-sm min-h-11" onClick={() => undoDidntGo(markKey!)}>
+              <Undo2 size={14} aria-hidden /> {t.itinerary.inPlace.undoDidntGo}
+            </button>
+          )}
+          {editable && (
+            <button type="button" className="btn btn-ghost btn-sm min-h-11" onClick={() => setOpen(true)} aria-label={t.itinerary.inPlace.editName(v.name)}>
+              <PencilLine size={14} aria-hidden /> {t.itinerary.inPlace.edit}
+            </button>
+          )}
         </span>
       ) : (
         <RowMenu

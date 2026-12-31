@@ -111,7 +111,7 @@ export default function DestinationsPage() {
     pins.length > 0 && <TripMap pins={pins} lines={lines} animateLines selectedId={selected} onSelect={setSelected} className={className} ariaLabel={t.explore.destinations.routeMap} basemapPlaces={false} />;
 
   return (
-    <FeatureScaffold group="destinations" lede={t.explore.destinations.lede}>
+    <FeatureScaffold group="destinations" about={t.explore.destinations.lede}>
       {/* Desktop: the route map leads. Phones: it waits behind "Show route map" (no tiles over roaming data until asked). */}
       {desktop && routeMap("mb-8 h-[26rem]")}
 

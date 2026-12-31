@@ -226,6 +226,7 @@ Enforced by: review only (the one `.field` rule in `app/src/index.css` sets it; 
 - **Long forms:** a form longer than a screen (the trip profile, the Look editor) is in named parts, with one Save in a bar that stays in view at the bottom (roadmap D.13).
 - **Long pages:** the help page opens with a list of its sections to jump to; the trip profile is in named parts. A page is long because it holds a lot, not because its parts are spread out.
 - **Motion:** 150, 200 and 300ms on an ease-out curve. A page fades in and rises 6px in 200ms. Every animation has a reduced-motion rule: the global one cuts CSS motion to 1ms, and where a change carries meaning (a sheet opening or closing, the seal, a pin dropping, the month changing, the discard question) the element gives itself a 150ms fade that does not move, by setting `--rm-dur`.
+- **Motion that is there for joy (switch `clear-pages`):** rare, short and once. Three moments have it: the Went stamp landing on a stop's picture (260ms, only on the tap that marked it), the postmark on a wrapped-up day (its line draws for 700ms, the stamp comes down at 500ms; `DayPostmark`), and the stops gliding between reading and Edit day (200ms in, 140ms out; `use-settle.ts`). It moves `transform` and `opacity` only (and the postmark's line), never delays a tap, and shows a finished picture with a 120 to 150ms fade under reduced motion. Never: confetti, a list whose rows arrive one by one, or motion on the tab bar, search, money figures, form fields, errors, anything late, or map labels. A pulse that marks a place beats three times and rests.
 
 ## Elevation & Depth
 
@@ -257,7 +258,7 @@ Enforced by: `app/scripts/no-hand-shadows-radii.test.ts` (an arbitrary radius in
 - **Shape:** gently rounded (10px), 40px high, 44px on touch; 14px text at weight 550. Pressing scales to 0.97.
 - **Primary** (`.btn-primary`): accent fill with `--on-accent` text. One per view where possible.
 - **Secondary** (`.btn-secondary`): card background with a strong hairline.
-- **Ghost** (`.btn-ghost`): text only; a sunken background on hover.
+- **Ghost** (`.btn-ghost`), the quiet button: no fill, ink words and a `--line-strong` edge (switch `clear-pages`, set on `<html>` by the Shell; without it, text only). A sunken background on hover. Never a grey fill at rest: it reads as switched off. An icon-only one (`iconOnly()`) has no edge.
 - **Tonal** (`.btn-tonal`): highlight-soft, for a secondary action that still needs to stand out.
 - **Small** (`.btn-sm`): 32px high, 13px text, with the 44px hit area.
 - **A secondary action is bordered, never bare text** (2026-12-09): a way into a feature that sits beside the page's own content (the itinerary's "Unavailable hours (2)", a day's "Add unavailable hours" and "All unavailable hours") is a `.btn-secondary .btn-sm` with its icon, 44px tall on a day page (`min-h-11`) and the height of its neighbours in a page header's actions. A ghost button alone on a line reads as a sentence.
@@ -349,6 +350,18 @@ The one part a trip document adds (roadmap F.5, documented in F.8; `app/src/comp
 - **Where we sleep:** one answer for every page (`app/src/shared/nights.ts`, roadmap D.2), said in words on a day ("Where we sleep"), never as an unlabelled icon.
 - **Plate:** a place's photo with its credit, which folds away when there is no photo.
 - **Assistant name:** what the assistant wrote is signed "Robotita", which opens a short sheet saying what it is. The sheet is drawn at the end of the page, so the name can sit inside a sentence.
+
+### One thing at a time (switch `clear-pages`)
+
+- **A page opens on its content.** What the page is for is `about` on `PageHeader` / `FeatureScaffold`, behind a "?" beside the title. `lede` is only for something the page has to say today ("2 need your answer", a day's summary).
+- **A fact is said once on a page.** A date to act by already says the thing is still to book or do (`shortWords`, `src/lib/left-words.ts`); a date in the heading is not repeated on the card; who found a place is in its sheet.
+- **Details open on a tap,** under words that say what is there. Several closed parts in a row are one card with hairlines (`Disclosure variant="inset"`), never a card each.
+- **A day, before its first stop:** its title, date and summary, then one line each for where we sleep and the weather, and only what applies.
+- **A long list shows the most pressing few,** then "See all (n)", which opens the rest in place.
+- **On the trip, nothing nags.** Once the trip has started no row says how many days late it is or names a date that has gone (`lib/on-the-road.ts`): what was for before the trip is one closed group, and what is still ahead says "Not booked yet" and its day.
+- **Good news keeps its colour.** A stop we went to stays as it was, with a "Went" stamp on its picture; only one we didn't go to fades.
+- **A choice is worded as what happens** ("We went somewhere else", "Just skip it"), never as yes and no.
+- **A newer message about the same thing takes the older one's place,** so there is one Undo for a stop.
 
 ## Do's and Don'ts
 

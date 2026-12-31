@@ -43,6 +43,8 @@ const base = () => {
 const show = (url = "/wrap-up") => render(<MemoryRouter initialEntries={[url]}><WrapUpPage /></MemoryRouter>);
 
 beforeEach(() => {
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value(this: HTMLDialogElement) { this.setAttribute("open", ""); } });
+  Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value(this: HTMLDialogElement) { this.removeAttribute("open"); } });
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2027-02-10T06:00:00Z")); // 19:00 on the trip's clock
   localStorage.clear();
@@ -53,6 +55,8 @@ beforeEach(() => {
   m.openSpend.mockClear();
 });
 afterEach(() => {
+  Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+  Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
   vi.useRealTimers();
   m.inPlace = false;
   m.write.mockClear();
@@ -150,20 +154,18 @@ describe("the wrap-up screen", () => {
 });
 
 describe("where a day is changed on the day itself", () => {
-  it("Didn't go asks where they went instead, and one change stores both marks with one Undo", async () => {
+  it("Didn't go asks what happened; somewhere else and a name store both marks in one change with one Undo", () => {
     m.inPlace = true;
-    const { rerender } = show();
+    show();
     fireEvent.click(screen.getByRole("button", { name: "We didn't go to Mount John" }));
-    expect(m.setOutcome).toHaveBeenCalledWith("2027-02-10~john", "skipped", expect.anything());
-    const john = stop("2027-02-10~john", "Mount John", "skipped", "john");
-    m.needs = { ...base(), markable: [john], unmarked: [] };
-    rerender(<MemoryRouter initialEntries={["/wrap-up"]}><WrapUpPage key="again" /></MemoryRouter>);
-    fireEvent.change(screen.getByLabelText("Did you go somewhere else instead?", { selector: "input" }), { target: { value: "The old mill" } });
+    expect(m.setOutcome).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "We went somewhere else" }));
+    fireEvent.change(screen.getByLabelText("Name of the place"), { target: { value: "The old mill" } });
     fireEvent.click(screen.getByRole("button", { name: "Add it to the day" }));
     const [kind, args] = m.write.mock.calls[0];
     expect(kind).toBe(dayChangeWrite);
     const added = `2027-02-10~${args.edits![0].id}`;
-    expect(args.marks).toEqual([{ stop_key: john.key, outcome: "skipped" }, { stop_key: added, outcome: "done" }]);
-    expect(dayChangeWrite.def.inverse!(args, { stop_outcomes: [] } as never, { user: "Alex" } as never)).toMatchObject({ args: { undo: [args.edits![0].id], marks: [{ stop_key: john.key }, { stop_key: added, outcome: null }] } });
+    expect(args.marks).toEqual([{ stop_key: "2027-02-10~john", outcome: "skipped" }, { stop_key: added, outcome: "done" }]);
+    expect(dayChangeWrite.def.inverse!(args, { stop_outcomes: [] } as never, { user: "Alex" } as never)).toMatchObject({ args: { undo: [args.edits![0].id], marks: [{ stop_key: "2027-02-10~john", outcome: null }, { stop_key: added, outcome: null }] } });
   });
 });

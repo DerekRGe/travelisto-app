@@ -1,3 +1,5 @@
+import { useSwitch } from "@/lib/switches";
+import { EmptyState } from "@/components/EmptyState";
 import { useCallback, useEffect, useId, useState } from "react";
 import { FeatureScaffold } from "@/components/FeatureScaffold";
 import { LoadError } from "@/components/LoadError";
@@ -54,6 +56,7 @@ export default function ProfilePage() {
   const [value, setValue] = useState<TripProfileFields>(emptyProfileFields);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const clear = useSwitch("clear-pages");
   const [part, setPart] = useState<Part>("essentials");
 
   const load = useCallback(async () => {
@@ -107,13 +110,16 @@ export default function ProfilePage() {
   const h2 = "font-display text-xl font-medium text-ink";
 
   return (
-    <FeatureScaffold group="profile" lede={tx.lede}>
+    <FeatureScaffold group="profile" about={tx.lede}>
       {!loaded ? (
         failed ? (
           <LoadError message={tx.loadFailed} onRetry={() => void load()} />
         ) : (
           <SkeletonList rows={4} rowClassName="h-16" />
         )
+      ) : clear && !loaded.profile && !loaded.canEdit ? (
+        // Nothing to read and nothing they may fill in: say so, not a form of greyed-out boxes.
+        <EmptyState compact title={tx.noProfile} />
       ) : (
         <div className="grid max-w-3xl gap-6">
           {!loaded.profile && <p className="text-ink-2">{tx.noProfile}</p>}

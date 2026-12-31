@@ -37,3 +37,15 @@ describe("toast timing", () => {
     expect(ids()).not.toContain(id);
   });
 });
+
+describe("toasts about one thing", () => {
+  it("the newer takes the older one's place, so there is one Undo for a stop; others stay", () => {
+    toast({ message: "Another stop", about: "stop:b" });
+    toast({ message: "Marked as went.", about: "stop:a" });
+    toast({ message: "Mark removed.", about: "stop:a" });
+    toast("Saved");
+    expect(readToasts().map((x) => x.message)).toEqual(["Another stop", "Mark removed.", "Saved"]);
+    vi.advanceTimersByTime(20_000);
+    expect(readToasts()).toEqual([]);
+  });
+});

@@ -1,6 +1,7 @@
+import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
 import { MessageCircle, MessageSquareDiff } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { isValidElement, useState, type ReactNode } from "react";
 import { t } from "@/i18n";
 import { useImage } from "@/lib/images";
 import { isBooked } from "@/lib/items";
@@ -87,6 +88,9 @@ export function ItemCard({
         ? { state: itemState(item.status), words: undefined }
         : undefined;
   const face = badge;
+  const clear = useSwitch("clear-pages");
+  // "Book by 3 Feb" (the UrgentChip, the one badge with a `bookBy`) already says it is still to book.
+  const saysBook = isValidElement<{ bookBy?: string }>(badge) && !!badge.props.bookBy && state?.state === "toBook";
 
   return (
     <article id={item.id} style={style} className={clsx("min-w-0 scroll-mt-[calc(10.5rem+env(safe-area-inset-top))] lg:scroll-mt-6", className)}>
@@ -120,10 +124,11 @@ export function ItemCard({
                   <DotList parts={line} />
                 </span>
               )}
-              {state && <ItemState state={state.state} words={state.words} className="shrink-0" />}
+              {state && !(clear && saysBook) && <ItemState state={state.state} words={state.words} className="shrink-0" />}
               {/* Added by hand and still being filled in (explore/JustAdded.tsx). */}
               <JustAdded item={item} />
-              <SourceChip item={item} className="shrink-0" />
+              {/* Who found it is in its sheet: on a list it says the same thing on every card. */}
+              {!clear && <SourceChip item={item} className="shrink-0" />}
               {face && <span className="flex shrink-0 items-center">{face}</span>}
               <RowIcons targetId={item.id} comments={commentCount} changes={changes} />
             </span>

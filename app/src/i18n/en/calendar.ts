@@ -12,6 +12,10 @@ export const calendar = {
   zoneNote: (trip: string, chosen: string) => `Times are 24-hour. Plan items are in the trip's local time${trip ? ` (${trip})` : ""}. Flights are shown in ${chosen} time.`,
   /** The zone selector above the grid. */
   zoneLabel: "Show flights in",
+  /** On the selector itself, before the zone it shows: "Flights: WET". */
+  zoneShown: "Flights",
+  /** Over the hours: the plan is on the place's own clock, whatever zone the flights are shown in. */
+  localTime: "Local time",
   /** The first option: the zone this phone or computer is set to. `zone`: "Sydney (UTC+11)". */
   zoneDevice: (zone: string) => `This device: ${zone}`,
   zoneGroupTrip: "Zones on this trip",
