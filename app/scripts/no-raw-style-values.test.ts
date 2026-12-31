@@ -29,6 +29,7 @@ const ALLOW: Record<string, Partial<Record<Kind, string>>> = {
   "src/portal/TripCard.tsx": { hex: "The fallback for a trip card whose colours fail the hex check: the neutral look's own values, drawn into an SVG mark as hex." },
   "src/shared/brand-art.ts": { "font-size": "The seal's letters in an SVG drawn on a 64-unit grid (the icon and the mark): user units, scaled with the drawing, not interface text." },
   "src/components/Motif.tsx": { "font-size": "The same seal drawing as brand-art.ts, in React: SVG user units on the 64-unit grid." },
+  "src/components/DayPostmark.tsx": { "font-size": "The letters inside a drawn postmark: SVG user units, scaled with the drawing (and smaller for a longer place name), not interface text." },
   "src/components/Avatar.tsx": { "font-size": "The initial is sized to its circle (about half its width, never under 12px), so an avatar of any size reads the same." },
   "src/lib/dev-prefs.ts": { "font-size": "The local preview's text-size setting (roadmap O.3): it sets the root size as a percentage, the way a reader's browser or phone text setting does, so the app's rem sizes follow. Never on a deployed app." },
   "src/components/map/touch.ts": { "font-size": "The number in a route map's 24px disc: 12px like the Map page's pins (.map-pin), because the disc is a fixed drawing the label placement measures in px (roadmap D.18)." },

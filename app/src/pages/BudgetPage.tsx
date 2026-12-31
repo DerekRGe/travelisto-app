@@ -216,7 +216,7 @@ function BudgetStatement({ b, m, pp, cur, about }: { b: B; m: Fmt; pp: Fmt; cur:
     { label: d.expectedEach, value: pp(b.targetEst) },
     ...(targetPP === undefined ? [] : [{ label: d.targetEach, value: each(targetPP) }]),
     { label: d.expectedGroup, value: m(b.targetEst) },
-    { label: d.paidSoFar, value: b.actualCount ? m(b.actual) : t.money.budget.nothingSpent, sub: b.actualCount ? d.paidSub(b.actualCount) : undefined },
+    { label: d.paidSoFar, value: b.actualCount ? m(b.actual) : t.money.budget.nothingSpent, sub: b.actualCount ? <>{d.paidSub(b.actualCount)}{cur !== tripSettings().money.localCurrency && <span className="block">{d.paidToday}</span>}</> : undefined },
     ...(b.toPay > 0 ? [{ label: d.toPayRow(b.toPayCount), value: m(b.toPay) }] : []),
   ];
   return <Statement label={t.shell.nav.budget.label} sentence={said.text} problem={said.over} note={firmnessLine(b.firm, pp)} rows={rows} />;

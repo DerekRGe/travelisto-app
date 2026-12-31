@@ -13,7 +13,7 @@ const phase = vi.hoisted(() => ({ mode: "trip" as string }));
 vi.mock("@/lib/people", () => ({ usePeople: () => people.value, useOptionalPeople: () => people.value } satisfies PeopleMock));
 // 11:00 on the trip's clock on the day: Went on a stop around now also tells family (./went.ts).
 vi.mock("@/lib/clock", async (orig) => ({ ...(await orig<typeof import("@/lib/clock")>()), useToday: () => "2027-02-11", useNow: () => Date.parse("2027-02-10T22:00:00Z") }));
-vi.mock("@/lib/phase", () => ({ usePhase: () => ({ mode: phase.mode }) }));
+vi.mock("@/lib/phase", async (orig) => ({ ...(await orig<typeof import("@/lib/phase")>()), usePhase: () => ({ mode: phase.mode }) }));
 vi.mock("@/lib/trip", () => ({ useTripDays: () => [] }));
 vi.mock("@/lib/items", async (orig) => ({ ...(await orig<typeof import("@/lib/items")>()), useItemIndex: () => new Map(), useCities: () => [] } satisfies ItemsMock));
 vi.mock("@/components/family/ItemPosts", () => ({ ItemPosts: () => <section aria-label="Journal posts" /> }));
@@ -66,6 +66,49 @@ const timeline = (v: StopView[], marks?: { now?: string; next?: string }) =>
       <StopTimeline stops={v} onOpen={() => {}} quickMark marks={marks} />
     </MemoryRouter>,
   );
+
+describe("Went keeps the card's colour (switch `clear-pages`)", () => {
+  const on = () => { people.value = { ...people.value, viewer: { switches: { "clear-pages": true } } } as PeopleData; };
+  const stamp = () => document.querySelector("[data-went-stamp]");
+
+  it("puts a stamp on the picture instead of fading the stop, still when it was marked earlier", () => {
+    on();
+    timeline(views({ [`${TODAY}~n1`]: "done" }));
+    expect(stamp()).toHaveTextContent("Went");
+    expect(stamp()?.getAttribute("data-went-stamp")).toBe("");
+    expect(document.querySelector(".opacity-60")).toBeNull();
+    expect(screen.getAllByText("Went")).toHaveLength(1);
+  });
+
+  it("the stamp lands when this tap marked it", () => {
+    on();
+    const { rerender } = timeline(views());
+    fireEvent.click(screen.getByRole("button", { name: "We went to Lunch" }));
+    rerender(<MemoryRouter><StopTimeline stops={views({ [`${TODAY}~n1`]: "done" })} onOpen={() => {}} quickMark /></MemoryRouter>);
+    expect(stamp()?.getAttribute("data-went-stamp")).toBe("lands");
+  });
+
+  it("off, the stop steps back as before, with no stamp", () => {
+    timeline(views({ [`${TODAY}~n1`]: "done" }));
+    expect(stamp()).toBeNull();
+    expect(document.querySelector(".opacity-60")).not.toBeNull();
+  });
+});
+
+describe("a stop still to book, once the trip has started", () => {
+  const chip = (day: string, booking: StopView["booking"]) => {
+    people.value = { ...people.value, viewer: { switches: { "clear-pages": true } } } as PeopleData;
+    timeline(views({}, day).map((v) => ({ ...v, booking })));
+  };
+  it("says so with no date that has gone, and nothing on a day that is over", () => {
+    chip(TODAY, { state: "open", book_by: "2027-01-08" });
+    expect(screen.getAllByText("Not booked yet")).toHaveLength(2);
+    expect(screen.queryByText(/Book by/)).toBeNull();
+    cleanup();
+    chip("2027-02-10", { state: "open", book_by: "2027-01-08" });
+    expect(screen.queryByText("Not booked yet")).toBeNull();
+  });
+});
 
 describe("Went on the card", () => {
   it("an optional stop marked Went shows Went and a pressed tick, like any other stop", () => {

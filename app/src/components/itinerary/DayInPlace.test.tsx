@@ -149,7 +149,7 @@ describe("Didn't go", () => {
   const didntGo = () => {
     const r = render(page(view(temple)), { wrapper: MemoryRouter });
     fireEvent.click(button("We didn't go to Temple"));
-    expect(screen.getByText("Did you go somewhere else?")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Didn't go to Temple" })).toBeTruthy();
     return r;
   };
   const nothingStored = () => {
@@ -157,28 +157,28 @@ describe("Didn't go", () => {
     expect(write).not.toHaveBeenCalled();
   };
 
-  it("asks yes or no first: No marks the stop, and that is all", () => {
+  it("asks what happened first: Just skip it marks the stop, and that is all", () => {
     didntGo();
     expect(screen.queryByRole("textbox")).toBeNull();
     nothingStored();
-    fireEvent.click(button("No"));
+    fireEvent.click(button("Just skip it"));
     expect(people.value.setStopOutcome).toHaveBeenCalledWith(temple, "skipped", { toast: "Marked as didn't go." });
-    expect(screen.queryByText("Did you go somewhere else?")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Didn't go to Temple" })).toBeNull();
     expect(write).not.toHaveBeenCalled();
   });
 
   it("closing the question, or going back from where, changes nothing", () => {
     didntGo();
-    fireEvent.click(button("Yes"));
+    fireEvent.click(button("We went somewhere else"));
     fireEvent.click(button("Back"));
     fireEvent.click(button("Close"));
-    expect(screen.queryByText("Did you go somewhere else?")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Didn't go to Temple" })).toBeNull();
     nothingStored();
   });
 
-  it("Yes asks where: that place takes the stop's time and is Went, in one change whose Undo unmarks the first stop", () => {
+  it("Somewhere else asks where: that place takes the stop's time and is Went, in one change whose Undo unmarks the first stop", () => {
     didntGo();
-    fireEvent.click(button("Yes"));
+    fireEvent.click(button("We went somewhere else"));
     type("Name of the place", "The garden");
     fireEvent.click(button("Add it to the day"));
     const [c] = sent();
@@ -192,7 +192,7 @@ describe("Didn't go", () => {
   it("offers places near by, nearest first, never the stop itself or one far away", () => {
     index.value = new Map([place("temple", "Temple", 50), place("far", "Far away", 51), place("b", "Second", 50.02), place("a", "First", 50.01), place("inn", "An inn", 50.001, "hotel")]);
     didntGo();
-    fireEvent.click(button("Yes"));
+    fireEvent.click(button("We went somewhere else"));
     expect(screen.getAllByRole("listitem").map((x) => x.textContent)).toEqual([expect.stringContaining("First"), expect.stringContaining("Second")]);
     fireEvent.click(button(/First/));
     expect(sent()[0].edits[0]).toMatchObject({ title: "First", item_id: "a", time: "09:00" });

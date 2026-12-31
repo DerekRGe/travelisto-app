@@ -141,6 +141,23 @@ export function bookingAct(tb: Pick<ToBook, "due" | "dueKind" | "entry">, today:
   return { act: "bookBefore", date: tb.due, late: late(tb.due), ...forDate };
 }
 
+/** The day a booking is for, whichever date it has to be booked by. */
+export const ownDay = (r: Pick<LeftRow, "act" | "date" | "forDate">): LeftRow["forDate"] => r.forDate ?? (r.act === "bookBefore" && r.date ? { what: "day", date: r.date } : undefined);
+
+/**
+ * What is left once the trip has started, in two: what can still be done, and what belonged to the time before it (a task that was due
+ * before we left or has no date, a booking or payment whose own day has gone).
+ */
+export function onTheRoad(rows: readonly LeftRow[], start: string, today: string): { ahead: LeftRow[]; before: LeftRow[] } {
+  const isAhead = (r: LeftRow) => {
+    if (r.kind === "payment") return true;
+    if (r.kind === "task") return !!(r.date && r.date >= start) || !!(r.task?.opens && r.task.opens >= start);
+    const own = ownDay(r)?.date;
+    return !own || own >= today;
+  };
+  return { ahead: rows.filter(isAhead), before: rows.filter((r) => !isAhead(r)) };
+}
+
 /** Do now: late, or open now. */
 export const isNow = (tb: ToBook, today: string) => {
   const a = bookingAct(tb, today);

@@ -83,7 +83,7 @@ test("a title, a planned stop and where they really went yesterday reach a secon
     await form.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("button", { name: /11:30.*Drop the bags/ })).toBeVisible();
 
-    // "Didn't go" asks yes or no; the place they name takes the stop's time and is marked Went, and the first stop stays, crossed out.
+    // "Didn't go" asks what happened; the place they name takes the stop's time and is marked Went, and the first stop stays, crossed out.
     const more = page.getByRole("button", { name: "More for Pena Park trail" });
     const didntGo = page.getByRole("menuitem", { name: "Didn't go", exact: true });
     // A menu closes when the page scrolls under it: open it again should the click itself have scrolled.
@@ -91,7 +91,7 @@ test("a title, a planned stop and where they really went yesterday reach a secon
       if (!(await didntGo.isVisible())) await more.click();
       await didntGo.click({ timeout: 1000 });
     }).toPass();
-    await page.getByRole("dialog", { name: "Did you go somewhere else?" }).getByRole("button", { name: "Yes" }).click();
+    await page.getByRole("dialog", { name: "Didn't go to Pena Park trail" }).getByRole("button", { name: "We went somewhere else" }).click();
     await page.getByLabel("Name of the place").fill("The old convent");
     const stored = page.waitForResponse((r) => r.url().endsWith("/api/stops/changes") && r.request().method() === "POST");
     await page.getByRole("button", { name: "Add it to the day" }).click();

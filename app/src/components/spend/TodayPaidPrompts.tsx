@@ -46,7 +46,7 @@ export function TodayPaidPrompts({ date }: { date: string }) {
           due ? (
             // Still to pay on its booking: one tap, the amount filled in (lib/to-pay.ts).
             <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
-              <span className="min-w-0 flex-1 text-copy text-ink [overflow-wrap:anywhere]">
+              <span className="min-w-0 flex-[1_1_12rem] text-copy text-ink [overflow-wrap:anywhere]">
                 {t.money.toPay.ask(itemTitle(item), "")}
                 <span className="font-semibold tabular-nums text-highlight">{fmtDue(due.amount, due.currency)}</span>
               </span>
@@ -56,7 +56,7 @@ export function TodayPaidPrompts({ date }: { date: string }) {
             </li>
           ) : (
           <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
-            <span className="min-w-0 flex-1 text-copy text-ink [overflow-wrap:anywhere]">{m.ask(itemTitle(item))}</span>
+            <span className="min-w-0 flex-[1_1_12rem] text-copy text-ink [overflow-wrap:anywhere]">{m.ask(itemTitle(item))}</span>
             <button type="button" className="btn btn-primary min-h-11" onClick={() => openSpendDialog({ itemId: item.id, date })}>
               {m.add}
             </button>

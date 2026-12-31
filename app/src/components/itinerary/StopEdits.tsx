@@ -349,7 +349,7 @@ export function StopChangeMenu({ view: v, date, className, noSkip = false, row }
               <span className="sr-only">{t.itinerary.inPlace.edit} </span>
               {row.words}
             </span>
-            <PencilLine size={14} className="shrink-0 text-ink-3 group-hover/edit:text-ink" aria-hidden />
+            <PencilLine size={14} className="edit-in shrink-0 text-ink-3 group-hover/edit:text-ink" aria-hidden />
           </button>
           <RowMenu
             label={t.itinerary.inPlace.moreFor(v.name)}

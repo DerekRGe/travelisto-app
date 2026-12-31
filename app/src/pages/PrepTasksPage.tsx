@@ -4,6 +4,7 @@
  * Tasks marked "Not needed" fold into one section at the end, where they can be put back; "Add a task"
  * adds one in the app.
  */
+import { useOnTheRoad } from "@/lib/on-the-road";
 import clsx from "clsx";
 import { useMemo } from "react";
 import { useSearchParams } from "react-router";
@@ -108,9 +109,9 @@ function TopicChips({ value, onChange, counts }: { value?: PrepTopic; onChange: 
   );
 }
 
-function groupLabel(g: WeekGroup): string {
+function groupLabel(g: WeekGroup, road: boolean): string {
   const w = t.prepare.group;
-  if (g.kind === "overdue") return w.overdue;
+  if (g.kind === "overdue") return road ? t.prepare.beforeTrip : w.overdue;
   if (g.kind === "thisWeek") return w.thisWeek(fmtDate(g.date));
   if (g.kind === "week") return w.week(fmtDate(g.date));
   if (g.kind === "dayBefore") return w.dayBefore(fmtDate(g.date));
@@ -119,15 +120,16 @@ function groupLabel(g: WeekGroup): string {
 }
 
 function Group({ group, prep, everyone, showTopic }: { group: WeekGroup; prep: Prep; everyone: boolean; showTopic: boolean }) {
+  const road = useOnTheRoad();
   // On Everyone, a task is done once everyone it's for has done it.
   // Someone who marked it "Not needed" for themselves doesn't count.
   const finished = (x: PrepTask) => (everyone ? prep.travelers.filter((u) => prep.needs(x, u)).every((u) => prep.isDone(x, u)) : prep.isDone(x));
   const open = group.tasks.filter((x) => !finished(x));
   const done = group.tasks.filter(finished);
   return (
-    <section aria-label={groupLabel(group)}>
-      <div className={clsx("flex items-baseline justify-between gap-2 bg-sunken/60 px-4 py-2 text-xs font-semibold", group.kind === "overdue" && open.length ? "text-accent" : "text-ink-2")}>
-        <span>{groupLabel(group)}</span>
+    <section aria-label={groupLabel(group, road)}>
+      <div className={clsx("flex items-baseline justify-between gap-2 bg-sunken/60 px-4 py-2 text-xs font-semibold", group.kind === "overdue" && open.length && !road ? "text-accent" : "text-ink-2")}>
+        <span>{groupLabel(group, road)}</span>
         <span className="font-normal text-ink-3 tabular-nums">{t.prepare.doneCountOf(done.length, group.tasks.length)}</span>
       </div>
       {open.length > 0 && <TaskRows tasks={open} prep={prep} showTopic={showTopic} everyone={everyone} />}

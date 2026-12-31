@@ -106,6 +106,7 @@ export function ReorderList({ views, onMove, actions, onAdd, edit }: { views: St
           return (
             <Fragment key={v.key ?? `${k}-${v.name}`}>
             <li
+              data-stop-key={v.key}
               ref={(el) => {
                 rows.current[k] = el;
               }}
@@ -132,7 +133,7 @@ export function ReorderList({ views, onMove, actions, onAdd, edit }: { views: St
                   e.preventDefault();
                   move(k, e.key === "ArrowUp" ? k - 1 : k + 1);
                 }}
-                className={clsx("grid min-h-11 w-9 shrink-0 touch-none place-items-center rounded text-ink-3 hover:text-ink", dragging ? "cursor-grabbing" : "cursor-grab")}
+                className={clsx("edit-in grid min-h-11 w-9 shrink-0 touch-none place-items-center rounded text-ink-3 hover:text-ink", dragging ? "cursor-grabbing" : "cursor-grab")}
               >
                 <GripVertical size={18} aria-hidden />
               </button>}

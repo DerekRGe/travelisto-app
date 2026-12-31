@@ -233,11 +233,12 @@ Added 2026-12-31 (`decisions.md`, "A day is changed on the day itself, at once, 
 
 9 finished tasks (E.1 to E.9) are in [roadmap-done/phase-E.md](roadmap-done/phase-E.md).
 
-E.4 and E.5 were built from the mockup before the maintainer said what he thought of it (he asked for the phase to be finished, 2026-12-31). He then tried it in the preview and had it redrawn the same day: everything that changes a day is behind "Edit day", and "Didn't go" asks yes or no in a dialog (`decisions.md`). It stays behind the switch `day-in-place` until a release turns it on.
+E.4 and E.5 were built from the mockup before the maintainer said what he thought of it (he asked for the phase to be finished, 2026-12-31). He then tried it in the preview and had it redrawn the same day: everything that changes a day is behind "Edit day", and "Didn't go" asks what happened in a dialog (`decisions.md`). It stays behind the switch `day-in-place` until a release turns it on.
 
 - [x] Phase E done when: a traveler on a trip with no assistant changes a day's title, swaps a stop for where they really went the day before, and a second traveler sees both, without anyone opening Edit plan.
   - Result (2026-12-31): shown by `app/e2e/day-in-place.spec.ts`. Merged behind its switch; not released.
 - [ ] E.10 Every button looks like one, and a page shows what is needed now (`decisions.md`, 2026-12-31): behind the switch `clear-pages`. Done when the maintainer has looked at it in the preview and it is merged.
+- [ ] E.11 The design review's fixes, "Didn't go" in words that say what happens, and the first three animations (`decisions.md`, 2026-12-31, "The app should be fun"). Done when the maintainer has tried them in the preview and they are merged.
 
 ## After the build: reviews
 

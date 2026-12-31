@@ -6,6 +6,7 @@
  *
  * Now and next come from lib/now-next.ts over useDayPlan(today), so the group's order, edits and Went / Skip count.
  */
+import { useOnTheRoad } from "@/lib/on-the-road";
 import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
 import { BedDouble, BookOpen, Check, ChevronRight, Navigation, Plane, Ticket } from "lucide-react";
@@ -53,8 +54,8 @@ import { usePeople } from "@/lib/people";
 import { carriedStops, useStopElsewhere, useStopMinutes, withCarried } from "@/lib/stop-clock";
 import { usePhase } from "@/lib/phase";
 import { track } from "@/lib/track";
-import { bookingAct, useBeforeTrip } from "@/lib/before-trip";
-import { actWords } from "@/lib/left-words";
+import { bookingAct, ownDay, useBeforeTrip } from "@/lib/before-trip";
+import { actWords, forWords } from "@/lib/left-words";
 import type { Day, TransportLeg } from "@/shared/schema";
 import { addDays, type PlannedStop } from "@/shared/stop-edits";
 import { withoutOptionalMark } from "@/shared/stops";
@@ -507,6 +508,7 @@ function OthersDay({ today, party, nn }: { today: string; party: StopParty; nn: 
 function StillToBook() {
   const today = useToday();
   const { toBook } = useBeforeTrip();
+  const road = useOnTheRoad();
   const open = toBook.filter((x) => {
     const it = x.entry.item as { date?: string; check_in?: string };
     const own = it.check_in ?? it.date;
@@ -516,7 +518,7 @@ function StillToBook() {
   if (!n) return null;
   const next = open[0];
   const act = bookingAct(next, today);
-  const when = actWords(act.act, act.date);
+  const when = road ? forWords(ownDay(act)) : actWords(act.act, act.date);
   const first = when ? { title: next.entry.name_en, detail: when } : undefined;
   return (
     <Link to="/bookings" className="card press flex min-h-14 items-center gap-3 px-4 py-3 hover:border-line-strong">

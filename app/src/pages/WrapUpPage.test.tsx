@@ -154,12 +154,12 @@ describe("the wrap-up screen", () => {
 });
 
 describe("where a day is changed on the day itself", () => {
-  it("Didn't go asks yes or no; Yes and a name store both marks in one change with one Undo", () => {
+  it("Didn't go asks what happened; somewhere else and a name store both marks in one change with one Undo", () => {
     m.inPlace = true;
     show();
     fireEvent.click(screen.getByRole("button", { name: "We didn't go to Mount John" }));
     expect(m.setOutcome).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    fireEvent.click(screen.getByRole("button", { name: "We went somewhere else" }));
     fireEvent.change(screen.getByLabelText("Name of the place"), { target: { value: "The old mill" } });
     fireEvent.click(screen.getByRole("button", { name: "Add it to the day" }));
     const [kind, args] = m.write.mock.calls[0];

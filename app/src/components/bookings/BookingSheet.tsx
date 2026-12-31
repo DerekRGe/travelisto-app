@@ -1,3 +1,4 @@
+import { useOnTheRoad } from "@/lib/on-the-road";
 import { tripSettings } from "@/shared/trip-settings";
 import { ArrowRight, Ticket, Wallet } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
@@ -8,8 +9,8 @@ import { IconTile } from "@/components/IconTile";
 import { SheetStepper, useSheetKeys, type SheetNav } from "@/components/ItemSheet";
 import { DotList } from "@/components/itemView";
 import type { BookedRow } from "@/components/collab/bookings";
-import { bookingAct, bookingWho, type ToBook } from "@/lib/before-trip";
-import { actWords, bookingState, forWords } from "@/lib/left-words";
+import { bookingAct, bookingWho, ownDay, type ToBook } from "@/lib/before-trip";
+import { actWords, bookingState, forWords, roadState } from "@/lib/left-words";
 import { ItemState } from "@/components/ItemState";
 import { Tickets } from "@/components/collab/Tickets";
 import { Journey } from "@/components/transport/Journey";
@@ -139,9 +140,12 @@ function Parts({ legs }: { legs?: TransportLeg[] }) {
 function ToBookBody({ item, today, onBook, readOnly }: { item: ToBook; today: string; onBook: (id: string, name: string) => void; readOnly?: boolean }) {
   const people = usePeople();
   const act = bookingAct(item, today);
-  const st = bookingState(bookingWho(item, people.itemOwners.get(item.entry.id), people.isMe), act.late);
-  const when = actWords(act.act, act.date);
-  const forWhat = forWords(act.forDate);
+  const road = useOnTheRoad();
+  const who = bookingWho(item, people.itemOwners.get(item.entry.id), people.isMe);
+  const st = road ? roadState(who) : bookingState(who, act.late);
+  // Once the trip has started, the day it is for: a book-by date that has gone helps nobody.
+  const when = road ? forWords(ownDay(act)) : actWords(act.act, act.date);
+  const forWhat = road ? undefined : forWords(act.forDate);
   const b = t.money.bookings;
   return (
     <>

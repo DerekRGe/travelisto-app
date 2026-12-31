@@ -46,7 +46,7 @@ import { splitStopTitle } from "@/components/itinerary/Timeline";
 import { WeatherChip } from "@/components/itinerary/Weather";
 import { LEG_ICON } from "@/components/transport/legs";
 import { useContent } from "@/lib/content";
-import { fmtDay, fmtRange, weekday } from "@/lib/dates";
+import { addDays, fmtDay, fmtRange, weekday } from "@/lib/dates";
 import { cityName, citySlug, itemHref, routeCities, useCities, useItemIndex, type City } from "@/lib/items";
 import { nightOf, runOf, useNights } from "@/lib/nights";
 import { useTripJourney } from "@/lib/trip-journey";
@@ -114,6 +114,9 @@ function DaysMenu({ canSuggest }: { canSuggest: boolean }) {
   );
 }
 
+/** How long a scroll to today may take on a laptop. */
+const SETTLE_MS = 1200;
+
 export default function ItineraryPage() {
   const clear = useSwitch("clear-pages");
   const { data, status, reload } = useContent();
@@ -161,7 +164,13 @@ export default function ItineraryPage() {
   const todayInTrip = days.some((d) => d.date === today);
   // A new trip has its dates and nothing else: no day has a place or a title (S-F26). One empty state, not one card per date.
   const planEmpty = !!data && days.every((d) => !d.title && !d.city && !d.day);
-  const scrollToToday = () => document.getElementById(`day-${today}`)?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
+  /** Until the list has stopped moving by itself: the map shows the day it is going to, not the ones it passes. */
+  const settling = useRef(0);
+  const scrollToToday = () => {
+    settling.current = Date.now() + SETTLE_MS;
+    if (desktop) setPointed(today);
+    document.getElementById(`day-${today}`)?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
+  };
 
   // Scroll once: back to the day we just left, else to today when the trip is under way.
   const did = useRef(false);
@@ -281,7 +290,7 @@ export default function ItineraryPage() {
       setScrolled(cur);
     };
     const onScroll = () => {
-      setPointed(null);
+      if (Date.now() > settling.current) setPointed(null);
       if (!timer) timer = setTimeout(compute, 50);
     };
     compute();
@@ -395,6 +404,7 @@ export default function ItineraryPage() {
 
   /** Back to the whole trip: the list scrolls to its top (where no day is focused). */
   const wholeRoute = () => {
+    settling.current = 0;
     setPointed(null);
     const pane = desktop ? listRef.current : null;
     if (pane) pane.scrollTo({ top: 0, behavior: scrollBehavior() });
@@ -542,11 +552,13 @@ function CitySegment({ seg, today, active, onPoint }: { seg: Segment; today: str
   // The nights and beds of this run (src/shared/nights.ts), numbered as the map's pins are.
   const nights = useNights();
   const run = seg.run;
+  // Where we sleep: from the night we arrive to the morning we leave, as Home's map and the hotel say it (one night is "11–12 Feb").
+  const slept = seg.days.flatMap((d) => (nights.byDate.get(d.date)?.place ? [d.date] : []));
   const beds = (run?.beds ?? []).flatMap((id) => nights.hotel(id)?.name_en ?? []);
 
   return (
     <section>
-      <div className="sticky top-[calc(var(--header-row,3.5rem)+env(safe-area-inset-top)+var(--itin-sticky,0px)+var(--dev-bar-h,0px))] z-10 -mx-4 mb-3 border-b border-line bg-paper/90 px-4 py-2 backdrop-blur-md sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:backdrop-blur-none">
+      <div className="sticky top-[calc(var(--header-row,3.5rem)+env(safe-area-inset-top)+var(--itin-sticky,0px)+var(--dev-bar-h,0px))] z-10 -mx-4 mb-3 border-b border-line bg-paper px-4 py-2 sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:backdrop-blur-none">
         {/* The dates move under the name when both do not fit on one line (large text, a long name), never over it. */}
         <div className="flex flex-wrap items-center gap-x-2">
           {run?.number != null && (
@@ -558,7 +570,7 @@ function CitySegment({ seg, today, active, onPoint }: { seg: Segment; today: str
             {c.en || t.itinerary.toBePlanned}
           </h2>
           <span className="ml-auto shrink-0 text-xs text-ink-3">
-            {fmtRange(first, last)}
+            {fmtRange(slept[0] ?? first, slept.length ? addDays(slept[slept.length - 1], 1) : last)}
             {!!run?.nights && ` · ${t.itinerary.list.nights(run.nights)}`}
           </span>
         </div>

@@ -99,6 +99,7 @@ export const common: typeof en = {
     chosen: "Elegido",
     toDo: "Por hacer",
     toBook: "Por reservar",
+    notBooked: "Sin reservar todavía",
     booking: (name) => `${name} lo reserva`,
     youBooking: "Tú lo reservas",
     nobody: "Nadie todavía",

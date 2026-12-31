@@ -6,6 +6,7 @@
  *   const mark = useMarkStop();
  *   mark({ key, date, time: stop.time }, "done");
  */
+import { noteWent } from "./just-went";
 import { t } from "@/i18n";
 import { useNow, useToday } from "@/lib/clock";
 import { tripMinutes } from "@/lib/now-next";
@@ -40,6 +41,7 @@ export function useMarkStop() {
   const today = useToday();
   const now = useNow();
   return (stop: { key: string; date: string; on?: string; time?: string; minutes?: number }, outcome: StopOutcomeState | null) => {
+    if (outcome === "done") noteWent(stop.key);
     const toast = outcome === "done" ? t.people.done.went : outcome === "skipped" ? t.people.done.skipped : t.people.done.undecided;
     if (outcome === "done" && wentChecksIn(stop, { today, minutes: tripMinutes(now), checkins: people.state?.checkins ?? [] })) {
       const checkin = { id: newCheckInId(), date: stop.date, stop_key: checkInKey(stop.key), note: null, at: new Date().toISOString() };

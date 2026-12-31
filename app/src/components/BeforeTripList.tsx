@@ -12,6 +12,7 @@
  * through the existing paths: the tick queue, the booking form, the paid dialog. On a phone the action sits under
  * the row's words so a long Spanish label never squeezes the date.
  */
+import { useOnTheRoad } from "@/lib/on-the-road";
 import { flushSync } from "react-dom";
 import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
@@ -21,7 +22,7 @@ import { Link } from "react-router";
 import { t } from "@/i18n";
 import type { PrepTask } from "@/shared/schema";
 import type { LeftRow } from "@/lib/before-trip";
-import { rowWords, shortWords } from "@/lib/left-words";
+import { roadWords, rowWords, shortWords } from "@/lib/left-words";
 import { usePeople } from "@/lib/people";
 import { explainReadOnly } from "@/lib/read-only";
 import { BookingReportDialog } from "@/components/BookingReportDialog";
@@ -37,7 +38,8 @@ import type { Prep } from "@/components/prepare/usePrep";
 /** The row's line: the status part, then the date to act on, what it is for, and who. */
 export function RowLine({ row }: { row: LeftRow }) {
   const clear = useSwitch("clear-pages");
-  const w = clear ? shortWords(rowWords(row)) : rowWords(row);
+  const road = useOnTheRoad();
+  const w = road ? roadWords(row) : clear ? shortWords(rowWords(row)) : rowWords(row);
   return (
     <span className="mt-0.5 block text-meta leading-snug text-ink-3">
       <DotList

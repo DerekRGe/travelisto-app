@@ -11,7 +11,8 @@ import type { PeopleData, PeopleMock } from "@/test/typed-mocks";
 const h = vi.hoisted(() => ({ on: true }));
 vi.mock("@/lib/people", async (orig) => ({ ...(await orig<typeof import("@/lib/people")>()), useOptionalPeople: () => ({ viewer: { switches: { "clear-pages": h.on } } }) as unknown as PeopleData } satisfies PeopleMock));
 
-import { shortWords } from "@/lib/left-words";
+import { onTheRoad, type LeftRow } from "@/lib/before-trip";
+import { roadWords, shortWords } from "@/lib/left-words";
 import { PageHeader } from "./PageHeader";
 
 installFixtureSettings();
@@ -50,5 +51,32 @@ describe("clear-pages", () => {
     expect(shortWords({ state: "toBook", words: "To book", when: undefined })).toEqual({ state: "toBook", words: "To book", when: undefined });
     expect(shortWords({ state: "late", words: "3 days late", when: "Book by Wed 20 Jan" })).toEqual({ state: "late", words: "3 days late" });
     expect(shortWords({ state: "booked", words: "Booked", when: "Tue 9 Feb" })).toEqual({ state: "booked", words: "Booked", when: "Tue 9 Feb" });
+  });
+});
+
+describe("what is left once the trip has started", () => {
+  const row = (r: Partial<LeftRow>): LeftRow => ({ key: r.id ?? "x", kind: "booking", id: "x", title: "X", act: "none", late: 0, who: { kind: "nobody" }, action: "booked", href: "/", ...r });
+  const START = "2027-02-09";
+  const TODAY = "2027-02-12";
+  const tour = row({ id: "tour", act: "bookBy", date: "2027-01-08", late: 35, forDate: { what: "day", date: "2027-02-13" } });
+
+  it("splits what can still be done from what was for before we left, or for a day that has gone", () => {
+    const rows = [
+      tour,
+      row({ id: "dinner-gone", act: "bookBefore", date: "2027-02-10", late: 2 }),
+      row({ id: "visa", kind: "task", act: "due", date: "2026-12-11", late: 63 }),
+      row({ id: "someday", kind: "task" }),
+      row({ id: "postcards", kind: "task", act: "due", date: "2027-02-15" }),
+      row({ id: "hotel-bill", kind: "payment", act: "payAt", date: "2027-02-11", late: 1 }),
+    ];
+    const { ahead, before } = onTheRoad(rows, START, TODAY);
+    expect(ahead.map((r) => r.id)).toEqual(["tour", "postcards", "hotel-bill"]);
+    expect(before.map((r) => r.id)).toEqual(["dinner-gone", "visa", "someday"]);
+  });
+
+  it("no row says how late it is or a book-by date that has gone: it says what is open and for when", () => {
+    expect(roadWords(tour)).toEqual({ state: "toBook", words: "Not booked yet", forWhat: "On Sat 13 Feb" });
+    expect(roadWords(row({ kind: "task", act: "due", date: "2026-12-11", late: 63 }))).toEqual({ state: "toDo", words: "To do" });
+    expect(roadWords(row({ kind: "payment", act: "payAt", date: "2027-02-11", late: 1, amount: { value: 90, currency: "EUR" } })).when).toBeUndefined();
   });
 });

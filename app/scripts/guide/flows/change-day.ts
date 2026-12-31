@@ -57,16 +57,16 @@ export const changeDay: Flow = {
       id: "did-not-go",
       lane: "app",
       label: "Asks where they went instead",
-      words: "Didn't go, in a stop's small menu, asks whether they went somewhere else. No crosses the stop out. Yes asks where: they type a name or pick a place near by.",
+      words: "Didn't go, in a stop's small menu, asks what happened. Just skip it crosses the stop out. We went somewhere else asks where: they type a name or pick a place near by.",
       screenshot: true,
-      caption: "Did you go somewhere else?",
+      caption: "Didn't go to Pena Park trail",
       action: async ({ page }) => {
         await page.getByRole("dialog", { name: "Edit this stop" }).getByRole("button", { name: "Save" }).click();
         const more = page.getByRole("button", { name: "More for Pena Park trail" });
         await centre(more);
         await more.click();
         await page.getByRole("menuitem", { name: "Didn't go", exact: true }).click();
-        await page.getByRole("dialog", { name: "Did you go somewhere else?" }).waitFor();
+        await page.getByRole("dialog", { name: "Didn't go to Pena Park trail" }).waitFor();
       },
     },
     {
@@ -78,7 +78,7 @@ export const changeDay: Flow = {
       caption: "The same day, as another traveler sees it",
       action: async ({ page, as }) => {
         const stored = page.waitForResponse((r) => r.url().endsWith("/api/stops/changes") && r.ok());
-        await page.getByRole("button", { name: "Yes", exact: true }).click();
+        await page.getByRole("button", { name: "We went somewhere else" }).click();
         await page.getByLabel("Name of the place").fill(WENT);
         await page.getByRole("button", { name: "Add it to the day" }).click();
         await stored;

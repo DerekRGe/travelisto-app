@@ -1,3 +1,4 @@
+import { useOnTheRoad } from "@/lib/on-the-road";
 import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
 import { fmtCutoff } from "@/lib/deadline";
@@ -9,8 +10,8 @@ import { namesOfTokens } from "@/lib/roster";
 import { IconTile } from "@/components/IconTile";
 import { DotList, tileFor } from "@/components/itemView";
 import type { BookedRow } from "@/components/collab/bookings";
-import { bookingAct, bookingWho, type ToBook } from "@/lib/before-trip";
-import { actWords, bookingState, forWords, shortWords } from "@/lib/left-words";
+import { bookingAct, bookingWho, ownDay, type ToBook } from "@/lib/before-trip";
+import { actWords, bookingState, forWords, roadState, shortWords } from "@/lib/left-words";
 import { ItemState } from "@/components/ItemState";
 import { AvatarStack } from "@/components/Avatar";
 import { journeyLine } from "@/lib/journey-labels";
@@ -93,7 +94,8 @@ export function ToBookRow({ item, today, onOpen, onBook, selected, showCity = tr
   const who = bookingWho(item, people.itemOwners.get(e.id), people.isMe);
   const clear = useSwitch("clear-pages");
   const full = bookingState(who, act.late);
-  const short = clear ? shortWords({ ...full, when: actWords(act.act, act.date) }) : undefined;
+  const road = useOnTheRoad();
+  const short = road ? { ...roadState(who), when: forWords(ownDay(act)) } : clear ? shortWords({ ...full, when: actWords(act.act, act.date) }) : undefined;
   const st = short ?? full;
   const city = cityLabel(cities, e.city);
   const title = bookingTitle(e);

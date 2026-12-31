@@ -31,7 +31,7 @@ export const people = {
     /** Went on a stop of today: family were told too (one Undo takes back both). */
     wentHere: "Marked as went. Family can see you're there.",
     skipped: "Marked as skipped.",
-    undecided: "Back to not decided.",
+    undecided: "Mark removed.",
     reordered: "New order saved for everyone.",
     orderReset: "Back to the plan's order.",
     voted: "Reaction saved.",

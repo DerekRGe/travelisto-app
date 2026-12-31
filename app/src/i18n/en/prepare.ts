@@ -13,6 +13,9 @@ export const prepare = {
   daysSince: (n: number) => `${n} days since we left`,
   /** The list of what is left before the trip (roadmap D.8) */
   beforeGo: "Before we go",
+  /** Once the trip has started: what can still be done, and (closed) what was left from before it. */
+  stillLeft: "Still to do",
+  beforeTrip: "Before the trip",
   /** Its lede: "6 things left before Tue 9 Feb" */
   leftBefore: (n: number, date: string) => (n === 1 ? `1 thing left before ${date}` : `${n} things left before ${date}`),
   /** Under Home's first rows: the rest are on Prepare */

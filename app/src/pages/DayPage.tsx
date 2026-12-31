@@ -1,4 +1,6 @@
 /** /itinerary/:date: one day as a photo timeline; each stop opens a sheet (photo, Chinese address, directions, booking, swap). Map, other travel and notes are one tap away. */
+import { useOnTheRoad } from "@/lib/on-the-road";
+import { useStopsSettle } from "@/components/itinerary/use-settle";
 import clsx from "clsx";
 import { tripSettings } from "@/shared/trip-settings";
 import { ArrowDownUp, Check, ChevronLeft, ChevronRight, Compass, Map as MapIcon, PencilLine, Plus, Undo2, Wallet } from "lucide-react";
@@ -264,6 +266,8 @@ export default function DayPage() {
   };
   const groups = useMemo(() => [...new Set(stops.flatMap((s) => (s.group ? [s.group] : [])))], [stops]);
 
+  // The stops keep their places as Edit day opens and closes around them.
+  const hold = useStopsSettle(editing, clear);
   const { pins, lines, unplotted } = useMemo(() => {
     const extra: MapPin[] =
       hotel?.lat != null && hotel.lng != null
@@ -377,7 +381,7 @@ export default function DayPage() {
           they're always one tap away; once the title has scrolled off, the day's name shows in the middle. */}
       <div
         className={clsx(
-          "@container sticky top-[calc(var(--header-row,3.5rem)+env(safe-area-inset-top)+var(--dev-bar-h,0px))] z-20 -mx-4 mb-4 flex items-center gap-2 bg-paper/90 px-4 py-2 backdrop-blur-md transition-[border-color] duration-(--motion-base) sm:-mx-6 sm:px-6 lg:top-[var(--dev-bar-h,0px)] lg:-mx-10 lg:px-10",
+          "@container sticky top-[calc(var(--header-row,3.5rem)+env(safe-area-inset-top)+var(--dev-bar-h,0px))] z-20 -mx-4 mb-4 flex items-center gap-2 bg-paper px-4 py-2 transition-[border-color] duration-(--motion-base) sm:-mx-6 sm:px-6 lg:top-[var(--dev-bar-h,0px)] lg:-mx-10 lg:px-10",
           "border-b",
           stuck ? "border-line" : "border-transparent",
         )}
@@ -464,6 +468,7 @@ export default function DayPage() {
                   type="button"
                   onClick={() => {
                     if (!editing) track("day.edit_open");
+                    hold();
                     setEditing((x) => !x);
                   }}
                   aria-pressed={editing}
@@ -589,7 +594,10 @@ export default function DayPage() {
               )}
             </div>
             {/* The top one is off the screen on a long day. */}
-            <button type="button" onClick={() => setEditing(false)} className="btn btn-secondary mt-3 min-h-11 w-full sm:w-auto">
+            <button type="button" onClick={() => {
+                hold();
+                setEditing(false);
+              }} className="btn btn-secondary mt-3 min-h-11 w-full sm:w-auto">
               <Check size={14} aria-hidden /> {t.itinerary.edits.done}
             </button>
           </div>
@@ -726,6 +734,7 @@ function DayNav({ prev, next, compact = false }: { prev?: string; next?: string;
 function BookAhead({ items, today }: { items: BookItem[]; today: string }) {
   const people = usePeople();
   const [target, setTarget] = useState<BookItem | null>(null);
+  const road = useOnTheRoad();
   return (
     <>
       <ul className="divide-y divide-line">
@@ -741,6 +750,8 @@ function BookAhead({ items, today }: { items: BookItem[]; today: string }) {
                 <p className="mt-0.5 text-xs text-ink-3">
                   {opensLater ? (
                     <span className="text-ink-2">{t.itinerary.day.opens(fmtDate(b.booking_opens), relDays(b.booking_opens!, today))}</span>
+                  ) : road ? (
+                    <span>{t.itinerary.day.notBooked}</span>
                   ) : b.book_by ? (
                     <span className={overdue ? "font-medium text-accent" : "text-ink-2"}>
                       {t.itinerary.day.bookBy(fmtDate(b.book_by), relDays(b.book_by, today))}

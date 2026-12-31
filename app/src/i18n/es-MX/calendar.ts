@@ -8,6 +8,10 @@ export const calendar: typeof en = {
   gridLabel: (range: string) => `Calendario, ${range}`,
   zoneNote: (trip: string, chosen: string) => `Las horas van en formato de 24 horas. Lo del plan está en la hora local del viaje${trip ? ` (${trip})` : ""}. Los vuelos se muestran en la hora de ${chosen}.`,
   zoneLabel: "Mostrar los vuelos en",
+  /** On the selector itself, before the zone it shows: "Flights: WET". */
+  zoneShown: "Vuelos",
+  /** Over the hours: the plan is on the place's own clock, whatever zone the flights are shown in. */
+  localTime: "Hora local",
   zoneDevice: (zone: string) => `Este dispositivo: ${zone}`,
   zoneGroupTrip: "Zonas de este viaje",
   zoneGroupAll: "Todas las zonas",

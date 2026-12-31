@@ -5,6 +5,7 @@
  *   2. Topic tiles in a fixed order, each with one status line (the same tiles as Explore and Trip)
  *   3. Save for offline, folded to one row until the week before we fly
  */
+import { useOnTheRoad } from "@/lib/on-the-road";
 import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
 import { CloudDownload, Sparkles } from "lucide-react";
@@ -20,7 +21,7 @@ import { OfflineCard } from "@/components/prepare/OfflineCard";
 import { BeforeTripList } from "@/components/BeforeTripList";
 import { RoleEmptyState } from "@/components/RoleEmptyState";
 import { SectionTitle } from "@/components/PageHeader";
-import { useBeforeTrip } from "@/lib/before-trip";
+import { onTheRoad, useBeforeTrip } from "@/lib/before-trip";
 import { TOPIC_ICON, topicLabel } from "@/components/prepare/topics";
 import { DEPARTURE, isTaskDone, usePrep, type Prep } from "@/components/prepare/usePrep";
 import { daysBetween, fmtDate, fmtDay, timeAgo } from "@/lib/dates";
@@ -74,7 +75,27 @@ function BeforeWeGo({ prep }: { prep: Prep }) {
   const { rows, ready } = useBeforeTrip();
   const p = t.prepare;
   const clear = useSwitch("clear-pages");
+  const road = useOnTheRoad();
   if (!prep.people.isTraveler && prep.me) return null;
+  // On the trip nothing counts down to leaving, and nothing is late: what can still be done, then what was left from before, closed.
+  if (road && prep.me) {
+    const { ahead, before } = onTheRoad(rows, DEPARTURE, prep.today);
+    return (
+      <>
+        {ahead.length > 0 && (
+          <section aria-labelledby="before-we-go" className="grid gap-3">
+            <SectionTitle id="before-we-go">{p.stillLeft}</SectionTitle>
+            <BeforeTripList rows={ahead} prep={prep} label={p.stillLeft} cap={FIRST_LEFT} unfold />
+          </section>
+        )}
+        {before.length > 0 && (
+          <Disclosure title={p.beforeTrip} count={before.length} variant="card">
+            <BeforeTripList rows={before} prep={prep} label={p.beforeTrip} plain />
+          </Disclosure>
+        )}
+      </>
+    );
+  }
   return (
     <section aria-labelledby="before-we-go" className="grid gap-3">
       <SectionTitle id="before-we-go" aside={rows.length > 0 ? p.leftBefore(rows.length, fmtDay(DEPARTURE)) : undefined}>
@@ -117,7 +138,8 @@ function Progress({ prep }: { prep: Prep }) {
 
 const TONE: Record<TopicStatus["tone"], string> = { late: "font-semibold text-ink", now: "text-highlight", wait: "text-ink-3", ok: "text-positive", none: "text-ink-3" };
 
-function statusText(s: TopicStatus): string | undefined {
+function statusText(s: TopicStatus, road = false): string | undefined {
+  if (s.tone === "late" && road) return t.prepare.tile.toDo(s.count!);
   if (s.tone === "late") return t.prepare.tile.overdue(s.count!);
   if (s.tone === "now") return t.prepare.tile.toDo(s.count!);
   if (s.tone === "wait") return t.prepare.tile.opens(fmtDate(s.date));
@@ -130,9 +152,13 @@ function Topics({ prep }: { prep: Prep }) {
   const packingPage = guides.find((g) => g.topic === "packing");
   // A task that names plan items is those items' booking rows in "Before we go" (lib/before-trip.ts): its tile counts them
   // as "to book", the same rows, never as tasks "to do".
-  const { rows } = useBeforeTrip();
+  const all = useBeforeTrip().rows;
+  const road = useOnTheRoad();
+  // On the trip only what can still be booked counts, as in the list above and on Bookings.
+  const rows = road ? onTheRoad(all, DEPARTURE, today).ahead : all;
+  const gone = road ? new Set(all.filter((r) => r.kind === "booking" && !rows.includes(r)).map((r) => r.id)) : undefined;
   const bookings = new Map(rows.filter((r) => r.kind === "booking").map((r) => [r.id, r]));
-  const namesBooking = (x: PrepTask) => (x.items ?? []).some((id) => bookings.has(id));
+  const namesBooking = (x: PrepTask) => (x.items ?? []).some((id) => bookings.has(id) || gone?.has(id));
   const tiles = TOPICS.map((topic) => {
     const guide = guides.find((g) => g.topic === topic.id);
     const own = myTasks.filter((x) => x.topic === topic.id);
@@ -141,10 +167,11 @@ function Topics({ prep }: { prep: Prep }) {
       (x) => isDone(x),
       today,
     );
-    let text = statusText(status);
+    let text = statusText(status, road);
+    if (road && status.tone === "late") status = { ...status, tone: "now" };
     const toBook = [...new Set(own.filter((x) => !isDone(x) && isOpen(x, today)).flatMap((x) => (x.items ?? []).filter((id) => bookings.has(id))))];
     if (toBook.length) {
-      const late = toBook.some((id) => (bookings.get(id)?.late ?? 0) > 0);
+      const late = !road && toBook.some((id) => (bookings.get(id)?.late ?? 0) > 0);
       text = [status.tone === "late" || status.tone === "now" ? text : undefined, t.prepare.tile.toBook(toBook.length)].filter(Boolean).join(" · ");
       if (status.tone !== "late") status = late ? { tone: "late", count: toBook.length } : { tone: "now", count: toBook.length };
     }

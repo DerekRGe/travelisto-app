@@ -334,12 +334,32 @@ const hash = (s: string) => {
 };
 
 /**
+ * The roster's colours: each person's own (from their id), or the next free one when someone else on the trip has it, so no two people
+ * look alike until there are more of them than colours. In the order of their ids, so a rename or a new order of names changes nothing.
+ */
+let given: { for: ReturnType<typeof roster>; tones: Map<string, string> } | undefined;
+function rosterTones(): Map<string, string> {
+  const people = roster();
+  if (given?.for === people) return given.tones;
+  const tones = new Map<string, string>();
+  const taken = new Set<number>();
+  for (const key of people.map((p) => p.id ?? p.name).sort()) {
+    let n = hash(key) % TONES.length;
+    if (taken.size < TONES.length) while (taken.has(n)) n = (n + 1) % TONES.length;
+    taken.add(n);
+    tones.set(key, TONES[n]);
+  }
+  given = { for: people, tones };
+  return tones;
+}
+
+/**
  * A stable soft colour per traveler (avatars, vote chips), from the person's ACCOUNT ID, so a rename does not change it. Pass the id when
  * you have it; with only a name, the id is looked up on the roster (and someone not on it gets a neutral grey).
  */
 export function travelerTone(nameOrId: string, id?: string | null): string {
   const key = id ?? roster().find((p) => p.id === nameOrId || p.name === nameOrId)?.id ?? roster().find((p) => p.name === nameOrId)?.name;
-  return key ? TONES[hash(key) % TONES.length] : "var(--ink-3)";
+  return key ? (rosterTones().get(key) ?? TONES[hash(key) % TONES.length]) : "var(--ink-3)";
 }
 
 /** The same colour as a fill under on-accent text (avatars). */

@@ -120,6 +120,8 @@ export const money = {
     tabs: "Bookings",
     toBook: "To book",
     doNow: "Do now",
+    /** On the trip, closed: never booked, and its day has passed. */
+    dayGone: "Their day has passed",
     otherPlaces: "Other",
     freeCancelTill: (date: string) => `Free cancel till ${date}`,
     /** Banner: "Free cancellation ends today: AC29 Testport → Faraway" */
@@ -335,6 +337,8 @@ export const money = {
     targetEach: "Our target, each",
     expectedGroup: "Expected, for the whole group",
     paidSoFar: "Paid so far",
+    /** Under it, in another currency than the trip's: why Spend shows a slightly different figure for the same money. */
+    paidToday: "At today's rate. Spend uses the rate on each day.",
     paidSub: (n: number): string => `${n} ${n === 1 ? "payment" : "payments"}, for the whole group`,
     /** Booked at a known price, not paid yet (hotels paid at check-in) */
     toPayRow: (n: number): string => `Booked, still to pay (${n})`,

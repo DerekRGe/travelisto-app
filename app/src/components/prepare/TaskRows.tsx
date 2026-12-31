@@ -5,6 +5,7 @@
  *   <TaskRows tasks={open} prep={prep} showTopic />                // All tasks
  *   <TaskRows tasks={next3} prep={prep} leaveOnTick showTopic />   // the hub: a ticked row slides out
  */
+import { useOnTheRoad } from "@/lib/on-the-road";
 import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
 import { Check, ChevronRight } from "lucide-react";
@@ -142,7 +143,10 @@ function Row({
   // Booked in the app: done for everyone, so there is nothing to tick and no one to list.
   const auto = prep.isBooked(task);
   // A booked task has no deadline left to show ("3 days overdue" beside "Booked" reads as a problem).
-  const due = auto ? undefined : dueLabel(task, today);
+  // Once the trip has started a date that has gone is not said again.
+  const road = useOnTheRoad();
+  const dated = auto ? undefined : dueLabel(task, today);
+  const due = road && dated?.late ? undefined : dated;
   const others = auto ? [] : prep.finishedBy(task).filter((u) => everyone || u !== me);
   const plan = prep.itemsOf(task);
   const bookedCount = plan.filter((x) => x.booked).length;

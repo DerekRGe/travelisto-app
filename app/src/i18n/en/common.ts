@@ -119,6 +119,8 @@ export const common = {
     chosen: "Chosen",
     toDo: "To do",
     toBook: "To book",
+    /** The same once the trip has started: a fact, not a deadline. */
+    notBooked: "Not booked yet",
     /** Someone is on it: "Alex is booking" */
     booking: (name: string) => `${name} is booking`,
     youBooking: "You're booking",

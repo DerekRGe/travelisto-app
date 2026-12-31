@@ -1,5 +1,5 @@
 /**
- * "Didn't go" on a stop (roadmap E.5, switch `day-in-place`): a small dialog asks "Did you go somewhere else?", yes or no.
+ * "Didn't go" on a stop (roadmap E.5, switch `day-in-place`): a small dialog asks what happened: "We went somewhere else" or "Just skip it".
  *
  *   const [didntGo, question] = useDidntGo(date);   // any "Didn't go" (or, without the switch, Skip) button; draw `question` beside it
  *   const undo = useUndoDidntGo();                  // takes the whole answer back, whenever
@@ -89,8 +89,8 @@ const NEAR_KM = 5;
 const NEAR_ROWS = 4;
 
 /**
- * "Did you go somewhere else?" (the maintainer, 2026-12-31: a yes or a no, and only a yes asks more). No marks the stop. Yes asks where:
- * that place takes the stop's time and is marked Went; the stop itself stays, crossed out. One Undo puts both back.
+ * "Didn't go to <stop>", with two buttons that each say what happens (the maintainer, 2026-12-31). "Just skip it" marks the stop. "We went
+ * somewhere else" asks where: that place takes the stop's time and is marked Went; the stop itself stays, crossed out. One Undo puts both back.
  */
 function InsteadDialog({ stop, date, onNo, onClose }: { stop: MissedStop; date: string; onNo: () => void; onClose: () => void }) {
   const change = useDayChange();
@@ -129,11 +129,10 @@ function InsteadDialog({ stop, date, onNo, onClose }: { stop: MissedStop; date: 
   };
   if (!where)
     return (
-      <Dialog open onClose={onClose} title={w().insteadTitle}>
-        <p className="text-copy text-ink-2">{w().insteadOf(stop.name)}</p>
-        <div className="mt-4 grid grid-cols-2 gap-3">
+      <Dialog open onClose={onClose} title={w().insteadTitle(stop.name)}>
+        <div className="grid gap-2.5 pb-1">
           <button type="button" className="btn btn-secondary min-h-12" onClick={() => setWhere(true)}>
-            {w().yes}
+            {w().insteadYes}
           </button>
           <button
             type="button"
@@ -143,7 +142,7 @@ function InsteadDialog({ stop, date, onNo, onClose }: { stop: MissedStop; date: 
               onClose();
             }}
           >
-            {w().no}
+            {w().insteadNo}
           </button>
         </div>
       </Dialog>
@@ -174,7 +173,7 @@ function InsteadDialog({ stop, date, onNo, onClose }: { stop: MissedStop; date: 
       >
         <label className="block text-sm font-medium text-ink">
           {w().insteadName}
-          {/* biome-ignore lint/a11y/noAutofocus: opened by "Yes", which asks for exactly this */}
+          {/* biome-ignore lint/a11y/noAutofocus: opened by "We went somewhere else", which asks for exactly this */}
           <input className="field mt-1.5 min-h-11" value={name} maxLength={120} autoFocus autoComplete="off" onChange={(x) => setName(x.target.value)} />
         </label>
         {near.length > 0 && !name.trim() && (

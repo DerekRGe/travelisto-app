@@ -124,6 +124,8 @@ export interface WriteDef<A, R> {
   usageNames?: readonly string[];
   /** What it changes, for ordering behind a parked write (default: the args' id-like field). */
   entity?: (args: A) => string | undefined;
+  /** What its toast is about ("stop:<key>"): the next toast about the same thing takes its place (lib/toast.ts). */
+  toastAbout?: (args: A) => string | undefined;
   /** An add showing a temp row: its temp id, replaced by the server's `result.id` in later queued writes. */
   creates?: (args: A) => string | undefined;
   /**
@@ -725,7 +727,8 @@ export function useWriteQueue({
         const message = kept ? (text.queued ?? t.people.queuedWrite) : text.sent;
         // Undo only when it can do something: there is a write to send back, or this one is still waiting here to be dropped.
         const action = inverse || connectionRef.current !== "online" ? { label: t.common.undo, onClick: undo } : undefined;
-        if (opts.toastAlso) toast({ message, tone: "success", action, also: opts.toastAlso });
+        const about = kind.def.toastAbout?.(args);
+        if (opts.toastAlso || about) toast({ message, tone: "success", action, also: opts.toastAlso, about });
         else toast.success(message, action);
       }
       if (connectionRef.current === "online") void flush();

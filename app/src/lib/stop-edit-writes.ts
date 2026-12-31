@@ -86,6 +86,8 @@ export const dayChangeWrite = defineWrite<DayChange, { edits: StopEdit[]; marks:
     const e = a.edits?.[0];
     return e ? (e.action === "add" ? addedStopKey(e) : (e.stop_key ?? `${e.date}:${e.action}`)) : (a.undo?.[0] ?? a.redo?.[0]?.id ?? a.marks?.[0]?.stop_key);
   },
+  // "Didn't go" and its answer are about the stop that was marked, like the plain mark (lib/people-writes.ts).
+  toastAbout: (a) => (a.marks?.[0] ? `stop:${a.marks[0].stop_key}` : undefined),
   usageNames: ["day.change"],
   usage: (a) => ({ name: "day.change", detail: a.edits?.length ? (a.marks?.length ? "instead" : "edit") : a.undo?.length ? "undo" : "put-back" }),
   settle: (st, a, r, { user }) => withMarks(r.edits.reduce((s, row) => (row.reverted_at ? without(s, row.id) : withRow(s, row)), st), r.marks ?? a.marks ?? [], user),

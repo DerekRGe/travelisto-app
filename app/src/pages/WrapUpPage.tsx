@@ -5,6 +5,9 @@
  * It isn't a tab or a tile: Home's card (components/home/WrapUpCard.tsx) and the 18:00 notification lead here.
  * `?date=` finishes an earlier trip day ("Finish yesterday").
  */
+import { cityName, useCities, useItemIndex } from "@/lib/items";
+import { useContent } from "@/lib/content";
+import { DayPostmark } from "@/components/DayPostmark";
 import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
 import { ArrowLeft, Check, Plus, SkipForward, Undo2 } from "lucide-react";
@@ -20,7 +23,7 @@ import { openPayDialog } from "@/components/bookings/PayDueDialog";
 import { fmtDue } from "@/lib/to-pay";
 import { t } from "@/i18n";
 import { useNow, useToday } from "@/lib/clock";
-import { fmtDay } from "@/lib/dates";
+import { dayNumber, fmtDate, fmtDay } from "@/lib/dates";
 import { tripMinutes } from "@/lib/now-next";
 import { useStopMinutes } from "@/lib/stop-clock";
 import { usePeople } from "@/lib/people";
@@ -34,6 +37,7 @@ type Stop = Day["stops"][number];
 
 export default function WrapUpPage() {
   const people = usePeople();
+  const clear = useSwitch("clear-pages");
   const today = useToday();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -63,6 +67,8 @@ export default function WrapUpPage() {
   const done = Object.values(complete).filter(Boolean).length;
   const all = done === 3;
   const home = t.shell.nav.home.label;
+  // The stamp comes down once, when the last step is finished here; a day that was already wrapped up shows it in place.
+  const [wasDone] = useState(all);
 
   // Wrapped up: remembered for this person and day, so Home stops offering it.
   useEffect(() => {
@@ -88,6 +94,7 @@ export default function WrapUpPage() {
     return (
       <div className="mx-auto max-w-xl" data-testid="wrap-up-done">
         {back}
+        {clear && <DayStamp date={date} went={needs.went} lands={!wasDone} />}
         <h1 className="font-display text-display font-medium text-ink">{w.allDone}</h1>
         <p className="mt-3 flex items-center gap-2 text-copy text-ink-2" role="status">
           <Check size={18} className="text-positive" aria-hidden /> {w.allDoneBody}
@@ -170,6 +177,24 @@ export default function WrapUpPage() {
       >
         {w.skipTonight}
       </button>
+    </div>
+  );
+}
+
+/** The day's postmark over the line between the places we went to. */
+function DayStamp({ date, went, lands }: { date: string; went: readonly PlannedStop<Stop>[]; lands: boolean }) {
+  const { data } = useContent();
+  const cities = useCities();
+  const index = useItemIndex();
+  const day = data?.days.find((d) => d.date === date);
+  const place = day?.city && day.city !== "transit" ? cityName(cities, day.city).en : undefined;
+  const points = went.flatMap((v) => {
+    const at = v.stop.ref ? index.get(v.stop.ref) : undefined;
+    return at?.lat != null && at.lng != null ? [{ lat: at.lat, lng: at.lng }] : [];
+  });
+  return (
+    <div className="mt-2 mb-5">
+      <DayPostmark day={t.common.dates.dayN(dayNumber(date))} place={place} date={fmtDate(date)} points={points} lands={lands} />
     </div>
   );
 }
