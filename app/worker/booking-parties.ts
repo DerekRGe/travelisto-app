@@ -6,6 +6,7 @@
  * The one resolver of the expected party is `expectedParty` (src/shared/booked.ts): the app's Bookings page and report form use it, and so
  * does triage here, where a forwarded confirmation is checked against it (`settleEmailCoverage`).
  */
+import { type Read, readOne } from "./reads";
 import { z } from "zod";
 import type { BookingParty } from "../src/shared/api";
 import { expectedParty } from "../src/shared/booked";
@@ -24,14 +25,11 @@ const partyBody = z.object({ item_id: targetId, traveler_ids: z.array(z.string()
 const rowOut = (r: { item_id: string; traveler_ids: string; set_by_id: string; set_at: string }): BookingParty => ({ ...r, traveler_ids: storedPeople(r.traveler_ids) });
 
 /** Every saved party, oldest first. */
-export async function partyRows(db: D1Database): Promise<BookingParty[]> {
-  return (await all<{ item_id: string; traveler_ids: string; set_by_id: string; set_at: string }>(db, "SELECT item_id,traveler_ids,set_by_id,set_at FROM booking_parties ORDER BY set_at ASC")).map(rowOut);
-}
-
-/** For /api/state. */
-export async function partyState(db: D1Database): Promise<{ booking_parties: BookingParty[] }> {
-  return { booking_parties: await partyRows(db) };
-}
+export const partyRead = (db: D1Database): Read<{ booking_parties: BookingParty[] }> => ({
+  stmts: [db.prepare("SELECT item_id,traveler_ids,set_by_id,set_at FROM booking_parties ORDER BY set_at ASC")],
+  out: ([rows]) => ({ booking_parties: (rows as unknown as Parameters<typeof rowOut>[0][]).map(rowOut) }),
+});
+export const partyRows = async (db: D1Database): Promise<BookingParty[]> => (await readOne(db, partyRead(db))).booking_parties;
 
 /** The saved party's current travelers, in roster order. An empty result falls back to the item's default. */
 export function activeSavedParty(intended: readonly string[], everyone: readonly string[]): string[] {

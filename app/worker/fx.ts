@@ -1,4 +1,5 @@
 /** Exchange rates (migrations 0006 and 0085) and GET /api/fx. */
+import { type Read } from "./reads";
 import type { FxRates } from "../src/shared/api";
 import { fromEcb, lockFx } from "../src/shared/fx";
 import { all, type Row } from "./db";
@@ -227,10 +228,10 @@ export async function ecbCurrencies(t = Date.now()): Promise<string[] | null> {
 }
 
 /** The newest stored day's rates for the trip's own currency, or null when none is stored yet. A database failure throws. */
-export async function latestFx(db: D1Database): Promise<FxRates | null> {
-  const row = await db.prepare(`SELECT * FROM fx_days WHERE ${THIS_BASE} ORDER BY date DESC LIMIT 1`).bind(tripSettings().money.localCurrency).first<Row>();
-  return row ? fxOut(row) : null;
-}
+export const latestFxRead = (db: D1Database): Read<FxRates | null> => ({
+  stmts: [db.prepare(`SELECT * FROM fx_days WHERE ${THIS_BASE} ORDER BY date DESC LIMIT 1`).bind(tripSettings().money.localCurrency)],
+  out: ([rows]) => (rows[0] ? fxOut(rows[0]) : null),
+});
 
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 /** The earliest day the rate source has (the ECB's first reference rates, 1999). */

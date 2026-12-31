@@ -9,6 +9,7 @@
  * (worker/proposals.ts, worker/notify-triggers.ts) and the stop-edit window (worker/stop-edits.ts). A change is
  * audited in change_events (entity `group_rules`, the rules as they were before) with who made it.
  */
+import { emptyOn, type Read, readOne } from "./reads";
 import { z } from "zod";
 import { AFTER_TRIP_RULES, defaultGroupRules, GROUP_RULES_KEY, type GroupRules, parseGroupRules, PROPOSAL_RULES, STOP_EDIT_SCOPES } from "../src/shared/group-rules";
 import { isAdmin } from "./auth";
@@ -31,15 +32,12 @@ export function readGroupRules(db: D1Database): Promise<GroupRules> {
   return p;
 }
 
-async function loadGroupRules(db: D1Database): Promise<GroupRules> {
-  try {
-    const row = await db.prepare("SELECT value FROM meta WHERE key=?").bind(GROUP_RULES_KEY).first<{ value: string }>();
-    return row ? withEditor(parseGroupRules(JSON.parse(row.value))) : { ...defaultGroupRules() };
-  } catch (e) {
-    log.warn("db.read_degraded", { part: "meta" }, { err: e });
-    return { ...defaultGroupRules() };
-  }
-}
+export const groupRulesRead = (db: D1Database): Read<GroupRules> => ({
+  stmts: [db.prepare("SELECT value FROM meta WHERE key=?").bind(GROUP_RULES_KEY)],
+  out: ([[row]]) => (row ? withEditor(parseGroupRules(JSON.parse(String(row.value)))) : { ...defaultGroupRules() }),
+  failed: (e) => emptyOn("meta", { ...defaultGroupRules() })(e),
+});
+const loadGroupRules = (db: D1Database): Promise<GroupRules> => readOne(db, groupRulesRead(db));
 
 /**
  * Who last changed the rules, by name: the stored value is the account id (`updated_by_id`). Rules saved before accounts hold the name

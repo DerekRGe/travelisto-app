@@ -11,7 +11,6 @@ import { FIXTURE_ROOT } from "../../scripts/content-root";
 import type { ExploreAdded } from "../../src/shared/explore-added";
 import type { PlanSource } from "../../src/shared/plan/source";
 import { createHarness, type Harness } from "../test-harness";
-import { exploreAddedState } from "./explore-added";
 
 let h: Harness;
 const fixture: PlanSource = readPlanFolder(FIXTURE_ROOT);
@@ -287,33 +286,13 @@ describe("an id used again is another option: a Quick Add line speaks only for t
 });
 
 describe("/api/state reads the options and the publish time together", () => {
-  it("one batch gives both, so a publish cannot fall between them; the state serves that pair", async () => {
+  it("the state serves the list and the publish time as a pair, and a publish moves both", async () => {
     expect((await add()).status).toBe(201);
-    // A database that counts how it is read: `batch` is one snapshot, a statement run by itself is another.
-    const calls = { batch: 0, alone: 0 };
-    const real = h.tripDb;
-    const counted = {
-      prepare: (sql: string) => {
-        const st = real.prepare(sql);
-        return new Proxy(st, {
-          get(t, p) {
-            if (p === "all" || p === "first" || p === "run" || p === "raw") calls.alone++;
-            const f = Reflect.get(t, p) as unknown;
-            return typeof f === "function" ? (f as (...a: unknown[]) => unknown).bind(t) : f;
-          },
-        });
-      },
-      batch: (statements: D1PreparedStatement[]) => {
-        calls.batch++;
-        return real.batch(statements);
-      },
-    } as unknown as D1Database;
-    const read = await exploreAddedState(counted);
-    expect(calls).toEqual({ batch: 1, alone: 0 });
     const publishedAt = (await h.tripDb.prepare("SELECT published_at FROM plan_versions ORDER BY version DESC LIMIT 1").first<{ published_at: string }>())!.published_at;
-    expect(read.plan_published_at).toBe(publishedAt);
-    expect(read.explore_added.map((e) => e.id)).toEqual(["corner-noodles"]);
-    expect((await h.call("GET", "/api/state", undefined, ALEX)).json.plan_published_at).toBe(publishedAt);
+    // That the answer is one batch, so one snapshot, is held by worker/d1-load.test.ts (GET /api/state).
+    const before = (await h.call("GET", "/api/state", undefined, ALEX)).json;
+    expect(before.explore_added.map((e: { id: string }) => e.id)).toEqual(["corner-noodles"]);
+    expect(before.plan_published_at).toBe(publishedAt);
     // After a publish both move together: the option is the plan's, and the time says to read the plan again.
     expect((await h.call("POST", "/api/plan/publish", {}, ALEX)).status).toBe(200);
     const after = (await h.call("GET", "/api/state", undefined, ALEX)).json;

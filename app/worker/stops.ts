@@ -5,6 +5,7 @@
  * members, who see both only as their plan changing (worker/assets.ts). A new order marks triage dirty, so the
  * routine writes it into the day file with fresh times and directions (triage-backlog, step 3f).
  */
+import { emptyOn, type Read, readOne } from "./reads";
 import { z } from "zod";
 import type { StopOutcome } from "../src/shared/api";
 import { MAX_ORDERED_STOPS, type StopOrder } from "../src/shared/stop-order";
@@ -62,11 +63,12 @@ export const appliedOrdersBody = z
   .max(60);
 
 /** Orders still worth sending: not yet in a day file, or written there in the last two days (until the deploy that has them is everywhere). */
-async function liveOrders(db: D1Database, where = "applied_at IS NULL OR applied_at > ?"): Promise<StopOrder[]> {
+function liveOrderStmt(db: D1Database, where = "applied_at IS NULL OR applied_at > ?"): D1PreparedStatement {
   const since = new Date(Date.now() - 2 * 86_400_000).toISOString();
-  const rows = await all<Row>(db, `SELECT date,stop_keys,set_by_id,set_at,applied_at FROM stop_orders WHERE ${where} ORDER BY date ASC`, ...(where.includes("?") ? [since] : []));
-  return rows.map((r) => ({ ...(named(r, { set_by_id: "set_by" }) as unknown as StopOrder), stop_keys: JSON.parse(String(r.stop_keys)) as string[] }));
+  return db.prepare(`SELECT date,stop_keys,set_by_id,set_at,applied_at FROM stop_orders WHERE ${where} ORDER BY date ASC`).bind(...(where.includes("?") ? [since] : []));
 }
+const orderOut = (r: Row): StopOrder => ({ ...(named(r, { set_by_id: "set_by" }) as unknown as StopOrder), stop_keys: JSON.parse(String(r.stop_keys)) as string[] });
+const liveOrders = async (db: D1Database, where?: string): Promise<StopOrder[]> => (await liveOrderStmt(db, where).all<Row>()).results.map(orderOut);
 
 /** For /api/triage/pending: orders triage hasn't written into the day files yet. */
 export const pendingStopOrders = (db: D1Database) => liveOrders(db, "applied_at IS NULL");
@@ -85,25 +87,19 @@ export function appliedOrderStmts(db: D1Database, applied: z.infer<typeof applie
 }
 
 /** For /api/state. Fails soft, so a preview ahead of migration 0030 still loads. */
-export async function stopOrderState(db: D1Database): Promise<{ stop_orders: StopOrder[] }> {
-  try {
-    return { stop_orders: await liveOrders(db) };
-  } catch (e) {
-    log.warn("db.read_degraded", { part: "stop_orders" }, { err: e });
-    return { stop_orders: [] };
-  }
-}
+export const stopOrderRead = (db: D1Database): Read<{ stop_orders: StopOrder[] }> => ({
+  stmts: [liveOrderStmt(db)],
+  out: ([rows]) => ({ stop_orders: rows.map(orderOut) }),
+  failed: emptyOn("stop_orders", { stop_orders: [] }),
+});
 
 /** For /api/state. Fails soft, so a preview ahead of migration 0029 still loads. */
-export async function stopOutcomeState(db: D1Database): Promise<{ stop_outcomes: StopOutcome[] }> {
-  try {
-    const rows = await all<Row>(db, "SELECT stop_key,outcome,set_by_id,set_at FROM stop_outcomes ORDER BY set_at ASC");
-    return { stop_outcomes: namedRows(rows, { set_by_id: "set_by" }) as unknown as StopOutcome[] };
-  } catch (e) {
-    log.warn("db.read_degraded", { part: "stop_outcomes" }, { err: e });
-    return { stop_outcomes: [] };
-  }
-}
+export const stopOutcomeRead = (db: D1Database): Read<{ stop_outcomes: StopOutcome[] }> => ({
+  stmts: [db.prepare("SELECT stop_key,outcome,set_by_id,set_at FROM stop_outcomes ORDER BY set_at ASC")],
+  out: ([rows]) => ({ stop_outcomes: namedRows(rows, { set_by_id: "set_by" }) as unknown as StopOutcome[] }),
+  failed: emptyOn("stop_outcomes", { stop_outcomes: [] }),
+});
+export const stopOutcomeState = (db: D1Database) => readOne(db, stopOutcomeRead(db));
 
 /** Stops marked Went (optional ones family may see) and Skipped (stops family no longer see). Throws on a database fault. */
 export async function stopKeysByOutcome(db: D1Database): Promise<{ done: Set<string>; skipped: Set<string> }> {

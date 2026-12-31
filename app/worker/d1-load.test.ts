@@ -116,7 +116,9 @@ beforeEach(async () => {
 describe("D1 load", () => {
   it("GET /api/state", async () => {
     const r = await measure("GET /api/state", () => h.call("GET", "/api/state", undefined, { as: "blair@example.com" }));
-    expect(sumTrips(r)).toBeLessThanOrEqual(40);
+    // One call for everything the answer needs from the trip's database, so one snapshot too (worker/reads.ts). A new list joins that call.
+    expect(r.tripRoundtrips).toBe(1);
+    expect(r.roundtrips).toBeLessThanOrEqual(7);
   });
 
   it("GET /api/me, a vote, a spend and a page of the plan: what the common requests cost", async () => {
@@ -125,10 +127,11 @@ describe("D1 load", () => {
     const vote = await measure("PUT /api/votes/h-1", () => h.call("PUT", "/api/votes/h-1", { value: 1 }, as));
     const spend = await measure("PUT /api/expenses/:id", () => h.call("PUT", "/api/expenses/ex-load0001", { kind: "expense", paid_by: "Alex", amount: 10, currency: "EUR", description: "Lunch", category: "food", date: "2027-02-10", split: ["Alex"] }, { as: "alex@example.com" }));
     const page = await measure("GET /content/family.json", () => h.call("GET", "/content/family.json", undefined, as));
-    // 7, not 6, for a person with no language of their own in this trip: one more small read, of the language kept on the account (account_prefs, roadmap U.2).
-    // 8, not 7, while a feature switch still waits for its release (worker/switches.ts `earlySwitches`: the trips' early switches are one more read; it goes when none is waiting).
+    // One of them reads the language kept on the account (account_prefs, roadmap U.2), beside the trip's own.
+    // One more while a feature switch still waits for its release (worker/switches.ts `earlySwitches`: the trips' early switches are one more read; it goes when none is waiting).
     const waiting = Object.values(SWITCHES).some((d) => !releasedFor(d));
-    expect(sumTrips(me)).toBeLessThanOrEqual(waiting ? 8 : 7);
+    expect(me.tripRoundtrips).toBe(1);
+    expect(sumTrips(me)).toBeLessThanOrEqual(waiting ? 6 : 5);
     // 7, not 6: a request that looks a plan id up (a vote's target, the plan file) first reads which plan version is published, one small read per request (worker/plan/published.ts).
     expect(sumTrips(vote)).toBeLessThanOrEqual(7);
     expect(sumTrips(spend)).toBeLessThanOrEqual(12);

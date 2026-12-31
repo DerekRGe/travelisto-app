@@ -5,6 +5,7 @@
  * line of `plan_changes` for that row with no version. A publish puts it in the plan everyone reads, followers included, and it leaves
  * this list. Only an `uploaded` record is served this way: no other unpublished edit is.
  */
+import { emptyOn, type Read } from "../reads";
 import type { PhotoUpload } from "../../src/shared/api";
 import { ImageRow } from "../../src/shared/schema";
 
@@ -13,8 +14,13 @@ const LINES = `SELECT i.item_id, i.data FROM plan_images i
     AND EXISTS (SELECT 1 FROM plan_changes c WHERE c.tbl = 'plan_images' AND c.row_id = i.item_id AND c.version IS NULL)
   ORDER BY i.item_id`;
 
-export async function photoUploadState(db: D1Database): Promise<{ photo_uploads: PhotoUpload[] }> {
-  const rows = (await db.prepare(LINES).all<{ item_id: string; data: string }>()).results ?? [];
+export const photoUploadRead = (db: D1Database): Read<{ photo_uploads: PhotoUpload[] }> => ({
+  stmts: [db.prepare(LINES)],
+  out: ([rows]) => ({ photo_uploads: uploadsIn(rows as { item_id: string; data: string }[]) }),
+  failed: emptyOn("photo_uploads", { photo_uploads: [] }),
+});
+
+function uploadsIn(rows: { item_id: string; data: string }[]): PhotoUpload[] {
   const out: PhotoUpload[] = [];
   for (const r of rows) {
     let parsed: ReturnType<typeof ImageRow.safeParse>;
@@ -27,5 +33,5 @@ export async function photoUploadState(db: D1Database): Promise<{ photo_uploads:
     const { id, creator: _c, permission: _p, evidence: _e, checked_on: _d, ...photo } = parsed.data;
     out.push({ item_id: id, photo });
   }
-  return { photo_uploads: out };
+  return out;
 }

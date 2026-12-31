@@ -1,4 +1,5 @@
 /** Triage automation (docs/automation.md) and the /api/triage routes the routine uses. */
+import { type Read } from "./reads";
 import { z } from "zod";
 import { type Approval, type Attachment, BACKLOG_STATUSES, BACKLOG_TYPES, type BacklogItem, type Comment, type TriageStatus, type Vote } from "../src/shared/api";
 import { assistantOf, canWake, tripAssistant, wakeRequest } from "./assistant";
@@ -57,7 +58,7 @@ const parseLock = (v: string | null): Lock | null => {
 const lockLive = (l: Lock | null, t = Date.now()) => !!l && t - Date.parse(l.at) < LOCK_MS;
 
 /** This trip's booking address, null when email is not set up (or its token can't be read just now: the app then says nothing). */
-async function tripBookingAddress(env: Env): Promise<string | null> {
+export async function tripBookingAddress(env: Env): Promise<string | null> {
   const id = currentTripId();
   if (!id) return null;
   try {
@@ -71,26 +72,36 @@ async function tripBookingAddress(env: Env): Promise<string | null> {
 /** A trip made with the setup form waits for its first outline until the kickoff run marks it done; once its route sketches are with the owner it waits for their choice, not the run. */
 const kickoffWaiting = (setup: string | null, doneAt: string | null, stage: string | null) => !!setup && !doneAt && stage !== "research";
 
-export async function triageStatus(env: Env): Promise<TriageStatus> {
-  const assistant = tripAssistant(env);
-  const lock = parseLock(await getMeta(tripData(), "triage_lock"));
-  const [setup, kickoffDone, kickoffStage] = await Promise.all(["setup", "kickoff_done_at", "kickoff_stage"].map((k) => getMeta(tripData(), k)));
-  return {
-    // No outline is coming where no assistant runs, on this copy or this trip.
-    kickoff_waiting: !!assistant && kickoffWaiting(setup, kickoffDone, kickoffStage),
-    enabled: !!assistant && canWake(env),
-    assistant: assistant ?? undefined,
-    by_hand: !assistant,
-    // Whether the host has an assistant at all, so Settings can offer the trip's own switch for it (roadmap G.11).
-    assistant_offered: assistantOf(env.ASSISTANT) !== null,
-    scheduled: !!assistant && !canWake(env) && !!env.AGENT_TOKEN,
-    running: lockLive(lock),
-    last_started_at: (lockLive(lock) ? lock!.at : await getMeta(tripData(), "triage_started_at")) ?? null,
-    last_finished_at: await getMeta(tripData(), "triage_finished_at"),
-    bookings_email: await tripBookingAddress(env),
-    files_enabled: hasFiles(env),
-  };
-}
+const STATUS_KEYS = ["triage_lock", "setup", "kickoff_done_at", "kickoff_stage", "triage_started_at", "triage_finished_at"] as const;
+/** All of it but the booking address, which is in the shared database (`tripBookingAddress`). */
+export const triageStatusRead = (env: Env, db: D1Database): Read<Omit<TriageStatus, "bookings_email">> => ({
+  stmts: [db.prepare(`SELECT key,value FROM meta WHERE key IN (${STATUS_KEYS.map(() => "?").join(",")})`).bind(...STATUS_KEYS)],
+  out: ([rows]) => {
+    const meta = (k: (typeof STATUS_KEYS)[number]) => (rows.find((r) => r.key === k)?.value as string | undefined) ?? null;
+    const assistant = tripAssistant(env);
+    const lock = parseLock(meta("triage_lock"));
+    const [setup, kickoffDone, kickoffStage] = [meta("setup"), meta("kickoff_done_at"), meta("kickoff_stage")];
+    return {
+      // No outline is coming where no assistant runs, on this copy or this trip.
+      kickoff_waiting: !!assistant && kickoffWaiting(setup, kickoffDone, kickoffStage),
+      enabled: !!assistant && canWake(env),
+      assistant: assistant ?? undefined,
+      by_hand: !assistant,
+      // Whether the host has an assistant at all, so Settings can offer the trip's own switch for it (roadmap G.11).
+      assistant_offered: assistantOf(env.ASSISTANT) !== null,
+      scheduled: !!assistant && !canWake(env) && !!env.AGENT_TOKEN,
+      running: lockLive(lock),
+      last_started_at: (lockLive(lock) ? lock!.at : meta("triage_started_at")) ?? null,
+      last_finished_at: meta("triage_finished_at"),
+      files_enabled: hasFiles(env),
+    };
+  },
+  // A real fault, never read as "no lock, never synced" (as `getMeta`).
+  failed: (e) => {
+    log.error("db.read_failed", e, { part: "meta" });
+    throw e;
+  },
+});
 
 /** The routine's host, for the outbound log line (never the URL: it names the routine). */
 const fireHost = (url: string) => {
