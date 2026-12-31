@@ -12,6 +12,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { browserKeys } from "./push-test-utils";
+import { browser, lastCode } from "./test-browser";
 import { createHarness, type Harness } from "./test-harness";
 import { b64url } from "./webpush";
 import { releasedFor, SWITCHES } from "../src/shared/switches";
@@ -132,6 +133,26 @@ describe("D1 load", () => {
     expect(sumTrips(vote)).toBeLessThanOrEqual(7);
     expect(sumTrips(spend)).toBeLessThanOrEqual(12);
     expect(sumTrips(page)).toBeLessThanOrEqual(7);
+  });
+
+  it("GET /api/me with a real session cookie: what signing in adds to every request", async () => {
+    vi.mocked(globalThis.fetch).mockRestore();
+    const b = browser(h);
+    const at = { host: "trip.test", scheme: "http" as const };
+    expect((await b.call("POST", "/api/auth/email-otp/send-verification-otp", { email: "blair@example.com", type: "sign-in" }, at)).status).toBe(200);
+    expect((await b.call("POST", "/api/auth/sign-in/email-otp", { email: "blair@example.com", otp: lastCode(h.mail.all(), "blair@example.com") }, at)).status).toBe(200);
+    const dev = await measure("GET /api/me (dev header)", () => h.call("GET", "/api/me", undefined, { as: "blair@example.com" }));
+    const none = browser(h); // no cookie: this machine's default account answers, which must not be taken for the session
+    expect((await none.call("GET", "/api/me", undefined, at)).json.name).not.toBe("Blair");
+    let who: unknown;
+    const real = await measure("GET /api/me (session)", async () => {
+      who = (await b.call("GET", "/api/me", undefined, at)).json.name;
+    });
+    expect(who).toBe("Blair");
+    // The dev header finds the account in one statement; a session takes three: the session, its account, and whether the account is off.
+    // The library's own schema check would add about 120 (worker/auth-instance.ts, `validateSchema`).
+    expect(real.statements - dev.statements).toBeLessThanOrEqual(2);
+    expect(sumTrips(real) - sumTrips(dev)).toBeLessThanOrEqual(2);
   });
 
   it("GET /api/img/:name (a photo; 404 here, the same log path)", async () => {

@@ -135,6 +135,9 @@ export function createAuth(env: Env, req: Request, secret: string) {
     emailAndPassword: { enabled: false },
     session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
     advanced: {
+      // Off: the library compares its tables with the database once per instance, and an instance is built for every request here, so
+      // every signed-in request paid about 120 statements for it. The same comparison is made in worker/auth-schema.test.ts instead.
+      database: { validateSchema: false },
       useSecureCookies: pol.secure,
       crossSubDomainCookies: pol.domain ? { enabled: true, domain: pol.domain } : { enabled: false },
       defaultCookieAttributes: { sameSite: "lax", httpOnly: true, secure: pol.secure },
