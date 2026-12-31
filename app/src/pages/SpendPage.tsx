@@ -35,9 +35,7 @@
  * trip's own currency, which every lock carries, and the statement says why (lib/spend settleFigures). An entry with no amount in
  * any currency yet (saved offline before any rate arrived) makes Settle up "can't be worked out yet", never "all square".
  */
-import { iconOnly } from "@/components/ui/iconOnly";
-import { useHeaderSlot } from "@/lib/header-slot";
-import { createPortal } from "react-dom";
+import { HeaderAdd } from "@/components/HeaderAdd";
 import { useSwitch } from "@/lib/switches";
 import { ToPayList } from "@/components/bookings/ToPay";
 import clsx from "clsx";
@@ -334,7 +332,6 @@ export default function SpendPage() {
     }
   };
 
-  const slot = useHeaderSlot();
   const add = () => {
     setEditing(undefined);
     setPrefill(undefined);
@@ -571,13 +568,7 @@ export default function SpendPage() {
           (the capture button stays off this page: app/Shell NO_ADD_BUTTON), with its word, as buttons have (D.11). */}
       {clear ? (
         // In the header, where every other page has its "+": a button over the list covered the rows' words.
-        slot &&
-        createPortal(
-          <button type="button" onClick={add} disabled={!people.myName} aria-label={t.money.spend.addSpend} title={t.money.spend.addSpend} {...iconOnly("add")} className="capture-add btn btn-primary press size-[44px] min-h-0 shrink-0 rounded-full p-0 lg:hidden">
-            <Plus size={22} strokeWidth={2} aria-hidden />
-          </button>,
-          slot,
-        )
+        <HeaderAdd label={t.money.spend.addSpend} onClick={add} disabled={!people.myName} />
       ) : (
       <div className="pointer-events-none sticky bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom)+0.75rem)] z-10 mt-4 flex justify-center lg:hidden">
         <button type="button" onClick={add} disabled={!people.myName} className="btn btn-primary press pointer-events-auto h-14 rounded-full px-6 shadow-card">

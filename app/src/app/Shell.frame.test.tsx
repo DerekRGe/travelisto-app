@@ -25,6 +25,7 @@ vi.mock("@/components/journal/JournalActivityBadge", () => ({ JournalActivityBad
 vi.mock("@/components/capture/CaptureButton", () => ({ CaptureButton: ({ variant }: { variant: string }) => <button type="button">{variant === "sidebar" ? "Add" : "Add to the trip"}</button> }));
 vi.mock("@/components/FeedbackHost", () => ({ useFeedback: () => openFeedback, FeedbackProvider: ({ children }: { children: React.ReactNode }) => children }));
 
+const { HeaderAdd } = await import("@/components/HeaderAdd");
 const { MobileHeader, Sidebar } = await import("./Shell");
 
 const at = (date: string) => {
@@ -167,5 +168,16 @@ describe("the phone header's way to Settings", () => {
     expect(link).toHaveTextContent("Settings");
     expect(link).not.toHaveAttribute("data-icon-only");
     expect(link).not.toHaveAttribute("aria-label");
+  });
+});
+
+describe("a page's own + in the phone header", () => {
+  it("takes the place of the app's Add, and does the page's one thing", () => {
+    const add = vi.fn();
+    render(<MemoryRouter initialEntries={["/spend"]}><MobileHeader add={false} /><HeaderAdd label="Add a spend" onClick={add} /></MemoryRouter>);
+    const header = within(screen.getByRole("banner"));
+    expect(header.queryByRole("button", { name: "Add to the trip" })).toBeNull();
+    fireEvent.click(header.getByRole("button", { name: "Add a spend" }));
+    expect(add).toHaveBeenCalledOnce();
   });
 });

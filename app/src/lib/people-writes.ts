@@ -342,10 +342,11 @@ export const wentCheckInUndoWrite = defineWrite<WentUndoArgs, { ok: true }>("sto
   // The check-in already gone (deleted elsewhere) is fine: the outcome was set first.
   goneIsDone: true,
   toastAbout: (a) => `stop:${a.stop_key}`,
-  // Went, taken back by mistake: marked again, and family told again.
-  inverse: (a, before): Inverse | null => {
+  // Went, taken back by mistake: marked again, and family told again. Only for my own check-in: sent again it is about whoever sends it,
+  // so for someone else's there is no Undo, and the stop's check marks it again.
+  inverse: (a, before, { user }): Inverse | null => {
     const was = before?.checkins?.find((c) => c.id === a.checkin_id);
     const went = before?.stop_outcomes?.some((o) => o.stop_key === a.stop_key && o.outcome === "done");
-    return was && went ? undoWith(wentCheckInWrite, { stop_key: a.stop_key, checkin: { id: was.id, date: was.date, stop_key: was.stop_key, note: was.note, at: was.at } }) : null;
+    return was && went && was.user === user ? undoWith(wentCheckInWrite, { stop_key: a.stop_key, checkin: { id: was.id, date: was.date, stop_key: was.stop_key, note: was.note, at: was.at } }) : null;
   },
 });

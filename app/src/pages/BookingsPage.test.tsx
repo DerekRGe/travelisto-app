@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToBook } from "@/lib/before-trip";
+import { tripSettings } from "@/shared/trip-settings";
 import type { InboundEmail } from "@/shared/api";
 import type { ContentMock, ContentResult, ItemsMock, PageResult, PeopleData, PeopleMock } from "@/test/typed-mocks";
 
@@ -46,7 +47,7 @@ const setPeople = (over: { isFamily?: boolean; address?: string | null; emails?:
   };
 };
 
-vi.mock("@/lib/people", async (orig) => ({ ...(await orig<typeof import("@/lib/people")>()), usePeople: () => people } satisfies PeopleMock));
+vi.mock("@/lib/people", async (orig) => ({ ...(await orig<typeof import("@/lib/people")>()), usePeople: () => people, useOptionalPeople: () => people } satisfies PeopleMock));
 vi.mock("@/lib/content", () => ({
   useContent: () => ({ data: {}, status: "ready", reload: () => {}, private: { status: "ready" } } satisfies ContentResult),
   usePage: () => ({ page: undefined } satisfies PageResult),
@@ -190,4 +191,27 @@ describe("Bookings: the tab it opens on", () => {
       fireEvent.click(tabs().getByRole("button", { name: /To book/ }));
       expect(screen.getByTestId("search")).toHaveTextContent("?tab=tobook");
     });
+});
+
+describe("Bookings on the trip, where pages do not nag (switch `clear-pages`)", () => {
+  it("the calendar view still lists a booking whose book-by date has gone; one whose own day has gone is folded away", () => {
+    mode = "trip";
+    setPeople();
+    people = { ...people, viewer: { switches: { "clear-pages": true } } } as PeopleData;
+    const outing = { ...item("x1", "Boat trip", "lisbon", "chosen", "2026-10-14"), due: "2026-10-11", dueKind: "deadline" as const };
+    const gone = item("r9", "Last night's table", "lisbon", "chosen", "2026-10-11");
+    TODO.push(outing, gone);
+    try {
+      localStorage.setItem(Object.keys(localStorage).find((k) => k.endsWith("bookings-view2")) ?? `${tripSettings().storagePrefix}:bookings-view2`, "calendar");
+      renderAt("/bookings?tab=tobook");
+      expect(screen.getByText("calendar")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "I booked this: Boat trip" })).toBeEnabled();
+      expect(screen.queryByText("Last night's table")).toBeNull();
+      expect(screen.getByText("Their day has passed")).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/late|Book by/);
+    } finally {
+      TODO.splice(-2);
+      localStorage.clear();
+    }
+  });
 });

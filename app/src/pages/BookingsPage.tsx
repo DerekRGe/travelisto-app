@@ -86,7 +86,8 @@ export default function BookingsPage() {
   const todoById = useMemo(() => new Map(todoAll.map((tb) => [tb.entry.id, tb])), [todoAll]);
   const bookedById = useMemo(() => new Map(booked.map((r) => [r.targetId, r])), [booked]);
   // Booked by their own day (no book-by or on-sale date): listed under the calendar.
-  const undatedTodo = todo.filter((tb) => tb.dueKind === "date" || !tb.due);
+  // On the trip, one whose book-by date has gone too: the calendar no longer marks it (`dated`), and it can still be booked.
+  const undatedTodo = todo.filter((tb) => tb.dueKind === "date" || !tb.due || (road && tb.dueKind === "deadline" && tb.due < today));
   const cities = useCities();
   // List view: "Do now" (overdue or on sale now) on top, then one group per city in trip order
   // (by the city's first day), each sorted by when to book. Rows keep their countdown colour.
@@ -235,7 +236,7 @@ export default function BookingsPage() {
               // The second (and last) control row: filters on the left, List / Calendar on the right.
               <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                 {people.isTraveler && (
-                  <Chip pressed={mineOnly} count={myIds.size} onClick={() => setMineOnly(!mineOnly)}>
+                  <Chip pressed={mineOnly} count={myIds.size - gone.filter((tb) => myIds.has(tb.entry.id)).length} onClick={() => setMineOnly(!mineOnly)}>
                     {b.mine}
                   </Chip>
                 )}
@@ -270,7 +271,7 @@ export default function BookingsPage() {
                       }}
                     />
                   </div>
-                  {toBookRows(showMaybes ? [...undatedTodo, ...maybes] : undatedTodo, b.noDeadline, { className: "mt-6" })}
+                  {toBookRows(showMaybes ? [...undatedTodo, ...maybes] : undatedTodo, road ? undefined : b.noDeadline, { className: "mt-6" })}
                 </>
               ) : (
                 <div className="grid grid-cols-[minmax(0,1fr)] gap-6">

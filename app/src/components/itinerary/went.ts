@@ -11,7 +11,7 @@ import { t } from "@/i18n";
 import { useNow, useToday } from "@/lib/clock";
 import { tripMinutes } from "@/lib/now-next";
 import { usePeople } from "@/lib/people";
-import { wentCheckInUndoWrite, wentCheckInWrite } from "@/lib/people-writes";
+import { deleteCheckInWrite, wentCheckInUndoWrite, wentCheckInWrite } from "@/lib/people-writes";
 import { timeMinutes } from "@/shared/stop-edits";
 import type { StopOutcomeState } from "@/shared/stops";
 
@@ -27,13 +27,14 @@ export const newCheckInId = (from = "ci_") => `${from}${(globalThis.crypto?.rand
 const BY_WENT = "ci_went_";
 
 /**
- * The check-in to withdraw when a stop's Went is taken back (its check tapped again, or Undo on the stop), or undefined. Places inside
+ * The check-ins to withdraw when a stop's Went is taken back (its check tapped again, or Undo on the stop): usually one, more when two
+ * people marked it at the same time. Places inside
  * one block share the block's check-in: it goes with the last of them.
  */
-export function wentCheckIn<C extends { id: string; stop_key?: string | null }>(key: string, checkins: readonly C[], outcomes: readonly { stop_key: string; outcome: string }[]): C | undefined {
+export function wentCheckIns<C extends { id: string; stop_key?: string | null }>(key: string, checkins: readonly C[], outcomes: readonly { stop_key: string; outcome: string }[]): C[] {
   const at = checkInKey(key);
-  if (outcomes.some((o) => o.stop_key !== key && o.outcome === "done" && checkInKey(o.stop_key) === at)) return undefined;
-  return checkins.find((c) => c.stop_key === at && c.id.startsWith(BY_WENT));
+  if (outcomes.some((o) => o.stop_key !== key && o.outcome === "done" && checkInKey(o.stop_key) === at)) return [];
+  return checkins.filter((c) => c.stop_key === at && c.id.startsWith(BY_WENT));
 }
 
 /**
@@ -61,8 +62,9 @@ export function useMarkStop() {
       void people.write(wentCheckInWrite, { stop_key: stop.key, checkin }, { toast: t.people.done.wentHere }).catch(() => {});
       return;
     }
-    const told = outcome === null ? wentCheckIn(stop.key, people.state?.checkins ?? [], people.state?.stop_outcomes ?? []) : undefined;
+    const [told, ...others] = outcome === null ? wentCheckIns(stop.key, people.state?.checkins ?? [], people.state?.stop_outcomes ?? []) : [];
     if (told) {
+      for (const c of others) void people.write(deleteCheckInWrite, { id: c.id }).catch(() => {});
       void people.write(wentCheckInUndoWrite, { stop_key: stop.key, outcome: null, checkin_id: told.id }, { toast }).catch(() => {});
       return;
     }

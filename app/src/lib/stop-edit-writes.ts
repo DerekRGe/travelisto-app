@@ -10,7 +10,12 @@ import { api } from "./people-api";
 import { defineWrite, type Inverse, undoWith, writeHeaders } from "./write-queue";
 
 const enc = encodeURIComponent;
-const stamp = () => new Date().toISOString();
+let stamped = 0;
+/** Now, and never the same moment twice: two marks with one time are one answer (components/itinerary/instead.tsx), and several waiting changes are replayed within a millisecond. */
+const stamp = () => {
+  stamped = Math.max(Date.now(), stamped + 1);
+  return new Date(stamped).toISOString();
+};
 const without = (st: PeopleState, id: string): PeopleState => ({ ...st, stop_edits: (st.stop_edits ?? []).filter((e) => e.id !== id) });
 const withRow = (st: PeopleState, row: StopEdit): PeopleState => ({ ...without(st, row.id), stop_edits: [...without(st, row.id).stop_edits!, row] });
 

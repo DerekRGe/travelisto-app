@@ -215,6 +215,13 @@ describe("Didn't go", () => {
     expect(people.value.setStopOutcome).toHaveBeenCalledWith(temple, null, { toast: expect.any(String) });
   });
 
+  it("two answers replayed in the same millisecond keep times of their own", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const at = (n: string) => (dayChangeWrite.def.apply!({} as never, { marks: [{ stop_key: n, outcome: "done" as const }] }, { user: "Alex" } as never) as { stop_outcomes: { set_at: string }[] }).stop_outcomes[0].set_at;
+    expect(at("a")).not.toBe(at("b"));
+    vi.useRealTimers();
+  });
+
   it("both marks of one answer get one time, so the two stops are known as one", () => {
     const marks = [{ stop_key: "a", outcome: "skipped" as const }, { stop_key: "b", outcome: "done" as const }];
     const now = dayChangeWrite.def.apply!({} as never, { marks }, { user: "Alex" } as never) as { stop_outcomes: { set_at: string }[] };

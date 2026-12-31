@@ -113,7 +113,7 @@ test("a title, a planned stop and where they really went yesterday reach a secon
     const undone = page.waitForResponse((r) => r.url().endsWith("/api/stops/changes") && r.request().method() === "POST");
     await page.getByRole("button", { name: "Undo for Pena Park trail" }).click();
     expect((await undone).status()).toBe(200);
-    await expect(convent).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /The old convent/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "We went to Pena Park trail" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Into the hills");
     // Stored, not only on this screen: the second traveler's page, read again.

@@ -12,7 +12,7 @@ import { useCanEditDay } from "@/lib/day-plan";
 import { useItemIndex } from "@/lib/items";
 import { usePeople } from "@/lib/people";
 import { distanceKm } from "@/shared/blocks";
-import { addedStopKey } from "@/shared/stop-edits";
+import { addedStopKey, keyDate } from "@/shared/stop-edits";
 import { hhmm, idsOf, isAddedKind, made, useDayChange, useDayInPlace } from "./DayInPlace";
 import { KIND_OF } from "./StopEdits";
 import type { StopView } from "./Timeline";
@@ -49,7 +49,7 @@ export function useInsteadOf() {
     const mark = key ? people.stopOutcomes?.get(key) : undefined;
     if (mark?.outcome !== "skipped") return undefined;
     for (const e of people.stopEdits ?? []) {
-      if (e.action !== "add" || e.applied_at) continue;
+      if (e.action !== "add" || e.applied_at || e.date !== keyDate(key!)) continue;
       const other = addedStopKey(e);
       const went = people.stopOutcomes.get(other);
       if (went?.outcome === "done" && went.set_at === mark.set_at) return { id: e.id, key: other, name: people.stopEdits.filter((r) => r.action === "rename" && r.stop_key === other).at(-1)?.title ?? e.title ?? "" };

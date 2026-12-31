@@ -440,7 +440,7 @@ export default function DayPage() {
           <SleepLine date={d.date} short />
           <WeatherRow date={d.date} fallback={d.day?.weather} />
           {hotelDue.length > 0 && <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1.5 py-1.5 text-sm">{hotelDue.map(dueLine)}</div>}
-          <DayHours date={d.date} only={canEdit ? "hours" : undefined} className="py-1.5" />
+          <DayHours date={d.date} only={here && canEdit ? "hours" : undefined} className="py-1.5" />
         </div>
       ) : (
         <>
