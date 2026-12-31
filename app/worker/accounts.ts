@@ -187,6 +187,12 @@ export async function displayNameTaken(env: Pick<Env, "DB">, tripId: string, nam
   return results.some((r) => nameKey(r.name) === key);
 }
 
+/** Whether an owner's invitation as a traveler or an owner is waiting for this address: only an owner may put another in its place. */
+export async function pendingAboveFollower(env: Pick<Env, "DB">, tripId: string, email: string, t = Date.now()): Promise<boolean> {
+  return !!(await env.DB.prepare(`SELECT 1 AS ok FROM invitations WHERE trip_id=? AND email=? AND role<>'follower' AND ${PENDING}`).bind(tripId, normalizeEmail(email), nowIso(t)).first());
+}
+export const INVITED_BY_OWNER = "An owner has already invited this person";
+
 /** The pending invitation a token belongs to, or null (unknown, expired, used or withdrawn: one answer for all). */
 export async function pendingInvitationByToken(env: Pick<Env, "DB">, token: string, t = Date.now()): Promise<InvitationRow | null> {
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;

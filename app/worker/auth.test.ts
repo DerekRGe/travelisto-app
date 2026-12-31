@@ -290,10 +290,10 @@ describe("the development shortcuts are closed in a deployment", () => {
     // No cookie domain, but a public hostname: closed too.
     h.env.COOKIE_DOMAIN = undefined;
     await h.addTrip("public-trip", "plan.example.com", readTripSettings());
-    const open = await h.call("GET", "/api/me", undefined, { host: "plan.example.com", as: "alex@example.com" });
+    const open = await h.call("GET", "/api/me", undefined, { host: "plan.example.com", scheme: "https", as: "alex@example.com" });
     expect(open.status).toBe(401);
-    expect((await h.call("GET", "/api/dev/mail", undefined, { host: "plan.example.com" })).status).toBe(404);
-    expect((await h.call("GET", "/content/content.json", undefined, { host: "plan.example.com", headers: { "x-dev-user": "alex@example.com" } })).status).toBe(401);
+    expect((await h.call("GET", "/api/dev/mail", undefined, { host: "plan.example.com", scheme: "https" })).status).toBe(404);
+    expect((await h.call("GET", "/content/content.json", undefined, { host: "plan.example.com", scheme: "https", headers: { "x-dev-user": "alex@example.com" } })).status).toBe(401);
     // Local development (loopback, no cookie domain, the variable set): open.
     h.env.DEV_USER_EMAIL = "alex@example.com";
     expect((await h.call("GET", "/api/me", undefined, { host: "trip.test", as: "alex@example.com" })).status).toBe(200);

@@ -133,6 +133,23 @@ describe("adding family members", () => {
     expect(emailedLink("tio@example.com")).not.toBeNull();
   });
 
+  it("where the trip needs no second approval a traveler invites a follower directly", async () => {
+    await h.addTrip("open-invites", "open-invites.test", { ...fixtureSettings(), followerApproval: "none" });
+    const r = await h.call("POST", "/api/trip/invitations", { email: "f@example.com", role: "follower", name: "Fern" }, { as: "blair@example.com", host: "open-invites.test" });
+    expect(r.status, r.text).toBe(200);
+  });
+
+  it("a traveler never replaces an owner's waiting invitation with a lesser one", async () => {
+    await h.addTrip("open-invites", "open-invites.test", { ...fixtureSettings(), followerApproval: "none" });
+    const at = { host: "open-invites.test" };
+    const made = await h.call("POST", "/api/trip/invitations", { email: "t@example.com", role: "traveler", name: "Tess" }, { as: "alex@example.com", ...at });
+    expect((await h.call("POST", "/api/trip/invitations", { email: "t@example.com", role: "follower", name: "Tess" }, { as: "blair@example.com", ...at })).status).toBe(409);
+    expect((await h.call("POST", "/api/family", { email: "t@example.com", name: "Tessa" }, { as: "blair@example.com", ...at })).status).toBe(409);
+    const list = (await h.call("GET", "/api/trip/invitations", undefined, { as: "alex@example.com", ...at })).json.invitations;
+    expect(list.map((i: { id: string; role: string }) => [i.id, i.role])).toEqual([[made.json.id, "traveler"]]);
+    expect((await h.call("POST", "/api/trip/invitations", { email: "t@example.com", role: "follower", name: "Tess" }, { as: "alex@example.com", ...at })).status).toBe(200); // an owner may
+  });
+
   it("tells the adder when the email could not be sent, and still gives them the link to pass on", async () => {
     const sent: Sent[] = [];
     Object.assign(h.env, { RESEND_API_KEY: "re_x", SIGN_IN_FROM: "Travelisto <a@mail.example.test>", DEV_USER_EMAIL: "alex@example.com" });
@@ -140,7 +157,7 @@ describe("adding family members", () => {
     try {
       const id = await addAndApprove();
       expect(sent).toHaveLength(0);
-      const inv = await h.call("GET", `/api/family/${id}/invite`, undefined, { as: "blair@example.com" });
+      const inv = await h.call("POST", `/api/family/${id}/invite`, undefined, { as: "blair@example.com" });
       expect(inv.status).toBe(200);
       expect(inv.json.emailed).toBeUndefined(); // nothing claims a send
       expect(inv.json.text).toMatch(/\/invite\/[\w-]{20,}/);
@@ -176,7 +193,7 @@ describe("adding family members", () => {
     expect(res.json.invite.text).toContain("apruebe"); // pending: an email will follow
     await h.call("POST", `/api/family/${res.json.id}/approve`, undefined, { as: "casey@example.com" });
     const first = emailedLink("abuela@example.com")!;
-    const again = await h.call("GET", `/api/family/${res.json.id}/invite`, undefined, { as: "blair@example.com" });
+    const again = await h.call("POST", `/api/family/${res.json.id}/invite`, undefined, { as: "blair@example.com" });
     expect(again.json.lang).toBe("es-MX");
     expect(again.json.text).toContain("pantalla de inicio");
     expect(again.json.text).toContain(`${h.env.HELP_URL}#es`);
@@ -185,7 +202,7 @@ describe("adding family members", () => {
     expect(second).not.toBe(first.token);
     expect((await join("abuela@example.com", first.token)).status).toBe(410); // replaced
     expect((await join("abuela@example.com", second)).status).toBe(200);
-    expect((await h.call("GET", `/api/family/${res.json.id}/invite`, undefined, { as: "casey@example.com" })).status).toBe(403);
+    expect((await h.call("POST", `/api/family/${res.json.id}/invite`, undefined, { as: "casey@example.com" })).status).toBe(403);
   });
 
   it("lets only the adder (or Alex) edit; a new email goes back to pending and loses access", async () => {

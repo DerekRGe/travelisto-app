@@ -16,7 +16,7 @@ import { finishAbandonedEmails, receiveBookingEmail } from "./email";
 import type { AppEnv, Env } from "./env";
 import { purgeOldEvents } from "./events";
 import { fxCron, } from "./fx";
-import { allowSameOriginFrame, LOCKED_CSP, withSecurityHeaders } from "./headers";
+import { allowSameOriginFrame, LOCKED_CSP, plainHttpAnswer, withHsts, withSecurityHeaders } from "./headers";
 import { devPanelAllowed } from "./dev";
 import { recordProposalOutcomes, } from "./proposals";
 import { backfillFixedCopies } from "./plan/publish";
@@ -282,37 +282,42 @@ async function portalRespond(req: Request, env: Env, ctx: ExecutionContext): Pro
   }
 }
 
+/**
+ * First of all, before any route, the asset gate or a log line: the request's hostname picks the trip, and the
+ * whole request (API and static files alike) runs with that trip's settings (worker/trip-context.ts). One
+ * isolate serves many trips at once, so the trip travels with the request, never in a module variable.
+ */
+async function serve(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(req.url);
+  const portalHost = env.PORTAL_HOST?.trim().toLowerCase();
+  if (portalHost && normalHostname(url.hostname) === portalHost) return withSecurityHeaders(await portalRespond(req, env, ctx), url.pathname, DEV);
+  let trip: Awaited<ReturnType<typeof tripByHostname>>;
+  try {
+    trip = await tripByHostname(env, url.hostname, url.origin);
+  } catch {
+    return withSecurityHeaders(bare(503), url.pathname, DEV);
+  }
+  if (trip === null) return withSecurityHeaders(bare(404), url.pathname, DEV);
+  if (trip === "invalid") return withSecurityHeaders(bare(503), url.pathname, DEV);
+  // One more request to this trip, counted in memory and written with others (worker/request-count.ts, roadmap U.5d).
+  countRequest(trip.id);
+  ctx.waitUntil(flushRequestCounts(env));
+  return runWithTrip(env, trip, async () => {
+    const secured = withSecurityHeaders(await respond(req, env, ctx), url.pathname, DEV);
+    const res = devPanelAllowed(env, url) ? allowSameOriginFrame(secured) : secured; // the preview's device frame (headers.ts)
+    // A write that gave the trip waiting work wakes the routine once the quiet period ends (roadmap 5.15).
+    if (gaveWaitingWork()) ctx.waitUntil(wakeSoon(env));
+    return res;
+  });
+}
+
 export { TripDatabase } from "./trip-db/trip-database"; // the per-trip Durable Object class that wrangler.jsonc binds as TRIP_DB
 export { RoutineWaker } from "./routine-waker"; // the one object that wakes the routine after a write (ROUTINE_WAKER, roadmap 5.15)
 
 export default {
-  /**
-   * First of all, before any route, the asset gate or a log line: the request's hostname picks the trip, and the
-   * whole request (API and static files alike) runs with that trip's settings (worker/trip-context.ts). One
-   * isolate serves many trips at once, so the trip travels with the request, never in a module variable.
-   */
+  /** Plain http is answered before anything else, the trip lookup included (worker/headers.ts). */
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const url = new URL(req.url);
-    const portalHost = env.PORTAL_HOST?.trim().toLowerCase();
-    if (portalHost && normalHostname(url.hostname) === portalHost) return withSecurityHeaders(await portalRespond(req, env, ctx), url.pathname, DEV);
-    let trip: Awaited<ReturnType<typeof tripByHostname>>;
-    try {
-      trip = await tripByHostname(env, url.hostname, url.origin);
-    } catch {
-      return withSecurityHeaders(bare(503), url.pathname, DEV);
-    }
-    if (trip === null) return withSecurityHeaders(bare(404), url.pathname, DEV);
-    if (trip === "invalid") return withSecurityHeaders(bare(503), url.pathname, DEV);
-    // One more request to this trip, counted in memory and written with others (worker/request-count.ts, roadmap U.5d).
-    countRequest(trip.id);
-    ctx.waitUntil(flushRequestCounts(env));
-    return runWithTrip(env, trip, async () => {
-      const secured = withSecurityHeaders(await respond(req, env, ctx), url.pathname, DEV);
-      const res = devPanelAllowed(env, url) ? allowSameOriginFrame(secured) : secured; // the preview's device frame (headers.ts)
-      // A write that gave the trip waiting work wakes the routine once the quiet period ends (roadmap 5.15).
-      if (gaveWaitingWork()) ctx.waitUntil(wakeSoon(env));
-      return res;
-    });
+    return plainHttpAnswer(req) ?? withHsts(req, await serve(req, env, ctx));
   },
 
   // Awaited, not handed to waitUntil: a scheduled handler may run as long as its plan's wall-clock limit allows

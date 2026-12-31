@@ -20,6 +20,13 @@ afterAll(() => h.dispose());
 beforeEach(() => h.reset());
 
 const invite = (who: { as: string }, body: Record<string, unknown>) => h.call("POST", "/api/trip/invitations", body, who);
+const CASEY = { as: "casey@example.com" };
+/** A follower a traveler adds: Blair puts them on the follower list, Casey approves, and the invitation goes out from Blair. */
+async function followerByBlair(email: string, name: string) {
+  const added = await h.call("POST", "/api/family", { email, name }, BLAIR);
+  expect(added.status, added.text).toBe(200);
+  return h.call("POST", `/api/family/${added.json.id}/approve`, undefined, CASEY);
+}
 const tokenOf = (r: { json: { link: string } }) => r.json.link.match(/\/invite\/([\w-]+)/)![1];
 
 describe("who may invite", () => {
@@ -38,12 +45,23 @@ describe("who may invite", () => {
   });
 
   it("a traveler invites followers only, a follower nobody", async () => {
-    expect((await invite(BLAIR, { email: "f@example.com", role: "follower", name: "Fern" })).status).toBe(200);
+    expect((await followerByBlair("f@example.com", "Fern")).json.emailed).toBe(true);
     expect((await invite(BLAIR, { email: "t@example.com", role: "traveler", name: "Tess" })).status).toBe(403);
     expect((await invite(BLAIR, { email: "o@example.com", role: "owner", name: "Olly" })).status).toBe(403);
     expect((await invite(MUM, { email: "x@example.com", role: "follower", name: "Xi" })).status).toBe(403);
     expect((await h.call("GET", "/api/trip/invitations", undefined, MUM)).status).toBe(403);
     expect((await h.call("GET", "/api/trip/invitations", undefined, { as: "stranger@example.com" })).status).toBe(403);
+  });
+
+  it("a traveler's follower needs the second approval on this route too, and can be sent the invitation again once approved", async () => {
+    const pending = () => h.db.prepare("SELECT COUNT(*) AS n FROM invitations WHERE email='f@example.com' AND revoked_at IS NULL").first<{ n: number }>();
+    expect((await invite(BLAIR, { email: "f@example.com", role: "follower", name: "Fern" })).status).toBe(403);
+    const added = await h.call("POST", "/api/family", { email: "f@example.com", name: "Fern" }, BLAIR);
+    expect((await invite(BLAIR, { email: "f@example.com", role: "follower", name: "Fern" })).status).toBe(403); // on the list, not approved
+    expect((await pending())!.n).toBe(0);
+    await h.call("POST", `/api/family/${added.json.id}/approve`, undefined, CASEY);
+    expect((await invite(BLAIR, { email: "f@example.com", role: "follower", name: "Fern" })).status).toBe(200);
+    expect((await pending())!.n).toBe(1);
   });
 
   it("checks what is sent: an address, a name, a role; names and members already on the trip", async () => {
@@ -65,7 +83,7 @@ describe("who may invite", () => {
     // 4 attempts so far count for this inviter (the capped one too); 16 more reach 20, then the next is refused.
     for (let i = 0; i < 16; i++) expect((await invite(ALEX, { email: `u${i}@example.com`, role: "follower", name: `U${i}` })).status, `invite ${i}`).toBe(200);
     expect((await invite(ALEX, { email: "late@example.com", role: "follower", name: "Late" })).status).toBe(429);
-    expect((await invite(BLAIR, { email: "late@example.com", role: "follower", name: "Late" })).status).toBe(200); // another inviter has their own allowance
+    expect((await followerByBlair("late@example.com", "Late")).json.emailed).toBe(true); // another inviter has their own allowance
   });
 
   it("tells the inviter when the email could not be sent, and still gives the link; the invitation exists", async () => {
@@ -155,12 +173,13 @@ describe("accepting", () => {
   });
 
   it("only an owner or the sender may withdraw an invitation", async () => {
-    const r = await invite(BLAIR, { email: "f@example.com", role: "follower", name: "Fern" });
+    await followerByBlair("f@example.com", "Fern");
+    const token = h.mail.link("f@example.com")!.token;
     const id = (await h.call("GET", "/api/trip/invitations", undefined, ALEX)).json.invitations[0].id as string;
     expect((await h.call("DELETE", `/api/trip/invitations/${id}`, undefined, { as: "casey@example.com" })).status).toBe(403);
     expect((await h.call("DELETE", `/api/trip/invitations/${id}`, undefined, BLAIR)).status).toBe(200);
     expect((await h.call("DELETE", `/api/trip/invitations/${id}`, undefined, ALEX)).status).toBe(404); // nothing pending any more
-    expect((await h.joinAs("f@example.com", tokenOf(r))).status).toBe(410);
+    expect((await h.joinAs("f@example.com", token)).status).toBe(410);
   });
 });
 

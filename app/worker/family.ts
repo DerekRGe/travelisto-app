@@ -19,7 +19,7 @@ import { NAME_AT_MESSAGE, NAME_WITHOUT_AT } from "../src/shared/name-key";
 import { FAMILY_CAP_PER_TRAVELER, type FamilyAccessStatus, type FamilyEvent, type FamilyInvite, type FamilyMember, type FamilyState, type Lang, type NewFamilyResult } from "../src/shared/api";
 import { tripSettings } from "../src/shared/trip-settings";
 import { devAllowed } from "./dev";
-import { displayNameTaken, ensureRoster, forgetRoster, normalizeEmail, renameMember, revokeFollowerAccess, revokeFollowerAccessById } from "./accounts";
+import { displayNameTaken, ensureRoster, forgetRoster, INVITED_BY_OWNER, normalizeEmail, pendingAboveFollower, renameMember, revokeFollowerAccess, revokeFollowerAccessById } from "./accounts";
 import { issueInvitation } from "./account-routes";
 import { isAdmin } from "./auth";
 import { all, newId, now } from "./db";
@@ -80,6 +80,7 @@ async function emailOf(row: FamilyRow): Promise<string> {
 async function familyEmailFree(c: Ctx, email: string, exceptId?: string): Promise<string | null> {
   if ((await ensureRoster(c.env)).byEmail.has(email)) return "That email already belongs to someone on the trip";
   const row = await tripData().prepare("SELECT id FROM family_members WHERE invitee_email=?").bind(email).first<{ id: string }>();
+  if (!isAdmin(c) && (await pendingAboveFollower(c.env, currentTrip()!.id, email))) return INVITED_BY_OWNER;
   return row && row.id !== exceptId ? "That email is already on the family list" : null;
 }
 
@@ -171,7 +172,7 @@ export function registerFamilyRoutes(app: App) {
     let invite: FamilyInvite;
     if (auto) {
       // Added and approved: the invitation goes out now. If it cannot be made (a limit), say so: the person is on the list as
-      // approved and the adder can ask for their invite again later (GET /family/:id/invite).
+      // approved and the adder can ask for their invite again later (POST /family/:id/invite).
       const sent = await inviteActive(c, row, body.lang, true);
       if (sent instanceof Response) return sent;
       invite = sent;
@@ -192,8 +193,8 @@ export function registerFamilyRoutes(app: App) {
     return c.json({ ...familyOut(row), invite } satisfies NewFamilyResult);
   });
 
-  /** The ready-to-send message again, with a fresh link (the earlier link stops working), for whoever added them (or an owner). */
-  app.get("/family/:id/invite", async (c) => {
+  /** The ready-to-send message again, with a fresh link (the earlier link stops working), for whoever added them (or an owner). A POST: it ends the link already sent. */
+  app.post("/family/:id/invite", async (c) => {
     await ensureRoster(c.env);
     const member = await getRecord(tripData(), c.req.param("id"));
     if (!member) return err(c, 404, "Not found");
@@ -273,7 +274,7 @@ export function registerFamilyRoutes(app: App) {
     ]);
     if (!res[0].meta.changes) return err(c, 409, "It changed while you were looking. Reload and try again.");
     // Now they can sign in: the invitation goes out by email. If it can't be made or sent, they stay approved and the
-    // adder can pass the link on by hand (GET /family/:id/invite); `emailed` says which happened.
+    // adder can pass the link on by hand (POST /family/:id/invite); `emailed` says which happened.
     const approved: FamilyRow = { ...member, status: "active", approved_by_id: me, approved_at: t, updated_at: t };
     const sent = await inviteActive(c, approved, undefined, true);
     const emailed = !(sent instanceof Response) && sent.emailed === true;

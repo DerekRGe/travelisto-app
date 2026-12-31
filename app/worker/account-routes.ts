@@ -35,9 +35,12 @@ import {
   type UserRow,
   ensureRoster,
   pendingInvitationByToken,
+  pendingAboveFollower,
+  INVITED_BY_OWNER,
   saveAccountLang,
   type Accepted,
 } from "./accounts";
+import { tripSettings } from "../src/shared/trip-settings";
 import { identityOf } from "./auth";
 import { ecbCurrencies } from "./fx";
 import { addFile, discardFile, noteParam, readResourceFile, refuseFile } from "./resources";
@@ -510,6 +513,12 @@ export function registerMembershipRoutes(app: App) {
   app.post("/trip/invitations", async (c) => {
     const [body, bad] = await parse(c, inviteBody);
     if (bad) return bad;
+    // A follower a traveler adds goes through the follower list, where another traveler approves them (worker/family.ts). This route only
+    // sends such an invitation again once they are approved; it is never the way round the approval.
+    if (body.role === "follower" && !isOwner(c) && tripSettings().followerApproval !== "none") {
+      const approved = await tripData().prepare("SELECT 1 AS ok FROM family_members WHERE invitee_email=? AND status='active'").bind(body.email).first();
+      if (!approved) return err(c, 403, "Another traveler has to approve a follower first. Add them to the follower list.");
+    }
     const r = await sendInvitation(c, { email: body.email, role: body.role, name: body.name, lang: body.lang ?? "en" });
     return r;
   });
@@ -572,6 +581,7 @@ export interface InviteScope {
 export async function issueInvitationFor(env: Env, mailUrl: URL, scope: InviteScope, req: InviteRequest): Promise<Issued> {
   if (req.role !== "follower" && !scope.inviterIsOwner) return { ok: false, status: 403, error: "Only an owner can invite a traveler or another owner" };
   const t = Date.now();
+  if (!scope.inviterIsOwner && (await pendingAboveFollower(env, scope.tripId, req.email, t))) return { ok: false, status: 409, error: INVITED_BY_OWNER };
   const byOk = await withinRateLimit(env.DB, `invite:by:${scope.inviterId}`, INVITE_LIMITS.perInviter, t, HOUR);
   const toOk = await withinRateLimit(env.DB, `invite:to:${await hashEmail(req.email)}`, INVITE_LIMITS.perRecipient, t, HOUR);
   if (!byOk || !toOk) return { ok: false, status: 429, error: "Too many invitations. Try again later." };

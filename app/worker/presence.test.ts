@@ -107,12 +107,12 @@ describe("inviting a relative", () => {
     expect(res.json.invite.lang).toBe("es-MX");
     const ok = await h.call("POST", `/api/family/${res.json.id}/approve`, undefined, { as: "casey@example.com" });
     expect(ok.status).toBe(200);
-    const again = await h.call("GET", `/api/family/${res.json.id}/invite`, undefined, BLAIR);
+    const again = await h.call("POST", `/api/family/${res.json.id}/invite`, undefined, BLAIR);
     expect(again.json.lang).toBe("es-MX");
     expect(again.json.text).toContain("pantalla de inicio");
     expect(again.json.text).toContain(`${h.env.HELP_URL}#es`);
     expect(again.json.text).toMatch(/\/invite\//);
-    expect((await h.call("GET", `/api/family/${res.json.id}/invite`, undefined, { as: "casey@example.com" })).status).toBe(403);
+    expect((await h.call("POST", `/api/family/${res.json.id}/invite`, undefined, { as: "casey@example.com" })).status).toBe(403);
   });
   it("emails the invitation once they are approved, not before", async () => {
     const res = await h.call("POST", "/api/family", { email: "gran@example.com", name: "Gran" }, BLAIR);
