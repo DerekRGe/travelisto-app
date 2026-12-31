@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/people", () => ({ usePeople: () => ({} satisfies PeopleData) } satisfies PeopleMock));
 import { wentCheckInUndoWrite, wentCheckInWrite } from "@/lib/people-writes";
 import type { PeopleState } from "@/shared/api";
-import { wentChecksIn } from "./went";
+import { wentCheckIn, wentChecksIn } from "./went";
 import type { PeopleData, PeopleMock } from "@/test/typed-mocks";
 
 const KEY = "2026-11-13~x-temple";
@@ -36,6 +36,26 @@ describe("Went that tells family", () => {
     const undone = wentCheckInUndoWrite.def.apply(after, inverse.args as never, ctx);
     expect(undone.stop_outcomes).toEqual([]);
     expect(undone.checkins).toEqual([]);
+  });
+});
+
+describe("Went taken back", () => {
+  const byWent = { id: "ci_went_1", stop_key: KEY };
+  it("withdraws the check-in Went made, never one a person sent themselves", () => {
+    expect(wentCheckIn(KEY, [byWent], [{ stop_key: KEY, outcome: "done" }])).toBe(byWent);
+    expect(wentCheckIn(KEY, [{ id: "ci_abc12345", stop_key: KEY }], [])).toBeUndefined();
+    expect(wentCheckIn("2026-11-13~other", [byWent], [])).toBeUndefined();
+  });
+  it("a block's check-in stays while another of its places is still Went", () => {
+    expect(wentCheckIn(`${KEY}#a`, [byWent], [{ stop_key: `${KEY}#a`, outcome: "done" }, { stop_key: `${KEY}#b`, outcome: "done" }])).toBeUndefined();
+    expect(wentCheckIn(`${KEY}#a`, [byWent], [{ stop_key: `${KEY}#a`, outcome: "done" }, { stop_key: `${KEY}#b`, outcome: "skipped" }])).toBe(byWent);
+  });
+  it("its Undo marks the stop and tells family again", () => {
+    const checkin = { id: "ci_went_1", date: "2026-11-13", stop_key: KEY, note: null, at: "2026-11-13T03:00:00Z" };
+    const went = wentCheckInWrite.def.apply(empty, { stop_key: KEY, checkin }, ctx);
+    const inverse = wentCheckInUndoWrite.def.inverse!({ stop_key: KEY, outcome: null, checkin_id: checkin.id }, went, ctx)!;
+    expect(inverse.write).toBe(wentCheckInWrite);
+    expect(inverse.args).toEqual({ stop_key: KEY, checkin });
   });
 });
 

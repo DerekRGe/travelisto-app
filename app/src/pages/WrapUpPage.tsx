@@ -7,6 +7,7 @@
  */
 import { cityName, useCities, useItemIndex } from "@/lib/items";
 import { useContent } from "@/lib/content";
+import { useMarkStop } from "@/components/itinerary/went";
 import { DayPostmark } from "@/components/DayPostmark";
 import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
@@ -247,7 +248,10 @@ function StopRow({ view: v, date }: { view: PlannedStop<Stop>; date: string }) {
   const w = t.notify.wrap;
   const { name, note } = wrapUpName(v.stop.title);
   const asView = { key: v.key, plan: v, stop: v.stop, name, outcome: v.outcome };
+  const markStop = useMarkStop();
+  // Taking a mark back also takes back the check-in Went made (./went.ts); marking here, at the end of the day, tells family nothing.
   const mark = (o: "done" | "skipped" | null) =>
+    o === null ? markStop({ key: v.key, date }, null) :
     void people.setStopOutcome(v.key, o, { toast: o === "done" ? t.people.done.went : o === "skipped" ? t.people.done.skipped : t.people.done.undecided }).catch(() => {});
   const pill = "hit press inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors duration-(--motion-fast)";
   return (
