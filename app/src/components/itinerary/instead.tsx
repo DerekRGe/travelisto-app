@@ -47,7 +47,8 @@ export function useInsteadOf() {
   const people = usePeople();
   return (key?: string): { id: string; key: string; name: string } | undefined => {
     const mark = key ? people.stopOutcomes?.get(key) : undefined;
-    if (mark?.outcome !== "skipped") return undefined;
+    // A place inside a block (`memberKey`) is never swapped for somewhere else, so a stop marked at the same moment is not its answer.
+    if (mark?.outcome !== "skipped" || key!.includes("#")) return undefined;
     for (const e of people.stopEdits ?? []) {
       if (e.action !== "add" || e.applied_at || e.date !== keyDate(key!)) continue;
       const other = addedStopKey(e);

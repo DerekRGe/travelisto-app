@@ -12,7 +12,7 @@ const h = vi.hoisted(() => ({ on: true }));
 vi.mock("@/lib/people", async (orig) => ({ ...(await orig<typeof import("@/lib/people")>()), useOptionalPeople: () => ({ viewer: { switches: { "clear-pages": h.on } } }) as unknown as PeopleData } satisfies PeopleMock));
 
 import { onTheRoad, type LeftRow } from "@/lib/before-trip";
-import { roadWords, shortWords } from "@/lib/left-words";
+import { roadDate, roadWords, shortWords } from "@/lib/left-words";
 import { PageHeader } from "./PageHeader";
 
 installFixtureSettings();
@@ -73,6 +73,15 @@ describe("what is left once the trip has started", () => {
     const { ahead, before } = onTheRoad(rows, START, TODAY);
     expect(ahead.map((r) => r.id)).toEqual(["tour", "postcards", "hotel-bill"]);
     expect(before.map((r) => r.id)).toEqual(["dinner-gone", "visa", "someday"]);
+  });
+
+  it("a booking that opens later still says when, then the day it is for", () => {
+    const later = row({ act: "opens", date: "2027-02-14", forDate: { what: "travel", date: "2027-02-16" } });
+    expect(roadWords(later)).toEqual({ state: "toBook", words: "Not booked yet", when: "Opens Sun 14 Feb", forWhat: "Travel Tue 16 Feb" });
+    expect(roadDate(later)).toBe("Opens Sun 14 Feb");
+    // Open already: what is left to say is the day it is for.
+    expect(roadDate(row({ act: "openNow", forDate: { what: "travel", date: "2027-02-16" } }))).toBe("Travel Tue 16 Feb");
+    expect(roadDate(tour)).toBe("On Sat 13 Feb");
   });
 
   it("no row says how late it is or a book-by date that has gone: it says what is open and for when", () => {

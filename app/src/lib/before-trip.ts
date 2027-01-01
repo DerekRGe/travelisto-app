@@ -119,6 +119,8 @@ export interface LeftRow {
   forDate?: { what: "checkIn" | "travel" | "day"; date: string };
   /** The date to act on is the booking's own day too (book by the 10th, for the 10th): what that day is. `forDate` is left out then, since the row would say one date twice. */
   itsDay?: "checkIn" | "travel" | "day";
+  /** Booking opens on this day, still ahead, where the date to act on is its book-by date. Said once the trip has started, when a book-by date no longer is. */
+  opensOn?: string;
   who: Who;
   /** A payment's amount still to pay. */
   amount?: { value: number; currency: string };
@@ -131,7 +133,7 @@ export interface LeftRow {
 }
 
 /** Words for a booking's one date, from its to-book entry: the date to act on, and the act. */
-export function bookingAct(tb: Pick<ToBook, "due" | "dueKind" | "entry">, today: string): Pick<LeftRow, "act" | "date" | "late" | "forDate" | "itsDay"> {
+export function bookingAct(tb: Pick<ToBook, "due" | "dueKind" | "entry">, today: string): Pick<LeftRow, "act" | "date" | "late" | "forDate" | "itsDay" | "opensOn"> {
   const it = anyItem(tb.entry);
   const own = it.check_in ?? it.date;
   const what: "checkIn" | "travel" | "day" = tb.entry.kind === "hotel" ? "checkIn" : tb.entry.kind === "transport" ? "travel" : "day";
@@ -139,9 +141,9 @@ export function bookingAct(tb: Pick<ToBook, "due" | "dueKind" | "entry">, today:
   const forDate = own && own !== tb.due ? { forDate: { what, date: own } } : {};
   const itsDay = own && own === tb.due ? { itsDay: what } : {};
   if (!tb.due) return { act: "none", late: 0 };
-  if (tb.dueKind === "deadline") return { act: "bookBy", date: tb.due, late: late(tb.due), ...forDate, ...itsDay };
+  if (tb.dueKind === "deadline") return { act: "bookBy", date: tb.due, late: late(tb.due), ...forDate, ...itsDay, ...(it.booking_opens && it.booking_opens > today ? { opensOn: it.booking_opens } : {}) };
   if (tb.dueKind === "opens") return tb.due <= today ? { act: "openNow", late: 0, ...(own ? { forDate: { what, date: own } } : {}) } : { act: "opens", date: tb.due, late: 0, ...forDate, ...itsDay };
-  return { act: "bookBefore", date: tb.due, late: late(tb.due), ...forDate };
+  return { act: "bookBefore", date: tb.due, late: late(tb.due), ...forDate, ...itsDay };
 }
 
 /** The day a booking is for, whichever date it has to be booked by. */

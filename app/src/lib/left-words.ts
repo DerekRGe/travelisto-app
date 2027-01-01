@@ -61,6 +61,20 @@ export function roadState(who: Who): { state: StateKind; words: string } {
   return st.state === "toBook" ? { ...st, words: t.common.state.notBooked } : st;
 }
 
+/**
+ * A booking's dates once the trip has started: the day it opens while that is still ahead, and the day it is for. A book-by date is left
+ * out, since one that has gone helps nobody. A short row says the first there is (`roadDate`).
+ */
+export function roadDates(act: Pick<LeftRow, "act" | "date" | "forDate" | "itsDay" | "opensOn">): { when?: string; forWhat?: string } {
+  const forWhat = forWords(ownDay(act));
+  const opens = act.act === "opens" ? act.date : act.opensOn;
+  return { ...(opens ? { when: actWords("opens", opens) } : {}), ...(forWhat ? { forWhat } : {}) };
+}
+export const roadDate = (act: Parameters<typeof roadDates>[0]): string | undefined => {
+  const d = roadDates(act);
+  return d.when ?? d.forWhat;
+};
+
 export interface RowWords {
   state: StateKind;
   words: string;
@@ -95,9 +109,9 @@ export function shortWords(w: RowWords): RowWords {
   return { state: w.state, words: w.words, when: w.when };
 }
 
-/** A row once the trip has started: its state, a payment's date while it is still to come, and the day a booking is for. */
+/** A row once the trip has started: its state, a payment's date while it is still to come, and a booking's dates (`roadDates`). */
 export function roadWords(row: LeftRow): RowWords {
   if (row.kind === "task") return { state: "toDo", words: t.common.state.toDo };
   if (row.kind === "payment") return { state: "toPay", words: t.common.state.toPay(row.amount ? fmtDue(row.amount.value, row.amount.currency) : ""), when: row.late ? undefined : actWords(row.act, row.date) };
-  return { ...roadState(row.who), forWhat: forWords(ownDay(row)) };
+  return { ...roadState(row.who), ...roadDates(row) };
 }

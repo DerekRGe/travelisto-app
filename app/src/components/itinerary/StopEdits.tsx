@@ -275,6 +275,7 @@ export function StopChangeMenu({ view: v, date, className, noSkip = false, row }
     const m = v.member;
     const own: RowMenuItem[] = [
       ...(canSkip ? [skip] : []),
+      ...(canUndoSkip ? [{ id: "undo-skip", label: t.itinerary.inPlace.undoDidntGo, onSelect: () => undoDidntGo(markKey!) }] : []),
       ...(can ? [{ id: "out", label: t.itinerary.blocks.removeName(v.name), onSelect: () => member(date, m.blockKey, m.itemId, "out") }] : []),
     ];
     if (!own.length) return words ?? null;
