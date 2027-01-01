@@ -3,6 +3,7 @@ import type { planEdit as en } from "../en/planEdit";
 /** Mexican Spanish for the plan's edit screens (model-written: unreviewed, see docs/open-questions.md). */
 export const planEdit: typeof en = {
   hubLede: "Cambia lo que dice el plan. Tus cambios se guardan como borrador: todos siguen viendo el plan publicado hasta que alguien lo publique.",
+  withoutPhoto: { title: "Lugares sin foto", how: "Estas paradas muestran un ícono. Abre una para subir una foto que hayas tomado." },
   groups: { places: "Lugares y traslados", days: "Días y páginas", prepare: "Preparativos y dinero", advanced: "Avanzado" },
   collections: {
     destinations: "Ciudades y pueblos",

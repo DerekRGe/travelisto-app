@@ -66,3 +66,14 @@ export function stopImage(data: ContentBundle | undefined, stop: PhotoStop, ref:
   const img = imageFor(data, ref.id);
   return img && showsImage(stop, photoItem(ref), img.kind) ? img : undefined;
 }
+
+/** The places on the days that should show a photo and have none, in the order of the trip and each once. Restaurants, mostly: few have an openly licensed one. */
+export function stopsWithoutPhoto(data: ContentBundle | undefined, index: ReadonlyMap<string, IndexedItem>): IndexedItem[] {
+  const out = new Map<string, IndexedItem>();
+  for (const d of data?.days ?? [])
+    for (const s of d.stops) {
+      const ref = s.ref ? index.get(s.ref) : undefined;
+      if (ref && !data?.images?.[ref.id] && wantsPhoto(s, photoItem(ref))) out.set(ref.id, ref);
+    }
+  return [...out.values()];
+}

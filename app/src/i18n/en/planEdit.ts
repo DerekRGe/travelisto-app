@@ -10,6 +10,8 @@ type Label = string | ((code: string) => string);
 export const planEdit = {
   /** The page's own name is its nav entry (shell.nav.editplan). */
   hubLede: "Change what the plan says. Your changes are saved as a draft: everyone keeps seeing the published plan until someone publishes.",
+  /** The owner's list where no assistant looks for photos (PlacesWithoutPhoto.tsx). */
+  withoutPhoto: { title: "Places with no photo", how: "These stops show an icon. Open one to add a photo you took." },
   groups: { places: "Places and getting around", days: "Days and pages", prepare: "Prepare and money", advanced: "Advanced" },
   /** What each kind is called to someone who edits a plan, not to someone who builds a database. */
   collections: {
