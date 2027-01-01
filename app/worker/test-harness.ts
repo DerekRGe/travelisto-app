@@ -108,26 +108,27 @@ export async function createHarness(options: { settings?: Partial<TripSettings> 
   // File storage is wrangler's local R2, started the first time a test or the Worker touches it: most test files never
   // do, and starting a workerd for each of them is what T.15 took out.
   let proxy: Promise<Awaited<ReturnType<typeof getPlatformProxy<Env>>>> | null = null;
-  const bucket = async (): Promise<R2Bucket> => {
+  const bucket = async (which: "FILES" | "FILES_COPY" = "FILES"): Promise<R2Bucket> => {
     proxy ??= (async () => {
       // Workers AI can't run locally: load a copy of the config without it (tests give env.AI a fake).
       const configPath = join(import.meta.dirname, "..", `.wrangler-test-${process.pid}-${Date.now()}.jsonc`);
       writeFileSync(configPath, readFileSync(join(import.meta.dirname, "..", "wrangler.jsonc"), "utf8").replace(/^\s*"ai":.*$/m, ""));
       return getPlatformProxy<Env>({ configPath, persist: false, remoteBindings: false }).finally(() => rmSync(configPath, { force: true }));
     })();
-    return (await proxy).env.FILES!;
+    return (await proxy).env[which]!;
   };
   // Every method of a bucket answers with a promise, so each can wait for the bucket to exist.
-  const realFiles = new Proxy({} as R2Bucket, {
+  const lazyBucket = (which: "FILES" | "FILES_COPY") => new Proxy({} as R2Bucket, {
     // Not a promise itself: `await h.files` must not wait on it.
     get: (_t, prop) =>
       typeof prop === "symbol" || prop === "then"
         ? undefined
         : async (...args: unknown[]) => {
-            const b = (await bucket()) as unknown as Record<string, (...a: unknown[]) => unknown>;
+            const b = (await bucket(which)) as unknown as Record<string, (...a: unknown[]) => unknown>;
             return b[prop](...args);
           },
   });
+  const realFiles = lazyBucket("FILES");
 
   // The trips index (migration 0049): the fixture trip answers at trip.test. Another trip is `addTrip`, called at its own host.
   clearTripCache();
@@ -459,6 +460,8 @@ export async function createHarness(options: { settings?: Partial<TripSettings> 
       return stub ? (stub.storage.db.prepare("SELECT COUNT(*) AS n FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'").get() as { n: number }).n : 0;
     },
     files: realFiles,
+    /** The second bucket (worker/file-copies.ts). Not bound unless a test sets `h.env.FILES_COPY = h.copies`. */
+    copies: lazyBucket("FILES_COPY"),
     call,
     scheduled,
     failD1: (re: RegExp) => d1Failures.push(re),
@@ -492,7 +495,7 @@ export async function createHarness(options: { settings?: Partial<TripSettings> 
       // The accounts go too and come back as seeded: a test that invited, removed or signed someone in leaves nothing behind.
       const tripIds = (await realDb.prepare("SELECT id FROM trips").all<{ id: string }>()).results.map((r) => r.id).filter((id) => !memberless.has(id));
       await realDb.batch([
-        ...["api_rate_limits", "link_previews", "catalog_place_photos", "catalog_photos", "catalog_places", "log_lines", "log_rollup", "log_rollup_trip", "trip_members", "invitations", "account_grants", "account_disabled", "admin_changes", "trip_deletions", "trip_storage", "session", "account", "verification", '"rateLimit"', '"user"'].map((t) => realDb.prepare(`DELETE FROM ${t}`)),
+        ...["api_rate_limits", "link_previews", "catalog_place_photos", "catalog_photos", "catalog_places", "log_lines", "log_rollup", "log_rollup_trip", "trip_members", "invitations", "account_grants", "account_disabled", "admin_changes", "trip_deletions", "trip_storage", "file_copy_runs", "file_copy_gone", "session", "account", "verification", '"rateLimit"', '"user"'].map((t) => realDb.prepare(`DELETE FROM ${t}`)),
         ...seedPeopleStatements(tripIds).map((sql) => realDb.prepare(sql)),
       ]);
       clearCapturedMail();

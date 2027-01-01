@@ -12,17 +12,20 @@
  * No destroy route: deleting a trip is phase 4 and needs its own confirmation flow.
  */
 import type { MiddlewareHandler } from "hono";
+import { z } from "zod";
 import { ADMIN_ACTIONS } from "../src/shared/log-events";
 import { exportRoster, hasGrant, restoreRoster } from "./accounts";
 import { identityOf, timingSafeEqual } from "./auth";
 import { BackupRefused, backupKey, backupTrip, isBackupDate, listBackups, pruneBackups, utcDate } from "./backup";
 import type { App, AppEnv, Ctx } from "./env";
-import { err } from "./http";
+import { copiesOn, copyStatus, releaseCopies, restoreCopies } from "./file-copies";
+import { err, parse } from "./http";
 import { identify, log } from "./log";
 import { asPersonId } from "./people";
 import { withinRateLimit } from "./ratelimit";
 import { exportSqlStream, ImportRefused, importSqlStream } from "./trip-db/export-stream";
 import { tripAdmin } from "./trip-db/remote-d1";
+import { tripWriteRefusal } from "./trip-life-guard";
 
 type Action = (typeof ADMIN_ACTIONS)[number];
 
@@ -74,6 +77,7 @@ export async function knownTrip(c: Ctx): Promise<{ id: string } | Response> {
   return row ? { id } : c.json({ error: "Not found" }, 404, noStore);
 }
 const logCall = (trip: string, action: Action, counts: { rows?: number; bytes?: number; count?: number } = {}) => log.info("admin.db_call", { trip, action, ...counts }, { outcome: "ok" });
+const NO_COPIES = "No second copy of the files is set up (FILES_COPY, docs/hosting/configuration.md)";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function registerAdminTripDbRoutes(app: App) {
@@ -231,6 +235,50 @@ export function registerAdminTripDbRoutes(app: App) {
     } catch (e) {
       // A delete of the trip is open or done (Q.17 R-c): its export is the copy to keep, and no backup file is left behind.
       if (e instanceof BackupRefused) return c.json({ error: "This trip is being deleted: its delete's export is its copy, so no backup is taken.", code: "trip_deleting" }, 409, noStore);
+      return c.json({ error: message(e) }, 500, noStore);
+    }
+  });
+
+  // The second copy of the trip's files (worker/file-copies.ts): what is held, putting back what went missing, letting old copies go.
+  app.get("/admin/trips/:tripId/file-copies", async (c) => {
+    const t = await knownTrip(c);
+    if (t instanceof Response) return t;
+    if (!copiesOn(c.env)) return c.json({ error: NO_COPIES }, 503, noStore);
+    const s = await copyStatus(c.env, t.id);
+    logCall(t.id, "file_copies", { count: s.files, bytes: s.bytes });
+    return c.json(s, 200, noStore);
+  });
+
+  app.post("/admin/trips/:tripId/file-copies/restore", async (c) => {
+    const t = await knownTrip(c);
+    if (t instanceof Response) return t;
+    if (!copiesOn(c.env)) return c.json({ error: NO_COPIES }, 503, noStore);
+    const [d, bad] = await parse(c, z.object({ since: z.string().refine(isBackupDate, "since: a date, YYYY-MM-DD"), confirm: z.string().optional() }).strict());
+    if (bad) return bad;
+    if (d.confirm !== undefined && d.confirm !== t.id) return c.json({ error: "confirm must repeat the trip's id" }, 400, noStore);
+    const why = await tripWriteRefusal(c.env, t.id);
+    if (why && why !== "trip_archived") return c.json({ error: "This trip is being deleted.", code: "trip_deleting" }, 409, noStore);
+    try {
+      const r = await restoreCopies(c.env, t.id, `${d.since}T00:00:00.000Z`, d.confirm === undefined);
+      logCall(t.id, "files_restore", { count: r.restored, bytes: r.bytes });
+      return c.json(r, 200, noStore);
+    } catch (e) {
+      return c.json({ error: message(e) }, 500, noStore);
+    }
+  });
+
+  app.post("/admin/trips/:tripId/file-copies/release", async (c) => {
+    const t = await knownTrip(c);
+    if (t instanceof Response) return t;
+    if (!copiesOn(c.env)) return c.json({ error: NO_COPIES }, 503, noStore);
+    const [d, bad] = await parse(c, z.object({ confirm: z.string() }).strict());
+    if (bad) return bad;
+    if (d.confirm !== t.id) return c.json({ error: "confirm must repeat the trip's id" }, 400, noStore);
+    try {
+      const removed = await releaseCopies(c.env, t.id);
+      logCall(t.id, "files_release", { count: removed });
+      return c.json({ removed }, 200, noStore);
+    } catch (e) {
       return c.json({ error: message(e) }, 500, noStore);
     }
   });

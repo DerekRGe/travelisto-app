@@ -107,6 +107,8 @@ export interface Env extends TripDbEnv {
   EMAIL_AUTH_LIVE_VERIFIED?: string;
   /** Private R2 bucket for tickets (trip-engine-files). Optional until R2 is enabled on the account. */
   FILES?: R2Bucket;
+  /** A second bucket: a daily copy of every file and backup in FILES (worker/file-copies.ts). Unset: no copy. */
+  FILES_COPY?: R2Bucket;
   /**
    * "1" on PR preview versions only. CI's preview upload passes `--var PREVIEW:1` (.github/workflows/pull-request.yml);
    * it is deliberately not in wrangler.jsonc, so production never has it. A preview shares the live D1/R2,

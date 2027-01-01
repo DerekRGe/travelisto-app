@@ -2,6 +2,11 @@
 
 Newest first. Add an entry whenever the maintainer decides something (`/record-decision`), and update every doc it affects in the same commit. Do not rewrite old entries; add a new one that replaces them and say which.
 
+## 2027-01-01 — Every file gets a second copy
+
+- **The maintainer: files are copied every day to a bucket of their own, and a deleted or replaced file's copy stays 30 days.** The daily backup held each trip's database and not its tickets, photos and published plans, and it was written to the same bucket as they are, so one mistake there would have taken both. The bucket is `<prefix>-files-copy`; how to put files back is in `docs/hosting/trip-database.md`.
+- **The maintainer: no copy is downloaded to a computer for now.** Both buckets are in one Cloudflare account, so losing the account is not covered.
+
 ## 2026-12-31 — The app should be fun, and it does not nag on the trip
 
 - **The maintainer: this app should be fun, with a few animations here and there.** Three moments were agreed: a stop marked Went gets a small ink stamp that lands on its picture, a day that is wrapped up gets a postmark over the line it drew, and the stops glide into place as Edit day opens and closes. The rules that keep motion rare are in `DESIGN.md` -> Motion. Behind the switch `clear-pages`.

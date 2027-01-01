@@ -103,6 +103,26 @@ describe("trip-db against the Worker", () => {
     }
   });
 
+  it("says what is held of a trip's files, and puts back what went missing once the id is repeated", async () => {
+    const key = "trips/fixture/uploads/cli-test";
+    expect((await cli(["files-copies", "fixture"])).error).toMatch(/503.*second copy/);
+    h.env.FILES_COPY = h.copies;
+    try {
+      await h.copies.put(`${key}@1`, "hello");
+      expect((await cli(["files-copies", "fixture"])).lines.join("\n")).toMatch(/This trip: not checked in full yet/);
+      const count = await cli(["files-restore", "fixture", "--since", "2027-01-01"]);
+      expect(count.lines.join("\n")).toMatch(/1 files \(5 bytes\) went missing since 2027-01-01\. .*--confirm fixture/);
+      expect(await h.files.head(key)).toBeNull();
+      expect((await cli(["files-restore", "fixture", "--since", "2027-01-01", "--confirm", "fixture"])).lines.join("\n")).toMatch(/1 files put back/);
+      expect(await (await h.files.get(key))?.text()).toBe("hello");
+      expect((await cli(["files-release", "fixture", "--confirm", "fixture"])).lines.join("\n")).toMatch(/0 old copies removed/);
+    } finally {
+      h.env.FILES_COPY = undefined;
+      await h.files.delete(key);
+      await h.copies.delete(`${key}@1`);
+    }
+  });
+
   it("says plainly that point-in-time recovery is not available here (exit code 3), and refuses restore without the confirmation", async () => {
     const b = await cli(["bookmark", "fixture"]);
     expect(b.code).toBe(3);

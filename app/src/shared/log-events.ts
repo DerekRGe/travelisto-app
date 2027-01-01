@@ -72,7 +72,7 @@ const WRITE_PARTS = ["trip_life", "request_counts", "fx_rates", "fx_backfill", "
 /** The cron steps, one per job the 5-minute tick runs (worker/index.ts). */
 export const CRON_STEPS = ["triage", "journal_uploads", "abandoned_emails", "fx", "weather", "purge", "journal_translations", "proposals", "plan_fixed_copies", "routine_waits", "timer", "geo_options", "geo_places", "notify", "feedback"] as const;
 /** What an operator call on a trip's database did (worker/admin-trip-db.ts). */
-export const ADMIN_ACTIONS = ["trips", "version", "stats", "export", "import", "query", "bookmark", "restore", "backups", "backup_get", "backup_now", "settings", "files_list"] as const;
+export const ADMIN_ACTIONS = ["trips", "version", "stats", "export", "import", "query", "bookmark", "restore", "backups", "backup_get", "backup_now", "file_copies", "files_restore", "files_release", "settings", "files_list"] as const;
 export type CronStep = (typeof CRON_STEPS)[number];
 /** What a platform admin changed from the admin pages (worker/admin-trips.ts, roadmap U.5): one `admin.change` line and one `admin_changes` row each. */
 export const ADMIN_CHANGES = ["trip_settings", "trip_theme", "member_role", "member_removed", "member_invited", "account_off", "account_on", "trip_archived", "trip_restored", "archive_after", "trip_delete", "switch_on", "switch_off"] as const;
@@ -551,6 +551,9 @@ export const LOG_EVENTS = {
   "backup.deferred": { service: "cron", level: "warn", fields: { queries: "num", limit: "num" }, doc: "The daily backup step was put off for the next tick because the tick's D1 query budget had no room (worker/d1-budget.ts); `queries` were counted against `limit`." },
   "cron.deferred": { service: "cron", level: "warn", fields: { n: "num", queries: "num", limit: "num" }, doc: "End of a tick that put work off for lack of D1 queries: n items (notifications, backups, map lookups) wait for the next tick; `queries` were counted against `limit`. Not written by a tick that put nothing off." },
   "backup.failed": { service: "cron", level: "error", fields: { trip: "id" }, doc: "A trip's daily backup failed; it is tried again within the hour." },
+  "backup.files_copied": { service: "cron", level: "info", fields: { trip: "id", count: "num", bytes: "num", pruned: "num" }, doc: "A trip's files (or `shared`) all have their copy in the second bucket: `count` were copied in this tick, and `pruned` copies of files gone for 30 days were removed." },
+  "backup.files_held": { service: "cron", level: "error", fields: { trip: "id", count: "num" }, doc: "More than half of a trip's files are gone: no old copy is removed until they are restored or released (docs/hosting/trip-database.md). `count` old copies are kept." },
+  "backup.files_failed": { service: "cron", level: "error", fields: { trip: "id" }, doc: "A trip's files could not be compared with their copies, or copied; tried again after an hour." },
   "cron.step.start": { service: "cron", level: "debug", fields: { step: CRON_STEPS }, doc: "A cron step started (debug: kept out of production unless LOG_LEVEL=debug)." },
   "cron.step.finish": {
     service: "cron",

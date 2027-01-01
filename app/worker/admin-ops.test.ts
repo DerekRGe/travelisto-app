@@ -229,9 +229,9 @@ describe("the backups prefix of the bucket", () => {
     expect((await shared.list({ prefix: "../" })).objects).toEqual([]);
   });
 
-  it("is touched by no module but worker/files.ts (its own prefixes), worker/backup.ts, worker/admin-trip-db.ts, worker/trip-life.ts and worker/usage.ts", () => {
+  it("is touched by no module but worker/files.ts (its own prefixes), worker/file-copies.ts (reads every file to copy it), worker/backup.ts, worker/admin-trip-db.ts, worker/trip-life.ts and worker/usage.ts", () => {
     const dir = import.meta.dirname;
-    const owners = new Set(["files.ts", "backup.ts", "admin-trip-db.ts", "trip-life.ts", "usage.ts"]); // usage.ts: the daily count of a trip's bytes under trips/<id>/ (roadmap U.5d) // trip-life.ts: a deleted trip's export under archive/<id>/ (roadmap U.5c)
+    const owners = new Set(["files.ts", "file-copies.ts", "backup.ts", "admin-trip-db.ts", "trip-life.ts", "usage.ts"]); // usage.ts: the daily count of a trip's bytes under trips/<id>/ (roadmap U.5d) // trip-life.ts: a deleted trip's export under archive/<id>/ (roadmap U.5c)
     const offenders: string[] = [];
     const walk = (d: string) => {
       for (const n of readdirSync(d)) {

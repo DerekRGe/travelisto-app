@@ -36,7 +36,7 @@ npm run setup
 
 It checks the Node version, signs you in to Cloudflare (`wrangler login`) when you are not, and asks only what it cannot guess:
 
-- a short name for this copy (default `travelisto`), which names the Worker, `<name>-db` and `<name>-files`;
+- a short name for this copy (default `travelisto`), which names the Worker, `<name>-db`, `<name>-files` and `<name>-files-copy`;
 - where most of your travelers are, for the database (`weur`, `eeur`, `enam`, `wnam`, `apac` or `oc`);
 - the portal's hostname, for example `trips.example.com`;
 - the parent domain the sign-in covers (default: the portal's hostname without its first label);
@@ -105,16 +105,17 @@ export WRANGLER_CONFIG=wrangler.deploy.jsonc
 In your copy, change:
 
 - `name`: your Worker's name, for example `my-trips-app`.
-- `d1_databases[0].database_name` and `r2_buckets[0].bucket_name`: names you choose (step 3 creates them).
+- `d1_databases[0].database_name` and both `bucket_name`s in `r2_buckets`: names you choose (step 3 creates them). The second bucket holds a daily copy of your files; leave its entry out to go without.
 - `placement.region`: the region nearest your database, for example `aws:eu-west-1` (Europe) or `aws:us-east-1`. The Worker reads the database several times per request, so this matters.
 
 Leave `workers_dev` as `false` and add no `routes`: hostnames are attached by hand (step 5). Leave the `triggers.crons` entry, which runs the five-minute timer that sends backups, reminders and the routine's wake-up; it counts toward the account's Workers usage.
 
-## 3. Create the database and the bucket
+## 3. Create the database and the buckets
 
 ```
 npx wrangler d1 create my-trips-db --config wrangler.deploy.jsonc
 npx wrangler r2 bucket create my-trips-files --config wrangler.deploy.jsonc
+npx wrangler r2 bucket create my-trips-files-copy --config wrangler.deploy.jsonc
 ```
 
 Use the names you put in the file. `d1 create` prints a `database_id`: put it in `wrangler.deploy.jsonc`. It is not a secret, but it stays out of git. R2 has to be switched on for the account first (Cloudflare dashboard, R2). It asks for a payment method, and the free amounts cover a small deployment.
@@ -390,11 +391,11 @@ The release notes (GitHub Releases) list the migrations and the switches that tu
 
 ## Removing your copy
 
-This deletes every trip in it for good. Save what you want to keep first, and open the copies to check them: each trip's data ([trip-database.md](trip-database.md)), and **separately its files**, because tickets, journal photos and published plans are in the bucket and in no export or backup ([Not backed up: files](trip-database.md#not-backed-up-files)). Your Worker's, database's and bucket's names are in `wrangler.deploy.jsonc`; check each name before you delete it, above all on an account that holds other things. In the Cloudflare dashboard, in this order:
+This deletes every trip in it for good. Save what you want to keep first, and open the copies to check them: each trip's data ([trip-database.md](trip-database.md)), and **separately its files**, because tickets, journal photos and published plans are in the buckets and in no export ([Files are not in an export](trip-database.md#files-are-not-in-an-export)). Your Worker's, database's and buckets' names are in `wrangler.deploy.jsonc`; check each name before you delete it, above all on an account that holds other things. In the Cloudflare dashboard, in this order:
 
 1. Your Worker, Settings, Domains & Routes: remove the portal's hostname and every trip's. Their DNS records go with them.
 2. Your Worker, Settings: delete it. Its secrets, its timer and each trip's own storage go with it.
-3. R2: empty the bucket (a bucket with files in it cannot be deleted), then delete it.
+3. R2: empty both buckets (a bucket with files in it cannot be deleted), then delete them.
 4. D1: delete the database.
 
 Then delete its API key in Resend, unless another copy of yours sends with the same key. On your computer, if this clone only ever set up this one copy, delete the clone. If it set up others too, keep `app/.setup/`: it holds their operator tokens. Running setup for one of them switches `app/.triage.env` and `app/wrangler.deploy.jsonc` back to it.

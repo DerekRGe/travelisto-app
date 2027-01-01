@@ -31,7 +31,8 @@ travelisto.<domain>     <trip>.<domain>
    +-- One database per trip (SQLite Durable Object): plan, days and stops,
    |     bookings, spend, ideas, proposals, journal, trip settings
    +-- Files (R2): shared/ (place photos, backdrops), trips/<trip id>/ (tickets,
-         journal photos, published plan versions)
+         journal photos, published plan versions); a second bucket holds a daily
+         copy (docs/hosting/trip-database.md)
 
 Around the Worker: Claude Code routine (the operator's subscription, writes through the
 Trip API), Workers AI (tap-to-translate), Resend, weather, exchange rates,
@@ -497,6 +498,7 @@ Pull request → the `PR gate` check, which needs the scope check and Verify (co
   | 0108 | Adds the nullable `stop_edits.restored_at`: when an undone change was put back, so the timer leaves the day alone for a day after it (E.1) | Yes: the older Worker names its columns and never reads this one; it may fold a day sooner after something was put back | Roll back |
   | 0109 | Rebuilds `stop_edits` to widen its CHECK (`day_title`, `day_summary`, `people`, `travel`, `notes`) and adds the nullable `summary` and `travel`; every column copied under its own name (E.4) | Yes, with a gap: the older Worker does not know the new actions, so a day's changed title, summary, people, travel and notes stop showing until rolled forward, and its timer marks a finished day's edits applied without writing those | Roll back if no such edit is waiting (`SELECT count(*) FROM stop_edits WHERE applied_at IS NULL AND reverted_at IS NULL AND action IN ('day_title','day_summary','people','travel','notes')` in each trip database is 0); otherwise roll forward |
   | 0110 | Three indexes: open `plan_changes`, `notify_log` by person and time sent, `run_writes` by time | Yes (only adds) | Roll back |
+  | 0111 (shared) | Adds `file_copy_runs` and `file_copy_gone`: the daily second copy of every file, in the bucket `FILES_COPY` | Yes: only adds tables the older Worker never reads; files are not copied until rolled forward | Roll back. A trip deleted meanwhile keeps its copies: remove `trips/<id>/` and `backups/<id>/` from the copy bucket by hand |
   | 0082 (shared) | Adds `trips.life`, `archive_after_days`, `archived_at`, `restored_at` and the table `trip_deletions` (a trip's life after it ends, U.5c) | Yes, with a gap: an older Worker ignores `life`, so an archived trip takes writes again and a trip midway through a delete is served again (with what is left of it) | Roll back only with no trip archived or being deleted; otherwise roll forward |
   | 0081 (shared) | Adds `account_disabled` (accounts a platform admin turned off, U.5b) | Yes, with a gap: an older Worker never reads it, so an account turned off could sign in again until rolled forward (its sessions were already ended) | Roll back, then turn such accounts off again after rolling forward |
 

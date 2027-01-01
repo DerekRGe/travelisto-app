@@ -42,6 +42,7 @@ import { exportRoster } from "./accounts";
 import { backupPrefix, gzipToBytes } from "./backup";
 import { clearBookingAddressCache } from "./booking-address";
 import type { Ctx, Env } from "./env";
+import { removeCopies } from "./file-copies";
 import { log } from "./log";
 import { currentTrip, type TripContext } from "./trip-context";
 import { refuseTripWrite, tripWriteRefusal, type WriteRefusal } from "./trip-life-guard";
@@ -397,6 +398,10 @@ async function step(env: Env, l: Held, row: DeletionRow, now: Date): Promise<voi
           return; // the next step lists again (after the lease is renewed)
         }
       }
+      // Their second copies too (worker/file-copies.ts): what is left of a deleted trip is its export, for 30 days.
+      await removeCopies(env, id).catch(() => {
+        throw new StageError("remove_failed");
+      });
       await must(moveTo(env, l, "remove_files", "remove_db"));
       return;
     }
@@ -534,6 +539,7 @@ export async function clearRemovedTrip(env: Env, tripId: string): Promise<void> 
           if (!page.objects.length) break;
           await env.FILES.delete(page.objects.map((o) => o.key));
         }
+    await removeCopies(env, tripId);
     await tripAdmin(env, tripId).destroy(tripId);
   } catch (e) {
     log.error("trip.delete_failed", e, { trip: tripId, stage: "remove_files", reason: "remove_failed" });

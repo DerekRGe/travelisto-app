@@ -15,6 +15,7 @@ Kinds: **secret** (set with `wrangler secret put`), **var** (a plain value, not 
 | `ASSETS` | binding | The built app's static files | Required | none |
 | `ROUTINE_WAKER` | binding (Durable Object) | Wakes the triage routine shortly after a write | Optional | Unbound: only the timer wakes the routine |
 | `FILES` | binding (R2) | Private bucket for tickets and booking files; also the daily backups | Optional | Unbound: no file storage, no backups |
+| `FILES_COPY` | binding (R2) | A second private bucket: a daily copy of every file and backup, and of deleted ones for 30 days ([trip-database.md](trip-database.md#files-a-second-copy-each-day)) | Optional | Unbound: files have no second copy |
 | `AI` | binding (Workers AI) | Tap-to-translate (`POST /api/translate`) | Optional | Missing: the endpoint says translation is unavailable |
 | `SEND_EMAIL` | binding | Email fallback for people whose push notifications do not reach a device | Optional | Unbound: no notification email |
 

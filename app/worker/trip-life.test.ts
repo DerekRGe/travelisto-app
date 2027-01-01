@@ -225,6 +225,26 @@ describe("deleting", () => {
     expect(await keys(`trips/${t.id}/`)).toEqual([]);
     expect(await h.db.prepare("SELECT id FROM trips WHERE id=?").bind(t.id).first()).toBeNull();
   });
+
+  it("removes the second copies of the trip's files and backups too, and no other trip's", async () => {
+    const t = await seeded();
+    const mine = [`trips/${t.id}/uploads/a@1`, `backups/${t.id}/2026-01-01.sql.gz@1`];
+    const other = `trips/${t.id}-2/uploads/a@1`;
+    for (const k of [...mine, other]) await h.copies.put(k, "x");
+    await h.db.prepare("INSERT INTO file_copy_runs (owner, checked_on) VALUES (?,'2026-01-01')").bind(t.id).run();
+    await h.db.prepare("INSERT INTO file_copy_gone (copy_key, owner, gone_at) VALUES (?,?,'t')").bind(mine[0], t.id).run();
+    h.env.FILES_COPY = h.copies;
+    try {
+      await archiveSettled(t.id);
+      expect((await admin("POST", `/trips/${t.id}/delete`, { confirm_name: "Gone Trip" })).json).toMatchObject({ stage: "done" });
+      for (const k of mine) expect(await h.copies.head(k), k).toBeNull();
+      expect(await h.copies.head(other)).not.toBeNull();
+      for (const table of ["file_copy_runs", "file_copy_gone"]) expect(await h.db.prepare(`SELECT owner FROM ${table} WHERE owner=?`).bind(t.id).first(), table).toBeNull();
+    } finally {
+      h.env.FILES_COPY = undefined;
+      await h.copies.delete(other);
+    }
+  });
 });
 
 /**
