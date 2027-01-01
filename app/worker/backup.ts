@@ -5,12 +5,13 @@
  * Budget. The platform step runs inside the 5-minute tick, after every trip's own step, and takes at most
  * MAX_TRIPS_PER_TICK trips: 1. A day has 288 ticks, so up to 288 trips get their daily backup. One backup costs about
  * 4 + (size in MB / 1) Durable Object calls (begin, one per ~1 MB page, end, bookmark) plus 2 R2 calls (put, list for pruning)
- * and 3-5 D1 queries (two are the delete fence's reads, before and after the put: `backupTrip`); a 5 MB trip is ~12 subrequests, a 20 MB one ~27. The Free plan allows 50 subrequests per invocation and
+ * and 4-6 D1 queries (two are the delete fence's reads, before and after the put: `backupTrip`); a 5 MB trip is ~12 subrequests, a 20 MB one ~27. The Free plan allows 50 subrequests per invocation and
  * a busy tick already makes ~58 (docs/roadmap.md, 1.6), so `backupTick` leaves a trip for a later tick when `d1Room` says the
  * shared database's budget is short, and the cost is unmeasured on a real deploy.
  *
  * Which trip: the one whose last backup is oldest, among those not backed up today (UTC) and not tried within the hour.
- * Unchanged since the last backup (same point-in-time bookmark): no new file, just today's check recorded. The bookmark
+ * Unchanged since the last backup (same point-in-time bookmark, and the same people: the file's header names them, and they live in
+ * the shared database, which the bookmark says nothing of): no new file, just today's check recorded. The bookmark
  * exists only on a deployed Durable Object; locally there is none and every trip is backed up daily.
  *
  * Retention: RETENTION_DAYS. Pruning never deletes a trip's newest backup, so a trip nobody has touched keeps its last one.
@@ -109,13 +110,14 @@ export class BackupRefused extends Error {
  * trip's whole database in the bucket outside its export, kept by nothing. So the fence is asked again once the file is written: if a
  * delete opened meanwhile, the file just written is removed here, whatever stage the delete is at, and if the trip's data is already
  * being removed, so is the database this backup's export re-created by opening it. An archived trip is still backed up.
+ * `people`: the members to name in the file, when the caller has read them (the tick, whose mark must speak for what was written).
  */
-export async function backupTrip(env: Env, tripId: string, now = new Date()): Promise<{ key: string; rows: number; bytes: number }> {
+export async function backupTrip(env: Env, tripId: string, now = new Date(), people?: Roster): Promise<{ key: string; rows: number; bytes: number }> {
   if (!env.FILES) throw new Error("File storage isn't set up");
   const before = await tripWriteRefusal(env, tripId);
   if (before && before !== "trip_archived") throw new BackupRefused(before);
   let rows = 0;
-  const body = await gzipToBytes(exportSqlStream(tripAdmin(env, tripId), { pageBytes: 4_000_000, roster: await exportRoster(env, tripId), onDone: (s) => (rows = s.rows) }));
+  const body = await gzipToBytes(exportSqlStream(tripAdmin(env, tripId), { pageBytes: 4_000_000, roster: people ?? (await exportRoster(env, tripId)), onDone: (s) => (rows = s.rows) }));
   const key = backupKey(tripId, utcDate(now));
   await env.FILES.put(key, body, { httpMetadata: { contentType: "application/gzip" }, customMetadata: { rows: String(rows), exportedAt: now.toISOString() } });
   const after = await tripWriteRefusal(env, tripId);
@@ -141,6 +143,13 @@ function deferBackup(env: Env): number {
   return 0;
 }
 
+type Roster = Awaited<ReturnType<typeof exportRoster>>;
+/** What `last_backup_mark` holds: the database's bookmark and a short hash of the trip's people. */
+export async function backupMark(bookmark: string, roster: Roster): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(roster))));
+  return `${bookmark}|${[...hash.slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
 /** The cron step: back up the trips that are due, at most MAX_TRIPS_PER_TICK. Returns how many files it wrote. */
 export async function backupTick(env: Env, now = new Date()): Promise<number> {
   if (!env.FILES || String(env.BACKUPS ?? "").toLowerCase() === "off") return 0;
@@ -157,20 +166,22 @@ export async function backupTick(env: Env, now = new Date()): Promise<number> {
       .bind(today, retryBefore, MAX_TRIPS_PER_TICK)
       .all<Due>()
   ).results;
-  // The backup itself needs about 7 more shared-database queries; a trip that is due and cannot be covered waits for a later tick.
-  if (due.length && !d1Room(env, 7)) return deferBackup(env);
+  // The backup itself needs about 8 more shared-database queries; a trip that is due and cannot be covered waits for a later tick.
+  if (due.length && !d1Room(env, 8)) return deferBackup(env);
   let written = 0;
   for (const t of due) {
     const stamp = now.toISOString();
     await env.DB.prepare("UPDATE trips SET backup_attempt_at=? WHERE id=?").bind(stamp, t.id).run();
     try {
       const admin = tripAdmin(env, t.id);
-      const mark = await admin.bookmark().then((b) => (b.available ? b.bookmark : null));
+      const at = await admin.bookmark();
+      const people = await exportRoster(env, t.id);
+      const mark = at.available ? await backupMark(at.bookmark, people) : null;
       if (mark !== null && mark === t.last_backup_mark) {
         await env.DB.prepare("UPDATE trips SET last_backup_at=? WHERE id=?").bind(stamp, t.id).run(); // unchanged since the last backup: checked today, nothing to write
         continue;
       }
-      const done = await backupTrip(env, t.id, now);
+      const done = await backupTrip(env, t.id, now, people);
       const pruned = await pruneBackups(env, t.id, now).catch(() => 0);
       await env.DB.prepare("UPDATE trips SET last_backup_at=?, last_backup_mark=? WHERE id=?").bind(stamp, mark, t.id).run();
       log.info("backup.written", { trip: t.id, rows: done.rows, bytes: done.bytes, pruned });

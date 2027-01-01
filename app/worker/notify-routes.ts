@@ -69,13 +69,16 @@ export function registerNotifyRoutes(app: App) {
     if (!isPushEndpoint(body.endpoint)) return err(c, 400, "endpoint: not a known push service");
     const uid = c.get("userId");
     const t = now();
-    // The same device signing in as someone else moves to them: an endpoint belongs to one person.
-    await tripData().prepare(
+    // The same device signing in as someone else moves to them: an endpoint belongs to one person. The device proves it is the same by
+    // the keys its browser made with the endpoint; knowing another person's endpoint is not enough to stop their notifications.
+    const kept = await tripData().prepare(
       `INSERT INTO push_subscriptions (endpoint,user_id,p256dh,auth,label,created_at) VALUES (?,?,?,?,?,?)
-       ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, p256dh=excluded.p256dh, auth=excluded.auth, label=excluded.label, failed_at=NULL, fail_count=0`,
+       ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, p256dh=excluded.p256dh, auth=excluded.auth, label=excluded.label, failed_at=NULL, fail_count=0
+         WHERE push_subscriptions.user_id=excluded.user_id OR (push_subscriptions.p256dh=excluded.p256dh AND push_subscriptions.auth=excluded.auth)`,
     )
       .bind(body.endpoint, uid, body.keys.p256dh, body.keys.auth, body.label ?? null, t)
       .run();
+    if (!kept.meta.changes) return err(c, 409, "This device's notifications belong to someone else. Turn notifications off and on again in the browser.");
     if (body.tz)
       await tripData().prepare("INSERT INTO notify_zone (user_id,tz,updated_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET tz=excluded.tz, updated_at=excluded.updated_at").bind(uid, body.tz, t).run();
     await tripData().prepare(

@@ -2,6 +2,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { isPublicHost, parsePreview, safeUrl } from "./link-preview";
 import { createHarness, type Harness } from "./test-harness";
+import { fixtureSettings } from "../src/test/trip-settings";
+import { sharedFiles } from "./files";
 
 let h: Harness;
 const BLAIR = { as: "blair@example.com" };
@@ -110,6 +112,47 @@ describe("POST /api/link-preview", () => {
     const again = await preview("https://example.org/cached");
     expect(again.json.title).toBe("Siji & Minfu roast duck");
     expect(spy.mock.calls.filter((c) => String(c[0]) === "https://example.org/cached")).toHaveLength(1);
+  });
+
+  it("what one trip looked up, its title and its picture, never answers another trip", async () => {
+    await h.addTrip("beta", "beta.test", { ...fixtureSettings(), name: "Beta" });
+    const there = { ...BLAIR, host: "beta.test" };
+    const pages: string[] = [];
+    // A picture of its own: stored files outlive a reset.
+    mockFetch((url) => (url.endsWith("/apart.jpg") ? new Response(new Uint8Array([0xff, 0xd8, 0xff]), { headers: { "content-type": "image/jpeg" } }) : (pages.push(url), html(PAGE.replace("/p.jpg", "/apart.jpg").replace("Crispy skin", `Read ${pages.length}`)))));
+    const url = "https://example.org/private-link";
+    const here = (await preview(url)).json;
+    expect(here.description).toBe("Read 1");
+    expect((await h.call("GET", here.image, undefined, BLAIR)).status).toBe(200);
+    expect((await h.call("GET", here.image, undefined, there)).status).toBe(404);
+    expect((await preview(url, there)).json.description).toBe("Read 2");
+    expect((await preview(url)).json.description).toBe("Read 1");
+  });
+
+  it("a picture kept for the whole engine, as they once were, is served only to travelers of a trip whose idea names it", async () => {
+    await h.addTrip("beta", "beta.test", { ...fixtureSettings(), name: "Beta" });
+    const path = `/api/link-preview/img/${"a".repeat(40)}`;
+    await sharedFiles(h.env).put(`link-preview/${"a".repeat(40)}`, new Uint8Array([1]), { httpMetadata: { contentType: "image/png" } });
+    const get = async (who: object) => (await h.call("GET", path, undefined, who)).status;
+    expect(await get(BLAIR)).toBe(404);
+    await h.tripDb.prepare("INSERT INTO backlog (id,type,title,created_by_id,created_at,status,updated_at,preview_image) VALUES ('bl-old','idea','Old',?,'t','new','t',?)").bind(h.id("Blair"), path).run();
+    expect(await get(BLAIR)).toBe(200);
+    expect(await get({ as: "mum@example.com" })).toBe(403);
+    // Another trip's traveler cannot get it by saving an idea that names it: the idea is kept without the picture.
+    const there = { ...BLAIR, host: "beta.test" };
+    const made = await h.call("POST", "/api/backlog", { type: "idea", title: "Guess", preview_image: path }, there);
+    expect(made.status).toBe(201);
+    expect(made.json.preview_image).toBeNull();
+    expect(await get(there)).toBe(404);
+  });
+
+  it("keeping a new answer drops those older than a week", async () => {
+    mockFetch(() => html(PAGE));
+    const age = (days: number) => Date.now() - days * 86_400_000;
+    await h.db.batch([["old", 8], ["recent", 6]].map(([url, days]) => h.db.prepare("INSERT INTO link_previews (url,ok,fetched_at) VALUES (?,1,?)").bind(url, age(Number(days)))));
+    await preview("https://example.org/new");
+    const urls = (await h.db.prepare("SELECT url FROM link_previews ORDER BY url").all<{ url: string }>()).results.map((r) => r.url);
+    expect(urls).toEqual([expect.stringMatching(/ https:\/\/example\.org\/new$/), "recent"]);
   });
 
   it("is for travelers only and rate limited", async () => {

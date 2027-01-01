@@ -418,6 +418,8 @@ async function step(env: Env, l: Held, row: DeletionRow, now: Date): Promise<voi
         env.DB.prepare(`DELETE FROM invitations WHERE trip_id=? AND ${held.sql}`).bind(id, ...held.binds),
         // Its early feature switches (roadmap O.11): a new trip given the same id later starts with none.
         env.DB.prepare(`DELETE FROM trip_switches WHERE trip_id=? AND ${held.sql}`).bind(id, ...held.binds),
+        // The links its people looked up (each row is named by the trip, then a space: worker/link-preview.ts), for the same reason.
+        env.DB.prepare(`DELETE FROM link_previews WHERE substr(url,1,?)=? AND ${held.sql}`).bind(id.length + 1, `${id} `, ...held.binds),
         env.DB.prepare(`DELETE FROM trips WHERE id=? AND life='deleting' AND ${held.sql}`).bind(id, ...held.binds),
         moveTo(env, l, "remove_index", "done", ", deleted_at=?, export_expires_at=?", [at, iso(now.getTime() + EXPORT_KEEP_DAYS * DAY)]),
       ]);

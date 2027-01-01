@@ -13,7 +13,7 @@ import { commit, commitIfChanged, entityId, operation } from "./idempotency";
 import { questionAudience } from "../src/shared/idea-questions";
 import { onBacklogChange } from "./notify-triggers";
 import { closedRecord, proposalClosed } from "./proposals";
-import { fetchPreview, isPreviewImagePath } from "./link-preview";
+import { fetchPreview, isOwnPreviewImage, isPreviewImagePath } from "./link-preview";
 import { detectType } from "../src/shared/idea-link";
 import { actionTime, err, httpUrl, isoDate, optText, parse, targetId } from "./http";
 import { log } from "./log";
@@ -96,6 +96,8 @@ export function registerBacklogRoutes(app: App) {
         if (d.type === "idea") d.type = detectType(d.url) ?? d.type;
       }
     }
+    // A picture this trip did not look up is left out, as an outside address is.
+    if (d.preview_image && !(await isOwnPreviewImage(c.env, d.preview_image))) d.preview_image = undefined;
     // The row as stored, every column in the table's order (what `SELECT *` gives): the answer, and the receipt's.
     const row = {
       id: entityId(c, "bl"), type: d.type, title: d.title, url: d.url ?? null, body: d.body ?? null, city: d.city ?? null, date: d.date ?? null, target_id: d.target_id ?? null,
