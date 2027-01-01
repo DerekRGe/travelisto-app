@@ -7,7 +7,7 @@ import { z } from "zod";
 // As in trip-settings.ts: the page's CSP forbids the eval zod would otherwise use.
 z.config({ jitless: true });
 
-/** `home` is Home before the trip, `home-after` Home once it is over; `trip` and `explore` are the hubs; the rest are a page's nav key (app/nav.ts). */
+/** `home` is Home while the trip is planned (its last week opens on the countdown instead), `home-after` Home once it is over; `trip` and `explore` are the hubs; the rest are a page's nav key (app/nav.ts). */
 export const PAGE_WORD_KEYS = [
   "home", "home-after", "trip", "explore",
   "itinerary", "bookings", "documents", "budget", "spend", "journal", "keepsake", "decisions",

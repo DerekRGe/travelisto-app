@@ -491,7 +491,7 @@ export default function MapPage() {
   return (
     <div className="space-y-2">
       <header className="flex flex-wrap items-baseline gap-x-2">
-        <h1 className="shrink-0 font-display text-2xl font-medium whitespace-nowrap text-ink lg:text-3xl">
+        <h1 className="min-w-0 font-display text-2xl font-medium text-ink lg:text-3xl">
           {t.shell.nav.map.label}
           <PageWord page="map" className="ml-2 text-base text-ink-3" />
         </h1>
