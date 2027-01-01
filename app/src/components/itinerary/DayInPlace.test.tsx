@@ -317,13 +317,13 @@ describe("Edit day's rows", () => {
     expect(items()).toContain("Undo “Didn't go”");
     expect(items()).not.toContain("Didn't go");
     fireEvent.click(screen.getByRole("menuitem", { name: "Undo “Didn't go”" }));
-    expect(people.value.setStopOutcome).toHaveBeenCalledExactlyOnceWith(key, null, { toast: expect.any(String) });
+    expect(people.value.setStopOutcome).toHaveBeenCalledExactlyOnceWith(key, null, { toast: "Mark removed." });
     cleanup();
     // The sheet's own Undo button, the same.
     sheet();
     fireEvent.click(button("Undo for Shop"));
     expect(people.value.setStopOutcome).toHaveBeenCalledTimes(2);
-    expect(people.value.setStopOutcome).toHaveBeenLastCalledWith(key, null, { toast: expect.any(String) });
+    expect(people.value.setStopOutcome).toHaveBeenLastCalledWith(key, null, { toast: "Mark removed." });
     expect(write).not.toHaveBeenCalled();
     cleanup();
     people.value = { ...people.value, readOnly: true };

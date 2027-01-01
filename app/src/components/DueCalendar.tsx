@@ -13,7 +13,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { addDays, dayNumber, fmtDate, fmtDay, relDays } from "@/lib/dates";
 import { tripSettings } from "@/shared/trip-settings";
-import { bookingAct, type ToBook } from "@/lib/before-trip";
+import type { ToBook } from "@/lib/before-trip";
 import { t } from "@/i18n";
 import { iconOnly } from "@/components/ui/iconOnly";
 
@@ -50,8 +50,9 @@ export function dueDates(list: readonly ToBook[], today: string): DueItem[] {
     if (!tb.due || tb.dueKind === "date") return [];
     const type: DueType = tb.dueKind === "deadline" ? "book-by" : tb.note === "onSale" ? "on-sale" : "opens";
     const past = tb.due < today;
-    // One that opens before its book-by date is marked on both days.
-    const { opensOn } = bookingAct(tb, today);
+    // One that opens before its book-by date is marked on both days, the opening day until it is over.
+    const opening = (tb.entry.item as { booking_opens?: string }).booking_opens;
+    const opensOn = type === "book-by" && opening && opening >= today ? opening : undefined;
     return [
       ...(opensOn ? [{ key: `opens:${tb.entry.id}`, targetId: tb.entry.id, type: "opens" as const, date: opensOn, overdue: false }] : []),
       { key: `${type}:${tb.entry.id}`, targetId: tb.entry.id, type, date: past ? today : tb.due, overdue: past && type === "book-by" },

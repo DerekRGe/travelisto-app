@@ -3,8 +3,8 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import type { ReactNode } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { DueItem } from "@/components/DueCalendar";
 import type { ToBook } from "@/lib/before-trip";
+import { CATALOGS } from "@/i18n";
 import { tripSettings } from "@/shared/trip-settings";
 import type { InboundEmail } from "@/shared/api";
 import type { ContentMock, ContentResult, ItemsMock, PageResult, PeopleData, PeopleMock } from "@/test/typed-mocks";
@@ -55,10 +55,6 @@ vi.mock("@/lib/content", () => ({
 } satisfies ContentMock));
 vi.mock("@/components/FeatureScaffold", () => ({ FeatureScaffold: ({ children }: { children: ReactNode }) => <main>{children}</main> }));
 vi.mock("@/components/BookingReportDialog", () => ({ BookingReportDialog: () => null }));
-vi.mock("@/components/DueCalendar", async (orig) => ({
-  ...(await orig<typeof import("@/components/DueCalendar")>()),
-  DueCalendar: ({ items }: { items: DueItem[] }) => <div><p>calendar</p><output data-testid="marks">{items.map((i) => `${i.type} ${i.date}`).join(", ")}</output></div>,
-}));
 vi.mock("@/lib/trip", () => ({ useToday: () => today }));
 let mode: "planning" | "trip" | "after" = "planning";
 vi.mock("@/lib/phase", async (orig) => ({ ...(await orig<typeof import("@/lib/phase")>()), usePhase: () => ({ mode, end: "2026-11-21" }) }));
@@ -197,6 +193,13 @@ describe("Bookings: the tab it opens on", () => {
     });
 });
 
+/** The real calendar's marked days. */
+const marks = () => {
+  const days = [...document.querySelectorAll<HTMLButtonElement>("[data-date]")];
+  expect(days.length).toBeGreaterThan(0);
+  return days.filter((d) => !d.getAttribute("aria-label")!.endsWith(CATALOGS.en.itinerary.calendar.nothingDue)).map((d) => d.dataset.date);
+};
+
 describe("Bookings on the trip, where pages do not nag (switch `clear-pages`)", () => {
   it("the calendar view still lists a booking whose book-by date has gone; one whose own day has gone is folded away", () => {
     mode = "trip";
@@ -208,7 +211,8 @@ describe("Bookings on the trip, where pages do not nag (switch `clear-pages`)", 
     try {
       localStorage.setItem(Object.keys(localStorage).find((k) => k.endsWith("bookings-view2")) ?? `${tripSettings().storagePrefix}:bookings-view2`, "calendar");
       renderAt("/bookings?tab=tobook");
-      expect(screen.getByText("calendar")).toBeInTheDocument();
+      // No day of the calendar is marked for it: that would be its book-by date, pulled forward to today.
+      expect(marks()).toEqual([]);
       expect(screen.getByRole("button", { name: "I booked this: Boat trip" })).toBeEnabled();
       expect(screen.queryByText("Last night's table")).toBeNull();
       expect(screen.getByText("Their day has passed")).toBeInTheDocument();
@@ -254,16 +258,23 @@ describe("Bookings on the trip, where pages do not nag (switch `clear-pages`)", 
     }
   });
 
-  it("the calendar marks both the day a booking opens and the day to book it by", () => {
+  it.each(["2026-10-14", today])("the calendar marks both the day a booking opens (%s; the opening day itself included) and the day to book it by", (opens) => {
     mode = "trip";
     setPeople();
     people = { ...people, viewer: { switches: { "clear-pages": true } } } as PeopleData;
     const trip = item("x3", "River cruise", "lisbon", "chosen", "2026-10-18");
-    TODO.push({ ...trip, entry: { ...trip.entry, item: { date: "2026-10-18", booking_opens: "2026-10-14", book_by: "2026-10-16" } } as unknown as ToBook["entry"], due: "2026-10-16", dueKind: "deadline" });
+    TODO.push({ ...trip, entry: { ...trip.entry, item: { date: "2026-10-18", booking_opens: opens, book_by: "2026-10-16" } } as unknown as ToBook["entry"], due: "2026-10-16", dueKind: "deadline" });
     try {
       localStorage.setItem(`${tripSettings().storagePrefix}:bookings-view2`, "calendar");
       renderAt("/bookings?tab=tobook");
-      expect(screen.getByTestId("marks")).toHaveTextContent("opens 2026-10-14, book-by 2026-10-16");
+      expect(marks()).toEqual([opens, "2026-10-16"]);
+      // Each of the two days lists the booking itself.
+      for (const day of [opens, "2026-10-16"]) {
+        fireEvent.click(document.querySelector(`[data-date="${day}"]`)!);
+        expect(screen.getByRole("button", { name: "I booked this: River cruise" })).toBeEnabled();
+      }
+      fireEvent.click(document.querySelector('[data-date="2026-10-15"]')!);
+      expect(screen.queryByRole("button", { name: "I booked this: River cruise" })).toBeNull();
     } finally {
       TODO.pop();
       localStorage.clear();
