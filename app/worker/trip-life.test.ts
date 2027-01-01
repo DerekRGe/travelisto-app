@@ -756,8 +756,10 @@ describe("the deletion fence (Q.2)", () => {
     const t = await seeded();
     const key = `trips/${t.id}/uploads/lost`;
     const copy = `${key}@${"0".repeat(32)}`;
-    await h.copies.put(copy, "x");
-    h.env.FILES_COPY = h.copies;
+    const others = [`trips/${t.id}-2/a@${"0".repeat(32)}`, `backups/${t.id}-2/2026-01-01.sql.gz@${"0".repeat(32)}`];
+    for (const k of [copy, `trips/${t.id}/uploads/fails@${"1".repeat(32)}`, ...others]) await h.copies.put(k, "x");
+    // Another file of the same few cannot be read: the restore fails, and must still wait for the one on its way.
+    h.env.FILES_COPY = new Proxy(h.copies, { get: (b, p) => (p === "get" ? async (k: string) => (k.includes("/fails@") ? Promise.reject(new Error("injected")) : b.get(k)) : Reflect.get(b, p)) });
     await archived(t);
     const puts = holdPuts(/uploads\/lost$/);
     let running: ReturnType<typeof h.call> | undefined;
@@ -774,6 +776,8 @@ describe("the deletion fence (Q.2)", () => {
     }
     expect(await keys(`trips/${t.id}/`)).toEqual([]);
     expect(await h.copies.head(copy)).toBeNull();
+    for (const k of others) expect(await h.copies.head(k), k).not.toBeNull();
+    await h.copies.delete(others);
   });
 
   it("Q.17 R-d: an invitation to a trip whose delete is open cannot be accepted; one to an archived trip still can, without writing its database", async () => {

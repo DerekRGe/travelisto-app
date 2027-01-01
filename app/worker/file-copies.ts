@@ -95,20 +95,27 @@ function firstOf<T>(env: Env, items: readonly T[], size: (item: T) => number): T
   return out;
 }
 
-/** Run `work` over the items, a few at a time, by number and by size. */
+/**
+ * Run `work` over the items, a few at a time, by number and by size. When one fails, the others begun with it end first: the caller then
+ * asks whether the trip is being deleted, and a write still on its way would land after that.
+ */
 async function inGroups<T>(items: readonly T[], size: (item: T) => number, work: (item: T) => Promise<unknown>): Promise<void> {
+  const run = async (some: T[]) => {
+    const failed = (await Promise.allSettled(some.map(work))).find((r) => r.status === "rejected");
+    if (failed) throw failed.reason;
+  };
   let group: T[] = [];
   let bytes = 0;
   for (const it of items) {
     if (group.length && (group.length >= AT_ONCE || bytes + size(it) > BYTES_AT_ONCE)) {
-      await Promise.all(group.map(work));
+      await run(group);
       group = [];
       bytes = 0;
     }
     group.push(it);
     bytes += size(it);
   }
-  await Promise.all(group.map(work));
+  await run(group);
 }
 
 interface Compared {
@@ -145,27 +152,29 @@ export function tooManyGone(old: readonly { key: string }[], live: ReadonlySet<s
   return gone >= 5 && gone > [...live].filter(counts).length;
 }
 
-/** Every old copy's first day gone, by its key. One whose file is back is forgotten; one not seen gone before is noted from `now`. */
-async function noteGone(env: Bound, owner: string, old: readonly R2Object[], now: Date): Promise<Map<string, string>> {
+/** Every old copy's first day gone, by its key. One whose file is back is forgotten; one not seen gone before is noted from `now`.
+ * Null: there were too many for this many statements, and the next call goes on from here. */
+async function noteGone(env: Bound, owner: string, old: readonly R2Object[], now: Date, statements = Number.POSITIVE_INFINITY): Promise<Map<string, string> | null> {
   const known = new Map((await env.DB.prepare("SELECT copy_key, gone_at FROM file_copy_gone WHERE owner=?").bind(owner).all<{ copy_key: string; gone_at: string }>()).results.map((r) => [r.copy_key, r.gone_at]));
   const keys = new Set(old.map((c) => c.key));
-  await forget(
-    env,
-    [...known.keys()].filter((k) => !keys.has(k)),
-  );
-  const fresh = [...keys].filter((k) => !known.has(k));
+  const back = chunks([...known.keys()].filter((k) => !keys.has(k)));
+  const fresh = chunks([...keys].filter((k) => !known.has(k)));
   const at = now.toISOString();
-  for (const some of chunks(fresh)) await env.DB.prepare("INSERT OR IGNORE INTO file_copy_gone (copy_key, owner, gone_at) SELECT value, ?, ? FROM json_each(?)").bind(owner, at, JSON.stringify(some)).run();
-  return new Map([...keys].map((k) => [k, known.get(k) ?? at]));
+  for (const some of back.slice(0, statements)) await forget(env, some);
+  for (const some of fresh.slice(0, Math.max(0, statements - back.length))) await env.DB.prepare("INSERT OR IGNORE INTO file_copy_gone (copy_key, owner, gone_at) SELECT value, ?, ? FROM json_each(?)").bind(owner, at, JSON.stringify(some)).run();
+  return back.length + fresh.length > statements ? null : new Map([...keys].map((k) => [k, known.get(k) ?? at]));
 }
 const chunks = (keys: readonly string[]): string[][] => Array.from({ length: Math.ceil(keys.length / KEYS_PER_STATEMENT) }, (_, i) => keys.slice(i * KEYS_PER_STATEMENT, (i + 1) * KEYS_PER_STATEMENT));
 async function forget(env: Bound, keys: readonly string[]): Promise<void> {
   for (const some of chunks(keys)) await env.DB.prepare("DELETE FROM file_copy_gone WHERE copy_key IN (SELECT value FROM json_each(?))").bind(JSON.stringify(some)).run();
 }
 
-/** Remove the old copies that were first seen gone before `before`. */
-async function removeOld(env: Bound, gone: ReadonlyMap<string, string>, before: string): Promise<number> {
-  const keys = [...gone].filter(([, at]) => at < before).map(([k]) => k);
+/** Remove the old copies that were first seen gone before `before`, at most `most`. */
+async function removeOld(env: Bound, gone: ReadonlyMap<string, string>, before: string, most = Number.POSITIVE_INFINITY): Promise<number> {
+  const keys = [...gone]
+    .filter(([, at]) => at < before)
+    .map(([k]) => k)
+    .slice(0, most);
   for (const some of chunks(keys)) await env.FILES_COPY.delete(some);
   await forget(env, keys);
   return keys.length;
@@ -196,7 +205,7 @@ export async function removeCopies(env: Env, tripId: string): Promise<void> {
 /** The cron step: one trip's files, or some of them. Returns how many files it copied. */
 export async function fileCopyTick(env: Env, now = new Date()): Promise<number> {
   if (!copiesOn(env) || String(env.BACKUPS ?? "").toLowerCase() === "off") return 0;
-  if (!d1Room(env, 10)) {
+  if (!d1Room(env, 12)) {
     d1Defer(env);
     return 0;
   }
@@ -219,21 +228,25 @@ export async function fileCopyTick(env: Env, now = new Date()): Promise<number> 
     const seen = await compare(env, owner);
     const batch = firstOf(env, seen.missing, (f) => f.size);
     const bytes = batch.reduce((n, f) => n + f.size, 0);
+    let copied = 0;
     await inGroups(
       batch,
       (f) => f.size,
-      (f) => copyObject(env.FILES, f.key, env.FILES_COPY, (o) => copyKey(o.key, o.etag)),
+      async (f) => {
+        if (await copyObject(env.FILES, f.key, env.FILES_COPY, (o) => copyKey(o.key, o.etag))) copied++;
+      },
     );
     if (await overtaken(env, owner)) return 0;
-    if (batch.length < seen.missing.length) return batch.length; // the rest next tick
+    if (copied < seen.missing.length) return copied; // more to do, or one was deleted before it was read: the next tick compares again
     // Everything there now has its copy.
     const released = (await env.DB.prepare("SELECT released_at FROM file_copy_runs WHERE owner=?").bind(owner).first<{ released_at: string | null }>())?.released_at ?? "";
-    const gone = await noteGone(env, owner, seen.old, now);
+    const gone = await noteGone(env, owner, seen.old, now, 4);
+    if (!gone) return copied; // nothing is removed before all of it is noted
     const held = tooManyGone(
       seen.old.filter((c) => (gone.get(c.key) ?? "") > released),
       seen.live,
     );
-    const removed = held ? 0 : await removeOld(env, gone, keepFrom(now));
+    const removed = held ? 0 : await removeOld(env, gone, keepFrom(now), KEYS_PER_STATEMENT);
     const total = seen.current.reduce((n, c) => n + c.size, bytes);
     await env.DB.prepare(
       `INSERT INTO file_copy_runs (owner, checked_on, failed_at, files, bytes, held) VALUES (?1,?2,NULL,?3,?4,?5)
@@ -288,7 +301,7 @@ export interface Restored {
 }
 /**
  * Put back the files of a trip (and the shared ones) that went missing on or after `since`, each as it last was. Never over a file that
- * is there: a file replaced by another version keeps the new one. Database backups past their own 30 days are left out. `dry`: only
+ * is there: a file replaced by another version keeps the new one. Database backups past their own 30 days are left out, but never the newest one there is. `dry`: only
  * count. A few a call. The caller fences it against the trip's delete (worker/admin-trip-db.ts).
  */
 export async function restoreCopies(env: Env, tripId: string, since: string, dry: boolean, now = new Date()): Promise<Restored> {
@@ -300,10 +313,11 @@ export async function restoreCopies(env: Env, tripId: string, since: string, dry
   for (const owner of [tripId, SHARED_OWNER]) {
     const { old, live } = await compare(env, owner);
     const goneAt = new Map((await env.DB.prepare("SELECT copy_key, gone_at FROM file_copy_gone WHERE owner=?").bind(owner).all<{ copy_key: string; gone_at: string }>()).results.map((r) => [r.copy_key, r.gone_at]));
+    const newest = [...live, ...old.map((c) => sourceKey(c.key))].filter((k) => k.startsWith("backups/")).sort().pop();
     for (const copy of old) {
       const key = sourceKey(copy.key);
       const gone = goneAt.get(copy.key) ?? "9999";
-      if (live.has(key) || gone < since || (key.startsWith("backups/") && key < pruned)) continue;
+      if (live.has(key) || gone < since || (key.startsWith("backups/") && key < pruned && key !== newest)) continue;
       const other = best.get(key);
       if (!other || gone > other.gone || (gone === other.gone && copy.uploaded > other.copy.uploaded)) best.set(key, { copy, gone });
     }
@@ -333,8 +347,9 @@ export async function releaseCopies(env: Env, tripId: string, now = new Date()):
   let removed = 0;
   for (const { owner, old } of owners) {
     const gone = await noteGone(env, owner, old, now);
+    // The release is written last: when removing fails the hold is as it was, and the same call can be made again.
+    removed += await removeOld(env, gone ?? new Map(), keepFrom(now));
     await env.DB.prepare("INSERT INTO file_copy_runs (owner, released_at) VALUES (?,?) ON CONFLICT(owner) DO UPDATE SET released_at=excluded.released_at, held=0").bind(owner, now.toISOString()).run();
-    removed += await removeOld(env, gone, keepFrom(now));
   }
   return removed;
 }

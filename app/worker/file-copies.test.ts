@@ -154,6 +154,42 @@ describe("the same bucket bound twice", () => {
   });
 });
 
+describe("files that change while they are copied", () => {
+  it("one deleted before it was read is not counted, and the day is done only after another look", async () => {
+    await put(`trips/${T}/stays`);
+    await put(`trips/${T}/vanishes`);
+    await fileCopyTick(h.env, at(0)); // the shared files: none
+    const real = h.env.FILES!;
+    h.env.FILES = new Proxy(real, { get: (t, p) => (p === "get" ? async (k: string) => (k.endsWith("/vanishes") ? (await real.delete(k), null) : real.get(k)) : Reflect.get(t, p)) });
+    try {
+      expect(await fileCopyTick(h.env, at(0))).toBe(1);
+      const row = () => h.db.prepare("SELECT checked_on, files FROM file_copy_runs WHERE owner=?").bind(T).first();
+      expect(await row()).toBeNull();
+      expect(await fileCopyTick(h.env, at(0))).toBe(0);
+      expect(await row()).toEqual({ checked_on: "2027-03-01", files: 1 });
+    } finally {
+      h.env.FILES = real;
+    }
+  });
+
+  it("notes thousands of missing files over several ticks within the query budget, and then holds them", async () => {
+    await put(`trips/${T}/left`);
+    await runDay(0);
+    const real = (await h.copies.list({ prefix: `trips/${T}/` })).objects;
+    const many = Array.from({ length: 9500 }, (_, i) => ({ key: `trips/${T}/m${i}@${"0".repeat(32)}`, size: 1, etag: "e", uploaded: new Date() }));
+    h.env.FILES_COPY = new Proxy(h.copies, { get: (t, p) => (p === "list" ? async (o: { prefix: string }) => ({ objects: o.prefix.startsWith("trips/") ? [...real, ...many] : [], truncated: false }) : Reflect.get(t, p)) });
+    await fileCopyTick(h.env, at(1)); // the shared files
+    const noted = async () => (await h.db.prepare("SELECT COUNT(*) AS n FROM file_copy_gone").first<{ n: number }>())?.n;
+    const seen: unknown[] = [];
+    for (let i = 0; i < 3; i++) {
+      await fileCopyTick(h.env, at(1));
+      seen.push(await noted());
+    }
+    expect(seen).toEqual([4000, 8000, 9500]);
+    expect(events("backup.files_held")).toHaveLength(1);
+  });
+});
+
 describe("old copies", () => {
   it("leaves alone what it did not put in the copy bucket", async () => {
     await h.copies.put(`trips/${T}/by-hand`, "x");
@@ -222,8 +258,9 @@ describe("old copies", () => {
       // A release that cannot read the lists changes nothing: the hold stays.
       h.env.FILES_COPY = failing("list");
       expect((await release(T)).status).toBe(500);
+      h.env.FILES_COPY = failing("delete"); // nor one that cannot remove what is due
+      expect((await release(T)).status).toBe(500);
       h.env.FILES_COPY = h.copies;
-      await fileCopyTick(h.env, at(41, 1)); // the shared files
       await runDay(41);
       expect(await copied()).toHaveLength(8);
       expect(events("backup.files_held")).toHaveLength(3);
@@ -297,6 +334,13 @@ describe("putting files back", () => {
     await runDay(0);
     await h.files.delete(["2020-01-01", "2099-01-01"].map((d) => `backups/${T}/${d}.sql.gz`));
     expect((await restore({ since: "2027-03-01" })).json.missing).toBe(1);
+  });
+
+  it("but not the only backup of a trip that has not changed for longer", async () => {
+    await put(`backups/${T}/2020-01-01.sql.gz`);
+    await runDay(0);
+    await h.files.delete(`backups/${T}/2020-01-01.sql.gz`);
+    expect((await restore({ since: "2027-03-01", confirm: T })).json.restored).toBe(1);
   });
 
   it("counts only what it wrote: a file put there meanwhile stays, and a copy that is gone is said to be lost", async () => {
