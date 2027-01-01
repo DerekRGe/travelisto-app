@@ -42,11 +42,15 @@ The same rules for a person and for any coding tool, so the lists on GitHub read
 
 - **No task id and no prefix in a title** (`G.11:`, `feat:`, `Phase E:`). The title becomes the commit on `main` and a line of the release notes, where the label already sorts features from fixes. Name the task or the issue in the body.
 - **Made by a tool, and left as they are:** `release/v1.2.0` and "Release v1.2.0" (`npm run release`), and Dependabot's.
-- **Check before you open it**, from `app/`: `npm run pr:check -- --title "..." --body-file body.md --label fix`. The `PR gate` runs the same rules. A title or a body can be edited, so a wrong one fails: edit it, then re-run the job (an edit does not start one; without the right to re-run, your next push does it). A branch cannot be renamed without closing its pull request, so a wrong one only warns. A fork's branch is its owner's to name.
+- **Check before you open it**, from `app/`: `npm run pr:check -- --title "..." --body-file body.md --label fix`. The `PR gate` runs the same rules. A title or a body can be edited, so a wrong one fails: edit it, then re-run the job (an edit does not start one, so an edit after the gate has passed is not checked either; without the right to re-run, your next push does it). A branch cannot be renamed without closing its pull request, so a wrong one only warns. A fork's branch is its owner's to name.
 
 ### Merging
 
-**Every pull request is squashed** (decided 2027-01-01): one commit on `main`, with the pull request's title and number. GitHub offers nothing else here. The commits of the branch stay on the pull request's page. Git does not see a squashed branch as merged, so `git branch -d` refuses it: once the pull request is merged, delete it with `git branch -D <branch>`.
+**Every pull request is squashed** (decided 2027-01-01): one commit on `main`, with the pull request's title and number. GitHub offers nothing else here. The commits of the branch stay on the pull request's page. Git does not see a squashed branch as merged, so `git branch -d` refuses it. Delete it only when it is exactly what was merged, so that a commit never pushed is not lost:
+
+```
+test "$(git rev-parse <branch>)" = "$(gh pr view <number> --json headRefOid -q .headRefOid)" && git branch -D <branch>
+```
 
 ### The review comment
 

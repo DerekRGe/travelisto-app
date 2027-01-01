@@ -26,8 +26,10 @@ export interface Worktree {
   locked: string | null;
 }
 export type Verdict = { remove: true; head: string } | { remove: false; why: string };
-/** The head commits of the pull requests merged into `main`, as GitHub names them, that this clone holds. */
-export type MergedHeads = (cwd: string) => string[];
+/** A pull request merged into `main`: its head commit, and the one the merge put on `main`. */
+export type Merged = { head: string; onMain: string };
+/** The merged pull requests of the repository that is `origin`, whose head this clone holds. */
+export type MergedHeads = (cwd: string) => Merged[];
 
 const BASE = "origin/main";
 /** Ignored paths that are made again by an install, a build or a test run. `git worktree remove` deletes ignored files without asking, so any other ignored file keeps its worktree. */
@@ -42,20 +44,22 @@ function git(cwd: string, args: string[]): { out: string; ok: boolean } {
 }
 
 /**
- * Asks `gh` for the newest 200 merged pull requests. A head this clone does not hold is fetched (GitHub keeps it as `refs/pull/<n>/head`):
+ * Asks `gh` for the newest 200 merged pull requests of `origin` (left to itself, `gh` may ask a fork's upstream). A head this clone does not hold is fetched (GitHub keeps it as `refs/pull/<n>/head`):
  * an agent's branch may be in a batch branch that was pushed from another computer, or deleted here since.
  */
 const askMergedHeads: MergedHeads = (cwd) => {
-  let pulls: { number: number; headRefOid: string }[];
+  const origin = git(cwd, ["remote", "get-url", "origin"]);
+  if (!origin.ok) return [];
+  let pulls: { number: number; headRefOid: string; mergeCommit: { oid: string } | null }[];
   try {
-    pulls = JSON.parse(execFileSync("gh", ["pr", "list", "--state", "merged", "--base", "main", "--limit", "200", "--json", "number,headRefOid"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30_000 }));
+    pulls = JSON.parse(execFileSync("gh", ["pr", "list", "--repo", origin.out, "--state", "merged", "--base", "main", "--limit", "200", "--json", "number,headRefOid,mergeCommit"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30_000 }));
   } catch {
     return []; // no gh, not signed in, or offline: nothing is known to be squashed, so those worktrees are kept
   }
   const has = (oid: string) => git(cwd, ["cat-file", "-e", `${oid}^{commit}`]).ok;
   const missing = pulls.filter((p) => !has(p.headRefOid));
   if (missing.length) git(cwd, ["fetch", "--quiet", "--no-write-fetch-head", "origin", ...missing.map((p) => `refs/pull/${p.number}/head`)]);
-  return pulls.map((p) => p.headRefOid).filter(has);
+  return pulls.flatMap((p) => (p.mergeCommit && has(p.headRefOid) ? [{ head: p.headRefOid, onMain: p.mergeCommit.oid }] : []));
 };
 
 /** `git worktree list --porcelain`, as records. */
@@ -124,9 +128,9 @@ export function main(args: string[], cwd = process.cwd(), write: (text: string) 
   }
   const [mainTree, ...others] = parse(git(here, ["worktree", "list", "--porcelain"]).out);
   if (!mainTree) return 1;
-  // Asked once, and only when a worktree is not plainly in `main`.
+  // Asked once, and only when a worktree is not plainly in `main`. A merge that is not in this clone's `origin/main` proves nothing.
   let heads: string[] | null = null;
-  const mergedHeads = () => (heads ??= ask(mainTree.path));
+  const mergedHeads = () => (heads ??= ask(mainTree.path).filter((p) => git(mainTree.path, ["merge-base", "--is-ancestor", p.onMain, BASE]).ok).map((p) => p.head));
   let kept = 0;
   let gone = 0;
   for (const w of others) {

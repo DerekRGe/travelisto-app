@@ -2,8 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type ApiRun, appFiles, branchProblem, checkKind, checkSaid, guardLabelRun, local, pullRuns, type RunInfo, ranChecks, runOfPull, saysAiUsed, titleProblems } from "./pr-kind";
-import { declaredIn } from "./test-review-author";
+import { type ApiRun, appFiles, branchProblem, checkKind, checkSaid, guardLabelRun, local, pullRuns, type RunInfo, ranChecks, runOfPull, titleProblems } from "./pr-kind";
 
 const page = (patch: string) => ({ filename: "app/src/pages/Packing.tsx", patch });
 const withSwitch = page('@@ -1,2 +1,4 @@\n+const on = useSwitch("packing");\n context');
@@ -161,23 +160,10 @@ describe("what a pull request says about itself (2027-01-01)", () => {
     expect(branchProblem("fix/reads-together", "feature")).toContain("the label says feature");
   });
 
-  it("wants a box ticked under AI used, and agrees with what the test review reads", () => {
-    const bodies = [
-      template,
-      body,
-      body.replaceAll("\n", "\r\n"),
-      "",
-      "## AI used\n<!--\n- [x] Google\n-->\n",
-      "## AI used\n<!--\n- [x] Google\n",
-      "## AI used\n```\n- [x] Google\n```\n",
-      "## AI used\n````md\n```\n- [x] Google\n````\n",
-      "## AI used\n## Checks\n- [x] Google\n",
-      "Strips `<!--` now.\n\n## AI used\n\n- [X] None\n",
-      "## AI used\n\n- [x] Something else\n",
-      "## AI used\n\n- [x] Google",
-    ];
-    for (const b of bodies) expect(saysAiUsed(b), b).toBe(declaredIn(b).length > 0);
-    expect(bodies.filter(saysAiUsed)).toHaveLength(4);
+  it("wants a box ticked under AI used, where a person reading the page would see it", () => {
+    const aiProblem = (b: string) => checkSaid({ ...said, body: b }).problems.map((p) => p.about);
+    for (const b of [body, body.replaceAll("\n", "\r\n"), "## AI used\n\n- [X] None", "<!--\n```\n-->\n## AI used\n- [x] Google\n"]) expect(aiProblem(b), b).toEqual([]);
+    for (const b of [template, "", "## AI used\n\n- [x] Something else\n", "## AI used\n```\n```js\n- [x] Google\n```\n"]) expect(aiProblem(b), b).toEqual(["AI used"]);
   });
 
   it("fails on the title and the AI used, and only warns about the branch", () => {

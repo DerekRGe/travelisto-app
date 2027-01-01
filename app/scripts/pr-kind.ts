@@ -90,15 +90,86 @@ export function branchProblem(branch: string, kind: Kind["kind"] = null): string
   return kind && named !== kind ? `The branch \`${branch}\` says ${named}, and the label says ${kind}.` : null;
 }
 
-/** Whether a box is ticked under "AI used", outside comments and code. test-review-author.ts reads which; its test holds the two together. */
-export function saysAiUsed(body: string): boolean {
-  const shown = body
-    .replace(/\r/g, "")
-    .replace(/^ {0,3}(`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\1|$(?![\s\S]))/gm, "")
-    .replace(/`[^`\n]*`/g, "")
-    .replace(/<!--[\s\S]*?(?:-->|$(?![\s\S]))/g, "");
-  const section = /^ {0,3}#{1,6}\s+ai used\b.*\n([\s\S]*?)(?=^ {0,3}#{1,6}\s|$(?![\s\S]))/im.exec(shown)?.[1] ?? "";
-  return /^ {0,3}[-*+] \[[xX]\] +(?:anthropic|openai|google|xai|other|none|unknown)\b/im.test(section);
+export const FAMILIES = ["anthropic", "openai", "google", "xai"] as const;
+export type Family = (typeof FAMILIES)[number];
+export type Declared = Family | "other" | "none" | "unknown";
+const DECLARED: readonly Declared[] = [...FAMILIES, "other", "none", "unknown"];
+
+/** Where each run of backticks that opens a code span ends, by where it starts. */
+function codeSpans(line: string): Map<number, number> {
+  const runs = [...line.matchAll(/`+/g)].map((m) => ({ at: m.index, size: m[0].length }));
+  const next = new Map<number, number>();
+  const ends = new Map<number, number>();
+  for (let i = runs.length - 1; i >= 0; i--) {
+    const { at, size } = runs[i];
+    const close = next.get(size);
+    if (close !== undefined) ends.set(at, close + size);
+    next.set(size, at);
+  }
+  return ends;
+}
+
+/** The body's lines as GitHub shows them: without HTML comments and fenced code. */
+function shownLines(body: string): string[] {
+  const shown: string[] = [];
+  let fence = "";
+  let inComment = false;
+  for (const line of body.split("\n")) {
+    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence) {
+      if (mark && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = "";
+      continue;
+    }
+    if (mark && !inComment) {
+      fence = mark;
+      continue;
+    }
+    const spans = codeSpans(line);
+    const marks = /<!--|`+/g;
+    let kept = "";
+    let at = 0;
+    while (at < line.length) {
+      if (inComment) {
+        const end = line.indexOf("-->", at);
+        if (end < 0) break;
+        at = end + 3;
+        inComment = false;
+        continue;
+      }
+      marks.lastIndex = at;
+      const found = marks.exec(line);
+      if (!found) {
+        kept += line.slice(at);
+        break;
+      }
+      if (found[0] === "<!--") {
+        kept += line.slice(at, found.index);
+        // `<!-->` is a whole comment.
+        at = found.index + 2;
+        inComment = true;
+      } else {
+        const end = spans.get(found.index) ?? found.index + found[0].length;
+        kept += line.slice(at, end);
+        at = end;
+      }
+    }
+    shown.push(kept);
+  }
+  return shown;
+}
+
+/** The boxes ticked under "AI used". The gate wants one; the test review picks its reviewer by them (test-review-author.ts). */
+export function declaredIn(body: string): Declared[] {
+  const ticked = new Set<string>();
+  let inSection = false;
+  for (const line of shownLines(body)) {
+    if (/^ {0,3}#{1,6}\s/.test(line)) inSection = /^ {0,3}#{1,6}\s+ai used\b/i.test(line);
+    else if (inSection) {
+      const name = /^ {0,3}[-*+] \[[xX]\] +(anthropic|openai|google|xai|other|none|unknown)\b/i.exec(line)?.[1];
+      if (name) ticked.add(name.toLowerCase());
+    }
+  }
+  return DECLARED.filter((d) => ticked.has(d));
 }
 
 /** `fork`: from another repository, whose branch is its owner's to name. */
@@ -108,7 +179,7 @@ export type Said = { title: string; body: string; branch: string; fork: boolean;
 export function checkSaid(p: Said, kind: Kind["kind"] = null): { problems: { about: string; text: string }[]; warnings: string[] } {
   if (p.bot || (!p.fork && RELEASE.test(p.branch) && /^Release v\d/.test(p.title))) return { problems: [], warnings: [] };
   const problems = titleProblems(p.title).map((why) => ({ about: "Title", text: `The title "${p.title}" ${why}. It becomes the commit on main and a line of the release notes (CONTRIBUTING.md, "Names").` }));
-  if (!saysAiUsed(p.body)) problems.push({ about: "AI used", text: 'No box is ticked under "## AI used" in the body. Copy the section from .github/pull_request_template.md and tick every model family that wrote any of it, or None: the test review picks a reviewer from another family.' });
+  if (declaredIn(p.body).length === 0) problems.push({ about: "AI used", text: 'No box is ticked under "## AI used" in the body. Copy the section from .github/pull_request_template.md and tick every model family that wrote any of it, or None: the test review picks a reviewer from another family.' });
   const branch = p.fork ? null : branchProblem(p.branch, kind);
   return { problems, warnings: branch ? [`${branch} Leave it: renaming a branch closes its pull request. Name the next one that way (CONTRIBUTING.md, "Names").`] : [] };
 }

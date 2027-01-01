@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { liveLockOwner, main, parse, verdict } from "./worktrees";
+import { liveLockOwner, main, type Merged, parse, verdict } from "./worktrees";
 
 const scratch: string[] = [];
 afterEach(() => {
@@ -34,7 +34,7 @@ function repo() {
   const dirty = tree("dirty");
   writeFileSync(join(dirty, "untracked"), "");
   /** The head commits of merged pull requests, as GitHub would answer. */
-  const mergedHeads: string[] = [];
+  const mergedHeads: Merged[] = [];
   const run = (cwd: string, ...args: string[]) => {
     let out = "";
     const code = main(
@@ -80,7 +80,11 @@ describe("npm run worktrees", () => {
     r.git(r.root, "worktree", "add", "--quiet", "-b", "batch", batch, "ahead");
     writeFileSync(join(batch, "file"), "three\n");
     r.git(batch, "commit", "--quiet", "-am", "three");
-    r.mergedHeads.push(r.git(batch, "rev-parse", "HEAD").trim());
+    const head = r.git(batch, "rev-parse", "HEAD").trim();
+    // Merged somewhere else: its commit is not in this origin/main, so nothing goes.
+    r.mergedHeads.push({ head, onMain: head });
+    expect(r.run(r.root).out).toContain("[ahead]: it has commits that are not in");
+    r.mergedHeads[0].onMain = r.git(r.root, "rev-parse", "origin/main").trim();
     writeFileSync(join(batch, "file"), "after the merge\n");
     r.git(batch, "commit", "--quiet", "-am", "after the merge");
     const { out } = r.run(r.root, "--remove");
