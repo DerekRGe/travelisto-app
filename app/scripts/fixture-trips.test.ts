@@ -1,10 +1,11 @@
 /** The fixture trips' index (fixtures/trips/index.json, roadmap O.16f): every trip folder is listed, each listed trip is a whole plan folder. */
+import { execFile } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Papa from "papaparse";
 import { describe, expect, it } from "vitest";
-import { FIXTURE_ROOT, readTripSettings } from "./content-root";
+import { APP_DIR, FIXTURE_ROOT, readTripSettings } from "./content-root";
 import { FIXTURE_TRIPS, FIXTURE_TRIPS_DIR, fixtureRoot, PRIMARY_FIXTURE, previewHostname, readFixtureTrips } from "./fixture-trips";
 import { readPreviewSamples } from "./preview-content";
 import type { Theme } from "../src/shared/theme";
@@ -51,6 +52,16 @@ describe("the fixture trips", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+});
+
+describe("each made-up trip's plan", () => {
+  // Its own process: a plan's settings are read once, when the modules load. Only the primary trip's plan is built by the other checks.
+  it.concurrent.each(FIXTURE_TRIPS.map((t) => [t.name, t.root]))("%s is one the app accepts (npm run validate)", async (_name, root) => {
+    const said = await new Promise<string>((resolve) => {
+      execFile(path.join(APP_DIR, "node_modules", ".bin", "tsx"), ["scripts/build-content.ts", "--check"], { cwd: APP_DIR, env: { ...process.env, TRIP_REPO: "", TRIP_CONTENT_ROOT: root } }, (e, out, err) => resolve(e ? `${out}${err}` || e.message : ""));
+    });
+    expect(said).toBe("");
+  }, 60_000);
 });
 
 describe("the prices of a made-up trip", () => {

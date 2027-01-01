@@ -38,7 +38,7 @@ Pictures are files nobody can read in a pull request, so the folder is held to r
 - **A file's name is its content's hash.** A picture changed by hand fails the check, and the same picture is never stored twice.
 - **The check opens every file.** It must be one whole still WebP with nothing after it, no metadata, within the size limits, and shown by a trip with a complete record. Anything else in the folder, an archive included, fails.
 - **The total is capped at 12 MB,** so a clone stays quick.
-- **Only openly licensed photos.** This repository hands its files on to everyone, whatever `PHOTO_RULE` a deployment uses for its own trips.
+- **Only openly licensed photos.** The check reads each row's own licence, credit and links, whoever wrote the row, and that it names a place in the plan. This repository hands its files on to everyone, whatever `PHOTO_RULE` a deployment uses for its own trips.
 
 Building a deployment does not include these photos, and nothing serves them but a local preview.
 
