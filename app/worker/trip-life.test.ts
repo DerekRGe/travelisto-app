@@ -752,6 +752,30 @@ describe("the deletion fence (Q.2)", () => {
     }
   });
 
+  it("files put back from their second copies while the trip is deleted are refused, and none is left", async () => {
+    const t = await seeded();
+    const key = `trips/${t.id}/uploads/lost`;
+    const copy = `${key}@${"0".repeat(32)}`;
+    await h.copies.put(copy, "x");
+    h.env.FILES_COPY = h.copies;
+    await archived(t);
+    const puts = holdPuts(/uploads\/lost$/);
+    let running: ReturnType<typeof h.call> | undefined;
+    try {
+      running = h.call("POST", `/api/admin/trips/${t.id}/file-copies/restore`, { since: "2020-01-01", confirm: t.id }, { as: ADMIN });
+      const put = await puts.nth(0);
+      expect((await del(t)).json.stage).toBe("done");
+      put.release();
+      expect((await running).json.code).toBe("trip_deleting");
+    } finally {
+      puts.restore();
+      await Promise.allSettled([running]);
+      h.env.FILES_COPY = undefined;
+    }
+    expect(await keys(`trips/${t.id}/`)).toEqual([]);
+    expect(await h.copies.head(copy)).toBeNull();
+  });
+
   it("Q.17 R-d: an invitation to a trip whose delete is open cannot be accepted; one to an archived trip still can, without writing its database", async () => {
     for (const email of ["someone@example.com", "stranger@example.com"])
       await h.db.prepare(`INSERT OR IGNORE INTO "user" (id,name,email,emailVerified,createdAt,updatedAt) VALUES (?,?,?,1,'t','t')`).bind(`u-${email}`, email.split("@")[0], email).run();

@@ -276,21 +276,24 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
       return 0;
     }
     case "files-restore": {
-      type Restored = { missing: number; bytes: number; restored: number; left: number };
+      type Restored = { missing: number; bytes: number; restored: number; lost: number; left: number };
       if (args.confirm === undefined) {
         const r = (await postJson(trip("/file-copies/restore"), { since: args.since })) as Restored;
         deps.out(`${r.missing} files (${r.bytes} bytes) went missing since ${args.since}.${r.missing ? ` To put them back, add --confirm ${args.tripId}` : ""}`);
         return 0;
       }
       let done = 0;
+      let lost = 0;
       for (;;) {
         const r = (await postJson(trip("/file-copies/restore"), { since: args.since, confirm: args.confirm })) as Restored;
         done += r.restored;
-        if (!r.left || !r.restored) break;
+        lost += r.lost;
+        if (!r.left) break;
         deps.out(`${done} put back, ${r.left} to go`);
       }
       deps.out(`${done} files put back. No file that was there was touched.`);
-      return 0;
+      if (lost) deps.out(`${lost} could not be: their copy was gone too.`);
+      return lost ? 1 : 0;
     }
     case "files-release": {
       const r = (await postJson(trip("/file-copies/release"), { confirm: args.confirm })) as { removed: number };

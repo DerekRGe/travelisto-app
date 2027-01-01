@@ -272,7 +272,7 @@ describe("npm run setup, from nothing", () => {
     const { d, out } = deps(fake, dir, {});
     expect(await setup(["--yes"], d)).toBe(0);
     expect(fake.world.dbs).toHaveLength(1);
-    expect(fake.world.buckets.size).toBe(1);
+    expect(fake.world.buckets.size).toBe(2);
     expect(fake.world.deploys).toBe(1);
     expect(fake.world.owners).toHaveLength(1);
     expect(fake.world.secrets).toEqual(before.secrets);

@@ -25,7 +25,7 @@ import { asPersonId } from "./people";
 import { withinRateLimit } from "./ratelimit";
 import { exportSqlStream, ImportRefused, importSqlStream } from "./trip-db/export-stream";
 import { tripAdmin } from "./trip-db/remote-d1";
-import { tripWriteRefusal } from "./trip-life-guard";
+import { fencedWrite } from "./trip-life";
 
 type Action = (typeof ADMIN_ACTIONS)[number];
 
@@ -256,15 +256,12 @@ export function registerAdminTripDbRoutes(app: App) {
     const [d, bad] = await parse(c, z.object({ since: z.string().refine(isBackupDate, "since: a date, YYYY-MM-DD"), confirm: z.string().optional() }).strict());
     if (bad) return bad;
     if (d.confirm !== undefined && d.confirm !== t.id) return c.json({ error: "confirm must repeat the trip's id" }, 400, noStore);
-    const why = await tripWriteRefusal(c.env, t.id);
-    if (why && why !== "trip_archived") return c.json({ error: "This trip is being deleted.", code: "trip_deleting" }, 409, noStore);
-    try {
-      const r = await restoreCopies(c.env, t.id, `${d.since}T00:00:00.000Z`, d.confirm === undefined);
-      logCall(t.id, "files_restore", { count: r.restored, bytes: r.bytes });
-      return c.json(r, 200, noStore);
-    } catch (e) {
-      return c.json({ error: message(e) }, 500, noStore);
-    }
+    // Fenced: a delete that overtakes the restore must not find the trip's files back afterwards. A failure part way is fenced too.
+    const r = await fencedWrite(c.env, t.id, () => restoreCopies(c.env, t.id, `${d.since}T00:00:00.000Z`, d.confirm === undefined).catch((e: unknown) => message(e)), { archivedBefore: "allow", archivedAfter: "keep" });
+    if (!r.ok) return c.json({ error: "This trip is being deleted.", code: "trip_deleting" }, 409, noStore);
+    if (typeof r.value === "string") return c.json({ error: r.value }, 500, noStore);
+    logCall(t.id, "files_restore", { count: r.value.restored, bytes: r.value.bytes });
+    return c.json(r.value, 200, noStore);
   });
 
   app.post("/admin/trips/:tripId/file-copies/release", async (c) => {

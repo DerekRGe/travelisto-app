@@ -553,7 +553,8 @@ export type FencedResult<T> = { ok: true; value: T } | { ok: false; why: WriteRe
  * then again after it. The rule, in one place for every write that can outlast the archive guard's settle time (an upload's body, a
  * portal write naming its trip by id):
  *
- *   before: any refusal (archived, delete open, removing, gone) -> nothing is written.
+ *   before: any refusal (archived, delete open, removing, gone) -> nothing is written. An operator putting lost files back may do so for an
+ *           archived trip (`archivedBefore: "allow"`).
  *   after, open             -> the write was durable before this read; any later archive, and so any delete's export, comes after it.
  *   after, archived, no delete (`archivedAfter: "keep"`) -> the same: no delete has begun, so its export will hold the write. A trip-host
  *                              write keeps it; the portal's upload refuses (`"undo"`) as it always has.
@@ -562,9 +563,9 @@ export type FencedResult<T> = { ok: true; value: T } | { ok: false; why: WriteRe
  *   after, removing or gone -> refused; the delete may have listed the files and destroyed the database before the write landed, so
  *                              `clearRemovedTrip` removes them again. Nothing is written to the trip's database (`undo` is not run).
  */
-export async function fencedWrite<T>(env: Env, tripId: string, write: () => Promise<T>, opts: { archivedAfter: "keep" | "undo"; undo?: (value: T) => Promise<void> }): Promise<FencedResult<T>> {
+export async function fencedWrite<T>(env: Env, tripId: string, write: () => Promise<T>, opts: { archivedAfter: "keep" | "undo"; archivedBefore?: "allow"; undo?: (value: T) => Promise<void> }): Promise<FencedResult<T>> {
   const before = await tripWriteRefusal(env, tripId);
-  if (before) return { ok: false, why: before, wrote: false };
+  if (before && !(before === "trip_archived" && opts.archivedBefore === "allow")) return { ok: false, why: before, wrote: false };
   const value = await write();
   const after = await tripWriteRefusal(env, tripId);
   if (!after || (after === "trip_archived" && opts.archivedAfter === "keep")) return { ok: true, value };

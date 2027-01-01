@@ -28,9 +28,13 @@ import { tripWriteRefusal } from "./trip-life-guard";
 export const COPY_KEEP_DAYS = RETENTION_DAYS;
 export const FILES_PER_TICK = 30;
 const FILES_PER_TICK_FREE = 5;
-/** Stop starting new copies in a tick past this many bytes: each file is held in memory while it is copied. */
+/** A call starts no more copies past this many bytes. */
 const BYTES_PER_TICK = 60 * 1024 * 1024;
+/** Each file is held in memory while it is copied (a Worker has 128 MB): at most this many at once, and this many bytes unless one is larger alone. */
 const AT_ONCE = 3;
+const BYTES_AT_ONCE = 40 * 1024 * 1024;
+/** Names in one statement: D1 takes 2 MB in a value, and a name can be 1 KB. */
+const KEYS_PER_STATEMENT = 1000;
 const RETRY_AFTER_MS = 60 * 60_000;
 /** From this hour (UTC) a trip's files are copied even if today's database backup has not been written. */
 const LATEST_HOUR = 3;
@@ -46,6 +50,8 @@ export const copiesOn = (env: Env): env is Bound => !!env.FILES && !!env.FILES_C
 
 const prefixesOf = (owner: string) => (owner === SHARED_OWNER ? [SHARED_PREFIX] : [tripPrefix(owner), backupPrefix(owner)]);
 const copyKey = (key: string, etag: string) => `${key}@${etag}`;
+/** What `copyKey` makes. Anything else in the copy bucket was not put there by this module, and is never removed by its clean-up. */
+const IS_COPY = /@[0-9a-f]{32}(-\d+)?$/;
 const sourceKey = (copy: string) => copy.slice(0, copy.lastIndexOf("@"));
 
 /** Every object under the owner's prefixes. Throws rather than give part of a list: a file missing from it would count as gone. */
@@ -77,9 +83,32 @@ async function copyObject(from: R2Bucket, key: string, to: R2Bucket, name: (o: R
   return true;
 }
 
-/** Run `work` over the items, a few at a time. */
-async function inGroups<T>(items: readonly T[], work: (item: T) => Promise<unknown>): Promise<void> {
-  for (let i = 0; i < items.length; i += AT_ONCE) await Promise.all(items.slice(i, i + AT_ONCE).map(work));
+/** The first of them that one call can copy. */
+function firstOf<T>(env: Env, items: readonly T[], size: (item: T) => number): T[] {
+  const out: T[] = [];
+  let bytes = 0;
+  for (const it of items) {
+    if (out.length >= perCall(env) || (out.length && bytes + size(it) > BYTES_PER_TICK)) break;
+    out.push(it);
+    bytes += size(it);
+  }
+  return out;
+}
+
+/** Run `work` over the items, a few at a time, by number and by size. */
+async function inGroups<T>(items: readonly T[], size: (item: T) => number, work: (item: T) => Promise<unknown>): Promise<void> {
+  let group: T[] = [];
+  let bytes = 0;
+  for (const it of items) {
+    if (group.length && (group.length >= AT_ONCE || bytes + size(it) > BYTES_AT_ONCE)) {
+      await Promise.all(group.map(work));
+      group = [];
+      bytes = 0;
+    }
+    group.push(it);
+    bytes += size(it);
+  }
+  await Promise.all(group.map(work));
 }
 
 interface Compared {
@@ -98,10 +127,13 @@ async function compare(env: Bound, owner: string): Promise<Compared> {
   const copies = await listAll(env.FILES_COPY, owner);
   const wanted = new Set(files.map((f) => copyKey(f.key, f.etag)));
   const held = new Set(copies.map((c) => c.key));
+  // A copy's name always differs from its file's. A file listed on both sides means FILES_COPY names the files' own bucket: then every
+  // file would look like an old copy, and be removed in the end.
+  if (files.some((f) => held.has(f.key))) throw new Error("FILES_COPY is the same bucket as FILES");
   return {
     missing: files.filter((f) => !held.has(copyKey(f.key, f.etag))),
     current: copies.filter((c) => wanted.has(c.key)),
-    old: copies.filter((c) => !wanted.has(c.key)),
+    old: copies.filter((c) => !wanted.has(c.key) && IS_COPY.test(c.key)),
     live: new Set(files.map((f) => f.key)),
   };
 }
@@ -113,12 +145,29 @@ export function tooManyGone(old: readonly { key: string }[], live: ReadonlySet<s
   return gone >= 5 && gone > [...live].filter(counts).length;
 }
 
-/** Remove the owner's old copies that were first seen gone before `before`. Only those in `old`: one whose file is back stays. */
-async function removeOld(env: Bound, owner: string, old: readonly R2Object[], before: string): Promise<number> {
-  const due = new Set((await env.DB.prepare("SELECT copy_key FROM file_copy_gone WHERE owner=? AND gone_at<?").bind(owner, before).all<{ copy_key: string }>()).results.map((r) => r.copy_key));
-  const keys = old.map((c) => c.key).filter((k) => due.has(k));
-  for (let i = 0; i < keys.length; i += 1000) await env.FILES_COPY.delete(keys.slice(i, i + 1000));
-  if (keys.length) await env.DB.prepare("DELETE FROM file_copy_gone WHERE copy_key IN (SELECT value FROM json_each(?))").bind(JSON.stringify(keys)).run();
+/** Every old copy's first day gone, by its key. One whose file is back is forgotten; one not seen gone before is noted from `now`. */
+async function noteGone(env: Bound, owner: string, old: readonly R2Object[], now: Date): Promise<Map<string, string>> {
+  const known = new Map((await env.DB.prepare("SELECT copy_key, gone_at FROM file_copy_gone WHERE owner=?").bind(owner).all<{ copy_key: string; gone_at: string }>()).results.map((r) => [r.copy_key, r.gone_at]));
+  const keys = new Set(old.map((c) => c.key));
+  await forget(
+    env,
+    [...known.keys()].filter((k) => !keys.has(k)),
+  );
+  const fresh = [...keys].filter((k) => !known.has(k));
+  const at = now.toISOString();
+  for (const some of chunks(fresh)) await env.DB.prepare("INSERT OR IGNORE INTO file_copy_gone (copy_key, owner, gone_at) SELECT value, ?, ? FROM json_each(?)").bind(owner, at, JSON.stringify(some)).run();
+  return new Map([...keys].map((k) => [k, known.get(k) ?? at]));
+}
+const chunks = (keys: readonly string[]): string[][] => Array.from({ length: Math.ceil(keys.length / KEYS_PER_STATEMENT) }, (_, i) => keys.slice(i * KEYS_PER_STATEMENT, (i + 1) * KEYS_PER_STATEMENT));
+async function forget(env: Bound, keys: readonly string[]): Promise<void> {
+  for (const some of chunks(keys)) await env.DB.prepare("DELETE FROM file_copy_gone WHERE copy_key IN (SELECT value FROM json_each(?))").bind(JSON.stringify(some)).run();
+}
+
+/** Remove the old copies that were first seen gone before `before`. */
+async function removeOld(env: Bound, gone: ReadonlyMap<string, string>, before: string): Promise<number> {
+  const keys = [...gone].filter(([, at]) => at < before).map(([k]) => k);
+  for (const some of chunks(keys)) await env.FILES_COPY.delete(some);
+  await forget(env, keys);
   return keys.length;
 }
 const keepFrom = (now: Date) => new Date(now.getTime() - COPY_KEEP_DAYS * 86_400_000).toISOString();
@@ -168,26 +217,23 @@ export async function fileCopyTick(env: Env, now = new Date()): Promise<number> 
   const trip = owner === SHARED_OWNER ? "shared" : owner;
   try {
     const seen = await compare(env, owner);
-    const room = perCall(env);
-    const batch: R2Object[] = [];
-    let bytes = 0;
-    for (const f of seen.missing) {
-      if (batch.length >= room || (batch.length && bytes + f.size > BYTES_PER_TICK)) break;
-      batch.push(f);
-      bytes += f.size;
-    }
-    await inGroups(batch, (f) => copyObject(env.FILES, f.key, env.FILES_COPY, (o) => copyKey(o.key, o.etag)));
+    const batch = firstOf(env, seen.missing, (f) => f.size);
+    const bytes = batch.reduce((n, f) => n + f.size, 0);
+    await inGroups(
+      batch,
+      (f) => f.size,
+      (f) => copyObject(env.FILES, f.key, env.FILES_COPY, (o) => copyKey(o.key, o.etag)),
+    );
     if (await overtaken(env, owner)) return 0;
     if (batch.length < seen.missing.length) return batch.length; // the rest next tick
-    // Everything there now has its copy. What no longer has a file is noted from today; what came back is forgotten.
-    const old = JSON.stringify(seen.old.map((c) => c.key));
-    await env.DB.batch([
-      env.DB.prepare("DELETE FROM file_copy_gone WHERE owner=? AND copy_key NOT IN (SELECT value FROM json_each(?))").bind(owner, old),
-      env.DB.prepare("INSERT OR IGNORE INTO file_copy_gone (copy_key, owner, gone_at) SELECT value, ?, ? FROM json_each(?)").bind(owner, now.toISOString(), old),
-    ]);
-    const fresh = (await env.DB.prepare("SELECT copy_key AS key FROM file_copy_gone WHERE owner=?1 AND gone_at>COALESCE((SELECT released_at FROM file_copy_runs WHERE owner=?1),'')").bind(owner).all<{ key: string }>()).results;
-    const held = tooManyGone(fresh, seen.live);
-    const removed = held ? 0 : await removeOld(env, owner, seen.old, keepFrom(now));
+    // Everything there now has its copy.
+    const released = (await env.DB.prepare("SELECT released_at FROM file_copy_runs WHERE owner=?").bind(owner).first<{ released_at: string | null }>())?.released_at ?? "";
+    const gone = await noteGone(env, owner, seen.old, now);
+    const held = tooManyGone(
+      seen.old.filter((c) => (gone.get(c.key) ?? "") > released),
+      seen.live,
+    );
+    const removed = held ? 0 : await removeOld(env, gone, keepFrom(now));
     const total = seen.current.reduce((n, c) => n + c.size, bytes);
     await env.DB.prepare(
       `INSERT INTO file_copy_runs (owner, checked_on, failed_at, files, bytes, held) VALUES (?1,?2,NULL,?3,?4,?5)
@@ -200,6 +246,7 @@ export async function fileCopyTick(env: Env, now = new Date()): Promise<number> 
     return batch.length;
   } catch (e) {
     log.error("backup.files_failed", e, { trip });
+    if (await overtaken(env, owner)) return 0; // some were copied before it failed
     await env.DB.prepare("INSERT INTO file_copy_runs (owner, failed_at) VALUES (?,?) ON CONFLICT(owner) DO UPDATE SET failed_at=excluded.failed_at").bind(owner, now.toISOString()).run();
     return 0;
   }
@@ -228,39 +275,66 @@ export async function copyStatus(env: Env, tripId: string): Promise<CopyStatus &
   return { ...of(tripId), shared: of(SHARED_OWNER) };
 }
 
+export interface Restored {
+  /** Files that went missing, and their size. */
+  missing: number;
+  bytes: number;
+  /** Put back by this call. */
+  restored: number;
+  /** Could not be put back: the copy itself was gone by the time it was read. */
+  lost: number;
+  /** Still to do: call again. */
+  left: number;
+}
 /**
- * Put back the files of a trip (and the shared ones) that went missing on or after `since`, each from its newest copy. Never over a file
- * that is there: a file replaced by another version keeps the new one. `dry`: only count. A few a call; `left` says how
- * many are still to do.
+ * Put back the files of a trip (and the shared ones) that went missing on or after `since`, each as it last was. Never over a file that
+ * is there: a file replaced by another version keeps the new one. Database backups past their own 30 days are left out. `dry`: only
+ * count. A few a call. The caller fences it against the trip's delete (worker/admin-trip-db.ts).
  */
-export async function restoreCopies(env: Env, tripId: string, since: string, dry: boolean): Promise<{ missing: number; bytes: number; restored: number; left: number }> {
+export async function restoreCopies(env: Env, tripId: string, since: string, dry: boolean, now = new Date()): Promise<Restored> {
   if (!copiesOn(env)) throw new Error("No second copy of the files is set up");
-  const best = new Map<string, R2Object>();
+  const pruned = backupPrefix(tripId) + utcDate(new Date(now.getTime() - RETENTION_DAYS * 86_400_000));
+  // The copy to use is the one seen gone last: one not seen gone yet was there at the last check. By when it was copied only between equals,
+  // since a file that went back to what it held before has its newest version in its older copy.
+  const best = new Map<string, { copy: R2Object; gone: string }>();
   for (const owner of [tripId, SHARED_OWNER]) {
     const { old, live } = await compare(env, owner);
-    const before = new Set((await env.DB.prepare("SELECT copy_key FROM file_copy_gone WHERE owner=? AND gone_at<?").bind(owner, since).all<{ copy_key: string }>()).results.map((r) => r.copy_key));
-    for (const c of old) {
-      const key = sourceKey(c.key);
-      if (live.has(key) || before.has(c.key)) continue;
+    const goneAt = new Map((await env.DB.prepare("SELECT copy_key, gone_at FROM file_copy_gone WHERE owner=?").bind(owner).all<{ copy_key: string; gone_at: string }>()).results.map((r) => [r.copy_key, r.gone_at]));
+    for (const copy of old) {
+      const key = sourceKey(copy.key);
+      const gone = goneAt.get(copy.key) ?? "9999";
+      if (live.has(key) || gone < since || (key.startsWith("backups/") && key < pruned)) continue;
       const other = best.get(key);
-      if (!other || other.uploaded < c.uploaded) best.set(key, c);
+      if (!other || gone > other.gone || (gone === other.gone && copy.uploaded > other.copy.uploaded)) best.set(key, { copy, gone });
     }
   }
-  const all = [...best];
-  const bytes = all.reduce((n, [, c]) => n + c.size, 0);
-  if (dry) return { missing: all.length, bytes, restored: 0, left: all.length };
-  const some = all.slice(0, perCall(env));
-  await inGroups(some, ([key, c]) => copyObject(env.FILES_COPY, c.key, env.FILES, () => key, true));
-  return { missing: all.length, bytes, restored: some.length, left: all.length - some.length };
+  const all = [...best].map(([key, b]) => ({ key, copy: b.copy }));
+  const out: Restored = { missing: all.length, bytes: all.reduce((n, f) => n + f.copy.size, 0), restored: 0, lost: 0, left: all.length };
+  if (dry) return out;
+  const some = firstOf(env, all, (f) => f.copy.size);
+  await inGroups(
+    some,
+    (f) => f.copy.size,
+    async (f) => {
+      if (await copyObject(env.FILES_COPY, f.copy.key, env.FILES, () => f.key, true)) out.restored++;
+      else if (!(await env.FILES.head(f.key))) out.lost++; // otherwise someone put the file there meanwhile, and theirs stays
+    },
+  );
+  out.left = all.length - some.length;
+  return out;
 }
 
 /** The files missing now, the trip's and the shared ones, were meant to go: remove the old copies past their time, and let the rest go at theirs. */
 export async function releaseCopies(env: Env, tripId: string, now = new Date()): Promise<number> {
   if (!copiesOn(env)) throw new Error("No second copy of the files is set up");
+  // Both are listed before anything is released: a list that fails leaves the hold as it was.
+  const owners = [];
+  for (const owner of [tripId, SHARED_OWNER]) owners.push({ owner, old: (await compare(env, owner)).old });
   let removed = 0;
-  for (const owner of [tripId, SHARED_OWNER]) {
+  for (const { owner, old } of owners) {
+    const gone = await noteGone(env, owner, old, now);
     await env.DB.prepare("INSERT INTO file_copy_runs (owner, released_at) VALUES (?,?) ON CONFLICT(owner) DO UPDATE SET released_at=excluded.released_at, held=0").bind(owner, now.toISOString()).run();
-    removed += await removeOld(env, owner, (await compare(env, owner)).old, keepFrom(now));
+    removed += await removeOld(env, gone, keepFrom(now));
   }
   return removed;
 }

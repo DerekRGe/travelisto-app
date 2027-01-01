@@ -108,7 +108,7 @@ describe("trip-db against the Worker", () => {
     expect((await cli(["files-copies", "fixture"])).error).toMatch(/503.*second copy/);
     h.env.FILES_COPY = h.copies;
     try {
-      await h.copies.put(`${key}@1`, "hello");
+      await h.copies.put(`${key}@${"0".repeat(32)}`, "hello");
       expect((await cli(["files-copies", "fixture"])).lines.join("\n")).toMatch(/This trip: not checked in full yet/);
       const count = await cli(["files-restore", "fixture", "--since", "2027-01-01"]);
       expect(count.lines.join("\n")).toMatch(/1 files \(5 bytes\) went missing since 2027-01-01\. .*--confirm fixture/);
@@ -119,7 +119,7 @@ describe("trip-db against the Worker", () => {
     } finally {
       h.env.FILES_COPY = undefined;
       await h.files.delete(key);
-      await h.copies.delete(`${key}@1`);
+      await h.copies.delete(`${key}@${"0".repeat(32)}`);
     }
   });
 

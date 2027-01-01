@@ -89,10 +89,11 @@ With a second bucket bound as `FILES_COPY` (`<name>-files-copy`), the timer copi
 
 - **Kept:** every file there now, and for 30 days a copy of each file deleted or replaced. A copy is named `<the file's key>@<its version>`, so a replaced file never overwrites the older copy.
 - **What is held:** `npm run trip-db -- files-copies <id>`.
-- **Put files back:** `npm run trip-db -- files-restore <id> --since YYYY-MM-DD` counts the files that went missing since that day; add `--confirm <id>` to put them back. It covers the trip's files and the shared pictures, takes the newest copy, and never writes over a file that is there. It brings back files, not database rows: restore the database first if that was lost too. Files people deleted on purpose since that day come back as well; nothing in the app points to them.
+- **Put files back:** `npm run trip-db -- files-restore <id> --since YYYY-MM-DD` counts the files that went missing since that day; add `--confirm <id>` to put them back. It covers the trip's files and the shared pictures, takes each file as it last was, and never writes over a file that is there. It brings back files, not database rows: restore the database first if that was lost too. Files people deleted on purpose since that day come back as well; nothing in the app points to them.
 - **An older version of a file that was replaced** is not put back by the command: take it from the copy bucket in the Cloudflare dashboard.
 - **Many files missing at once** (five or more, and over half of a trip's files): no old copy is removed, and the log says `backup.files_held` every day. Restore them, or, if they were meant to go, `npm run trip-db -- files-release <id> --confirm <id>`. Either command covers the shared pictures too.
-- **Pace and cost:** one trip a tick, up to 30 files (5 on the Free plan). The first copy of 1,400 files takes about four hours. Each day costs one list of both buckets per trip, and a read and a write per new file.
+- **Pace and cost:** one trip a tick, up to 30 files (5 on the Free plan). The first copy of 1,400 files takes about four hours, or a day on the Free plan. Each day costs one list of both buckets per trip, and a read and a write per new file.
+- The two bindings must name different buckets. If they name the same one, nothing is copied or removed, and the log says `backup.files_failed`.
 - **Not covered:** both buckets are in one Cloudflare account, so losing the account loses both. For a copy elsewhere, see the bulk tool below.
 - `BACKUPS=off` stops this too. Deleting a trip removes its copies; the delete's 30-day export is not copied. Logs: `backup.files_copied`, `backup.files_held`, `backup.files_failed`.
 

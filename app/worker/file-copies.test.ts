@@ -1,8 +1,8 @@
 /** The second copy of every file: what is copied, how long an old copy stays, what an accident cannot take, and putting files back. */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLogSink } from "../src/shared/log-core";
 import { metered } from "./d1-budget";
-import { COPY_KEEP_DAYS, FILES_PER_TICK, fileCopyTick, releaseCopies, tooManyGone } from "./file-copies";
+import { COPY_KEEP_DAYS, FILES_PER_TICK, fileCopyTick, tooManyGone } from "./file-copies";
 import { createHarness, FIXTURE_TRIP, type Harness } from "./test-harness";
 
 let h: Harness;
@@ -31,6 +31,8 @@ const runDay = async (day: number) => {
   for (let i = 0; i < 12; i++) n += await fileCopyTick(h.env, at(day));
   return n;
 };
+/** The copy bucket, with one of its methods failing. */
+const failing = (method: string) => new Proxy(h.copies, { get: (t, p) => (p === method ? async () => Promise.reject(new Error("injected")) : Reflect.get(t, p)) });
 const events = (name: string) => lines.filter((l) => l.event === name);
 
 beforeEach(async () => {
@@ -110,7 +112,7 @@ describe("the daily copy", () => {
 
   it("a file that cannot be copied is logged without its name, and tried again after an hour", async () => {
     await put(`trips/${T}/secret-name`);
-    h.env.FILES_COPY = new Proxy(h.copies, { get: (t, p) => (p === "put" ? async () => Promise.reject(new Error("injected")) : Reflect.get(t, p)) });
+    h.env.FILES_COPY = failing("put");
     await runDay(0);
     expect(events("backup.files_failed")).toEqual([expect.objectContaining({ level: "error", fields: { trip: T } })]);
     expect(JSON.stringify(lines)).not.toContain("secret-name");
@@ -133,7 +135,33 @@ describe("the daily copy", () => {
   });
 });
 
+describe("the timer", () => {
+  it("copies a file and the day's database backup on the scheduled tick", async () => {
+    await put(`trips/${T}/a`);
+    await h.db.prepare("UPDATE trips SET last_backup_at=NULL, backup_attempt_at=NULL").run();
+    for (let i = 0; i < 3; i++) await h.scheduled();
+    expect(await copied()).toEqual([expect.stringMatching(`^backups/${T}/`), `trips/${T}/a`]);
+  });
+});
+
+describe("the same bucket bound twice", () => {
+  it("copies nothing and removes nothing, however long it stays so", async () => {
+    await put(`trips/${T}/only`);
+    h.env.FILES_COPY = h.files;
+    for (const day of [0, 1, 40, 80]) await runDay(day);
+    expect(await keysOf(h.files)).toEqual([`trips/${T}/only`]);
+    expect(events("backup.files_failed").length).toBeGreaterThan(0);
+  });
+});
+
 describe("old copies", () => {
+  it("leaves alone what it did not put in the copy bucket", async () => {
+    await h.copies.put(`trips/${T}/by-hand`, "x");
+    for (const day of [0, 1, 40]) await runDay(day);
+    expect(await keysOf(h.copies)).toEqual([`trips/${T}/by-hand`]);
+  });
+
+
   it("a replaced file keeps both versions and a deleted one its copy, for 30 days from when it was seen gone", async () => {
     await put(`trips/${T}/kept`);
     await put(`trips/${T}/replaced`, "one");
@@ -188,12 +216,25 @@ describe("old copies", () => {
     const release = (confirm: string) => h.call("POST", `/api/admin/trips/${T}/file-copies/release`, { confirm }, ADMIN);
     expect((await h.call("GET", `/api/admin/trips/${T}/file-copies`, undefined, ADMIN)).json).toMatchObject({ checked_on: "2027-04-10", files: 2, old: 6, held: true });
     expect((await release("other")).status).toBe(400);
-    expect((await release(T)).status).toBe(200);
-    await releaseCopies(h.env, T, at(40, 12)); // the route goes by today's clock, this test by its own
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(at(40, 12));
+      // A release that cannot read the lists changes nothing: the hold stays.
+      h.env.FILES_COPY = failing("list");
+      expect((await release(T)).status).toBe(500);
+      h.env.FILES_COPY = h.copies;
+      await fileCopyTick(h.env, at(41, 1)); // the shared files
+      await runDay(41);
+      expect(await copied()).toHaveLength(8);
+      expect(events("backup.files_held")).toHaveLength(3);
+      vi.setSystemTime(at(41, 12));
+      expect((await release(T)).json).toEqual({ removed: 6 });
+    } finally {
+      vi.useRealTimers();
+    }
     lines.length = 0;
-    await runDay(41);
+    await runDay(42);
     expect(events("backup.files_held")).toEqual([]);
-    await runDay(75);
     expect(await copied()).toEqual([`trips/${T}/f6`, `trips/${T}/f7`]);
   });
 
@@ -239,6 +280,61 @@ describe("putting files back", () => {
     await runDay(0);
     await h.files.delete(`trips/${T}/a`);
     expect((await restore({ since: "2027-03-01", confirm: T })).json.restored).toBe(1);
+  });
+
+  it("uses what the file last held when it had gone back to an earlier version", async () => {
+    for (const [day, text] of ["A", "B", "A"].entries()) {
+      await put(`trips/${T}/f`, text);
+      await runDay(day);
+    }
+    await h.files.delete(`trips/${T}/f`);
+    expect((await restore({ since: "2027-03-01", confirm: T })).json.restored).toBe(1);
+    expect(await (await h.files.get(`trips/${T}/f`))?.text()).toBe("A");
+  });
+
+  it("leaves out database backups past their own 30 days", async () => {
+    for (const day of ["2020-01-01", "2099-01-01"]) await put(`backups/${T}/${day}.sql.gz`);
+    await runDay(0);
+    await h.files.delete(["2020-01-01", "2099-01-01"].map((d) => `backups/${T}/${d}.sql.gz`));
+    expect((await restore({ since: "2027-03-01" })).json.missing).toBe(1);
+  });
+
+  it("counts only what it wrote: a file put there meanwhile stays, and a copy that is gone is said to be lost", async () => {
+    for (const k of ["back", "gone", "plain"]) await put(`trips/${T}/${k}`);
+    await runDay(0);
+    await h.files.delete(["back", "gone", "plain"].map((k) => `trips/${T}/${k}`));
+    h.env.FILES_COPY = new Proxy(h.copies, {
+      get: (t, p) =>
+        p === "get"
+          ? async (key: string) => {
+              if (key.startsWith(`trips/${T}/back@`)) await put(`trips/${T}/back`, "theirs");
+              return key.startsWith(`trips/${T}/gone@`) ? null : t.get(key);
+            }
+          : Reflect.get(t, p),
+    });
+    expect((await restore({ since: "2027-03-01", confirm: T })).json).toMatchObject({ missing: 3, restored: 1, lost: 1, left: 0 });
+    expect(await (await h.files.get(`trips/${T}/back`))?.text()).toBe("theirs");
+  });
+
+  it("holds no more than about 40 MB of files at once", async () => {
+    const MB = 1024 * 1024;
+    let now = 0;
+    let most = 0;
+    const list = [1, 2, 3].map((n) => ({ key: `trips/${T}/big${n}@${String(n).repeat(32)}`, size: 25 * MB, etag: "e", uploaded: new Date() }));
+    h.env.FILES_COPY = new Proxy(h.copies, {
+      get: (t, p) => {
+        if (p === "list") return async (o: { prefix: string }) => ({ objects: list.filter((x) => x.key.startsWith(o.prefix)), truncated: false });
+        if (p !== "get") return Reflect.get(t, p);
+        return async () => {
+          most = Math.max(most, ++now);
+          await new Promise((r) => setTimeout(r, 20));
+          now--;
+          return { arrayBuffer: async () => new ArrayBuffer(8) };
+        };
+      },
+    });
+    expect((await restore({ since: "2027-03-01", confirm: T })).json).toMatchObject({ missing: 3, restored: 2, left: 1 });
+    expect(most).toBe(1);
   });
 
   it("is an operator's, needs a real day and the trip's own id, and says when no second bucket is set up", async () => {
