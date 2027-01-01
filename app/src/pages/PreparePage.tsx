@@ -43,7 +43,7 @@ export default function PreparePage() {
   const lede = over ? t.prepare.tripOver : left > 0 ? t.prepare.daysToGo(left) : left === 0 ? t.prepare.leaveToday : t.prepare.daysSince(-left);
   return (
     <>
-      <PageHeader title={t.shell.nav.prepare.label} lede={lede} actions={prep.loaded && !over && <AddTaskButton prep={prep} />} />
+      <PageHeader word="prepare" title={t.shell.nav.prepare.label} lede={lede} actions={prep.loaded && !over && <AddTaskButton prep={prep} />} />
       {!prep.loaded && prep.status === "error" ? (
         <LoadError onRetry={prep.reload} />
       ) : !prep.loaded ? (

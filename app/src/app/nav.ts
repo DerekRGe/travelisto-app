@@ -5,8 +5,7 @@
  *
  * Labels and blurbs come from the interface catalog (t.shell.nav / t.shell.sections)
  * through getters, so they're read at render time in the current language while
- * the objects keep their shape. `zh` is used only for the single decorative glyph
- * in a page's h1 (FeatureScaffold / PageHeader); never render it in nav chrome.
+ * the objects keep their shape.
  * A section with one item (Prepare) renders as a single top-level link.
  *
  * What a traveler sees depends on the trip's phase (lib/phase.ts) and on who they are (`NavViewer`, `canOpen`): the phone
@@ -67,7 +66,6 @@ import type { PhaseMode } from "@/lib/phase";
 export interface NavItem {
   to: string;
   label: string;
-  zh: string;
   icon: LucideIcon;
   group?: string;
   blurb: string;
@@ -88,7 +86,6 @@ export interface NavItem {
 export interface NavSection {
   id: Section;
   label: string;
-  zh: string;
   /** hub route for the section (used by the mobile tab bar) */
   hub: string;
   icon: LucideIcon;
@@ -98,10 +95,9 @@ export interface NavSection {
 type NavKey = keyof typeof t.shell.nav;
 
 /** A nav entry whose label and blurb follow the current language. `key` is also its route group. */
-function item(key: NavKey, to: string, zh: string, icon: LucideIcon, travelersOnly?: true, afterOnly?: true): NavItem {
+function item(key: NavKey, to: string, icon: LucideIcon, travelersOnly?: true, afterOnly?: true): NavItem {
   return {
     to,
-    zh,
     icon,
     group: key,
     ...(travelersOnly ? { travelersOnly } : {}),
@@ -116,10 +112,9 @@ function item(key: NavKey, to: string, zh: string, icon: LucideIcon, travelersOn
 }
 
 /** A nav section whose label follows the current language. */
-function section(id: Section, zh: string, hub: string, icon: LucideIcon, items: NavItem[]): NavSection {
+function section(id: Section, hub: string, icon: LucideIcon, items: NavItem[]): NavSection {
   return {
     id,
-    zh,
     hub,
     icon,
     items,
@@ -140,44 +135,44 @@ export const DOCUMENTS = "/documents";
  * follower is never offered a page that would answer "Just for the travelers" (app/nav.test.ts).
  */
 export const NAV: NavSection[] = [
-  section("trip", "", "/", House, [
-    item("home", "/", "", House),
-    item("itinerary", "/itinerary", "", CalendarDays),
-    item("bookings", "/bookings", "", Ticket, true),
+  section("trip", "/", House, [
+    item("home", "/", House),
+    item("itinerary", "/itinerary", CalendarDays),
+    item("bookings", "/bookings", Ticket, true),
     // Trip documents (roadmap F.7): on the Trip hub, in More, at the top of the laptop sidebar; never a follower's.
-    item("documents", DOCUMENTS, "", FileText, true),
-    item("budget", "/budget", "", Wallet, true),
-    item("spend", "/spend", "", Receipt, true),
-    item("journal", "/journal", "", BookOpen),
-    item("keepsake", "/keepsake", "", Images, undefined, true),
-    item("decisions", "/decisions", "", Scale, true),
+    item("documents", DOCUMENTS, FileText, true),
+    item("budget", "/budget", Wallet, true),
+    item("spend", "/spend", Receipt, true),
+    item("journal", "/journal", BookOpen),
+    item("keepsake", "/keepsake", Images, undefined, true),
+    item("decisions", "/decisions", Scale, true),
   ]),
-  section("explore", "", "/explore", Compass, [
-    item("map", "/map", "", MapIcon),
-    item("destinations", "/destinations", "", MapPin, true),
-    item("hotels", "/hotels", "", Hotel, true),
-    item("food", "/food", "", UtensilsCrossed, true),
-    item("experiences", "/experiences", "", Sparkles, true),
-    item("shopping", "/shopping", "", ShoppingBag, true),
-    item("transport", "/transport", "", Car, true),
-    item("culture", "/culture", "", Landmark, true),
-    item("sources", "/sources", "", BookOpen, true),
+  section("explore", "/explore", Compass, [
+    item("map", "/map", MapIcon),
+    item("destinations", "/destinations", MapPin, true),
+    item("hotels", "/hotels", Hotel, true),
+    item("food", "/food", UtensilsCrossed, true),
+    item("experiences", "/experiences", Sparkles, true),
+    item("shopping", "/shopping", ShoppingBag, true),
+    item("transport", "/transport", Car, true),
+    item("culture", "/culture", Landmark, true),
+    item("sources", "/sources", BookOpen, true),
   ]),
-  section("prepare", "", "/prepare", ClipboardCheck, [item("prepare", "/prepare", "", ClipboardCheck, true)]),
-  section("collaborate", "", "/trip", Handshake, [
-    item("backlog", "/backlog", "", Inbox, true),
-    item("approvals", "/approvals", "", Stamp, true),
-    flag(item("people", "/people", "", Users, true), { settingsPage: true }),
-    flag(item("history", "/history", "", History, true), { settingsPage: true }),
-    flag(item("look", "/look", "", Palette, true), { settingsPage: true, ownersOnly: true }),
-    flag(item("profile", "/profile", "", ClipboardList, true), { settingsPage: true }),
-    flag(item("editplan", "/plan/edit", "", Pencil, true), { writersOnly: true }),
+  section("prepare", "/prepare", ClipboardCheck, [item("prepare", "/prepare", ClipboardCheck, true)]),
+  section("collaborate", "/trip", Handshake, [
+    item("backlog", "/backlog", Inbox, true),
+    item("approvals", "/approvals", Stamp, true),
+    flag(item("people", "/people", Users, true), { settingsPage: true }),
+    flag(item("history", "/history", History, true), { settingsPage: true }),
+    flag(item("look", "/look", Palette, true), { settingsPage: true, ownersOnly: true }),
+    flag(item("profile", "/profile", ClipboardList, true), { settingsPage: true }),
+    flag(item("editplan", "/plan/edit", Pencil, true), { writersOnly: true }),
   ]),
 ];
 
 /** The Settings page (roadmap U.4): the person's own settings and, for owners, the trip's. Opened from the sidebar's Settings row, the phone header and More. */
 export const SETTINGS = "/settings";
-export const SETTINGS_ITEM: NavItem = item("settings", SETTINGS, "", Settings);
+export const SETTINGS_ITEM: NavItem = item("settings", SETTINGS, Settings);
 /** The trip's own pages, in the order Settings lists them under "This trip". */
 export const SETTINGS_PAGES: NavItem[] = ["/people", "/look", "/profile", "/history"].map((to) => NAV.flatMap((s) => s.items).find((i) => i.to === to)!);
 
@@ -192,7 +187,6 @@ export const settingsSectionPath = (id: SettingsSectionId) => `${SETTINGS}/${id}
 export const SETTINGS_SECTIONS: (NavItem & { id: SettingsSectionId })[] = SETTINGS_SECTION_IDS.map((id) => ({
   id,
   to: settingsSectionPath(id),
-  zh: "",
   icon: SECTION_ICONS[id],
   ...(id === "trip" ? { travelersOnly: true as const } : {}),
   get label() {
@@ -224,8 +218,7 @@ type HubKey = keyof typeof t.shell.hubs;
 function hubItem(key: HubKey, to: string, icon: LucideIcon, label: () => string, afterOnly?: true): NavItem {
   return {
     to,
-    zh: "",
-    icon,
+      icon,
     travelersOnly: true,
     ...(afterOnly ? { afterOnly } : {}),
     get label() {

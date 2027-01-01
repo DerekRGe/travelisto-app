@@ -2,6 +2,11 @@
 
 Newest first. Add an entry whenever the maintainer decides something (`/record-decision`), and update every doc it affects in the same commit. Do not rewrite old entries; add a new one that replaces them and say which.
 
+## 2027-01-02 — A trip can show a word in its local script beside each page's title
+
+- **The maintainer: bring back the local-language words beside the page titles,** which the earlier per-trip apps had in their code and the engine left out so that nothing about one trip is in it. They are now the trip's own data: `localScript.pageWords` in its settings, a short word by page (`app/src/shared/page-words.ts`). A page without one shows its title alone, and a trip without `localScript` has none. Behind the switch `page-words`.
+- Engineering choice: whoever runs the copy sets the words with the rest of the trip's settings when the trip is added (`npm run trips -- upsert`), as the driver card's line is today; there is no form for them in the app. That command replaces the whole record: for a trip already in use, start from its settings as they are now, or a change made in the app since is lost.
+
 ## 2027-01-01 — The made-up trips show real photos
 
 - **The maintainer: the made-up trips carry compressed photos in git, and the local preview puts them where the app reads them.** A review of the app on a made-up trip saw no photos at all, which a real trip does not look like. How they are kept small and safe in a public repository is in `docs/development/fixture-photos.md` (issue #43).

@@ -72,6 +72,7 @@ function Keepsake() {
   return (
     <div className="keepsake space-y-8">
       <PageHeader
+        word="keepsake"
         title={t.shell.nav.keepsake.label}
         lede={k.lede}
         actions={

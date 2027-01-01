@@ -68,7 +68,7 @@ export default function FamilyDaysPage() {
   if (data.days.length === 0)
     return (
       <>
-        <PageHeader title={t.shell.nav.itinerary.label} phoneLede="line" meta={<DaysViewSwitch value={view} onChange={setView} />} />
+        <PageHeader word="itinerary" title={t.shell.nav.itinerary.label} phoneLede="line" meta={<DaysViewSwitch value={view} onChange={setView} />} />
         {view === "calendar" ? <TripCalendar className="mt-6" /> : <RoleEmptyState words={t.empty.days} />}
       </>
     );
@@ -78,6 +78,7 @@ export default function FamilyDaysPage() {
   return (
     <>
       <PageHeader
+        word="itinerary"
         title={t.shell.nav.itinerary.label}
         lede={`${f.title(data.days.length, chapters.length)}. ${f.lede}`}
         phoneLede="line"

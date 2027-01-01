@@ -2,22 +2,24 @@ import { HelpTip } from "@/components/ui/HelpTip";
 import { t } from "@/i18n";
 import { useSwitch } from "@/lib/switches";
 import clsx from "clsx";
-import { tripSettings } from "@/shared/trip-settings";
 import { ClampText } from "@/components/ClampText";
 import type { ReactNode } from "react";
+import type { PageWordKey } from "@/shared/page-words";
 import { HeroArt } from "./Motif";
+import { LocalWord, usePageWord } from "./PageWord";
 
 /**
  * Page title block used by every page.
- *   <PageHeader zh="酒店" title="Hotels" lede="…" actions={<button/>} />
- * `zh` is the one decorative Chinese glyph on a page: small and quiet beside
- * the title. The title says where you are: nothing sits above it. On phones the lede clamps to
+ *   <PageHeader word="hotels" title="Hotels" lede="…" actions={<button/>} />
+ * `word` names the page whose word in the trip's local script stands beside the title, when the trip has one (PageWord.tsx);
+ * `zh` is that text itself (a town's own name). One per page, small and quiet. The title says where you are: nothing sits above it. On phones the lede clamps to
  * two lines (phoneLede="line": one; "hide": none, for the Explore lists), so
  * the content starts sooner; "full" keeps a lede whole where it is the page's one promise (Documents: it works without signal).
  * `art={false}` leaves out the faint drawing where the page draws its own (an empty state's).
  */
 export function PageHeader({
   title,
+  word,
   zh,
   lede,
   about,
@@ -28,6 +30,7 @@ export function PageHeader({
   className,
 }: {
   title: ReactNode;
+  word?: PageWordKey;
   zh?: string;
   /** Something to read on the page itself: a day's date, a town's summary, "40 days to go". */
   lede?: ReactNode;
@@ -41,6 +44,8 @@ export function PageHeader({
   className?: string;
 }) {
   const clear = useSwitch("clear-pages");
+  const pageWord = usePageWord(word);
+  const local = zh || pageWord;
   const read = clear ? lede : (lede ?? about);
   return (
     <header className={clsx("relative mb-5 pt-1 sm:mb-8 sm:pt-2", className)}>
@@ -49,11 +54,7 @@ export function PageHeader({
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 items-center gap-1.5">
           <h1 className="font-display text-display leading-[1.1] font-medium tracking-tight text-ink sm:text-hero">
-            {zh && (
-              <span lang={tripSettings().localScript?.lang} className="zh mr-2.5 align-[0.12em] text-lead text-accent sm:text-display" aria-hidden>
-                {zh}
-              </span>
-            )}
+            {local && <LocalWord className="mr-2.5 align-[0.12em] text-lead text-accent sm:text-display">{local}</LocalWord>}
             {title}
           </h1>
           {clear && about && <HelpTip label={t.common.aboutPage}>{about}</HelpTip>}

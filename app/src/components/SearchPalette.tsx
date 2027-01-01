@@ -124,7 +124,7 @@ export function SearchPalette() {
       // The one eligibility rule: never a page that would then refuse this person. A follower still finds a hotel or a
       // city by name below, through the links their role has (lib/links.ts).
       if (!canOpen(n, viewer, mode)) continue;
-      const s = score(terms, n.label, `${n.zh} ${n.blurb}`);
+      const s = score(terms, n.label, n.blurb);
       if (s) out.push({ key: `nav:${n.to}`, type: "section", title: n.label, sub: n.blurb, href: n.to, score: s + 15 });
     }
     for (const p of data?.pages ?? []) {

@@ -24,6 +24,7 @@ const betaSettings = (): TripSettings => ({
   storagePrefix: "bt28",
   dates: { start: "2028-09-03", end: "2028-09-10", windowStart: "2028-08-25", windowEnd: "2028-09-15" },
   timeZone: "Asia/Tokyo",
+  localScript: { lang: "ja", driverPhrase: "x", pageWords: { hotels: "宿" } },
   money: { localCurrency: "GBP", localSymbol: "£", defaultDisplayCurrency: "USD", currencies: ["AUD", "USD", "CAD", "GBP"] },
   groupRules: { proposalPassRule: "everyone", stopEditScope: "near", afterTripEdits: "locked", postTripRuleFrom: "2028-01-01T00:00:00+00:00" },
 });
@@ -54,6 +55,18 @@ describe("each hostname gets its own trip's settings", () => {
     expect(a.json).toEqual(fixtureSettings());
     expect(b.json).toEqual(betaSettings());
     expect(a.headers.get("cache-control")).toBe("private, no-cache");
+  });
+
+  it("keeps a trip's page words through a later change to its settings, and never lends them to another trip", async () => {
+    const words = { hotels: "湯", food: "食事" };
+    const host = "gamma.example.test";
+    await h.addTrip("gamma", host, { ...betaSettings(), name: "Gamma", localScript: { lang: "ja", driverPhrase: "x", pageWords: words } });
+    const read = async (at: string) => (await h.call("GET", "/api/trip/settings", undefined, { as: "alex@example.com", host: at })).json.localScript?.pageWords;
+    const added = await h.call("POST", "/api/trip/currencies", { code: "EUR" }, { as: "alex@example.com", host });
+    expect(added.status, JSON.stringify(added.json)).toBeLessThan(300);
+    expect(await read(host)).toEqual(words);
+    expect(await read(B.host)).toEqual({ hotels: "宿" });
+    expect(await read(A.host)).toBeUndefined();
   });
 
   it("applies each trip's group-rule defaults, currency list, country and address in the answers", async () => {

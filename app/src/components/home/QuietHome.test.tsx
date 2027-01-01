@@ -15,7 +15,7 @@ vi.mock("@/lib/people", () => ({ useOptionalPeople: () => s.people, usePeople: (
 vi.mock("@/lib/content", async (orig) => ({ ...(await orig<typeof import("@/lib/content")>()), useContent: () => ({ data: undefined, status: "ready", reload: () => {} } satisfies ContentResult) } satisfies ContentMock));
 vi.mock("@/lib/before-trip", async (orig) => ({ ...(await orig<typeof import("@/lib/before-trip")>()), useBeforeTrip: () => ({ rows: s.rows, toBook: [], ready: true }) }));
 vi.mock("@/components/prepare/usePrep", () => ({ usePrep: () => ({ tasks: [], myTasks: [], isDone: () => false, loaded: true }) }));
-vi.mock("./RouteHeroMap", () => ({ RouteHeroMap: () => null }));
+vi.mock("./RouteHeroMap", () => ({ RouteHeroMap: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 
 import { AlsoOnThisTrip, HomePlanning, NeedsAction } from "./HomePlanning";
 import { Masthead } from "./Masthead";
@@ -101,4 +101,12 @@ describe("the strip under it", () => {
     show(<AlsoOnThisTrip />);
     expect(strip().getByRole("link", { name: /^Forward a booking/ }).getAttribute("href")).toBe("/bookings");
   });
+});
+
+it("puts the trip's own word for Home before its name, not the one for after the trip", () => {
+  installFixtureSettings({ localScript: { lang: "ja", driverPhrase: "x", pageWords: { home: "旅先", "home-after": "ただいま" } } });
+  Object.assign(s.people.viewer!, { switches: { "page-words": true } });
+  show(<HomePlanning />);
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/^旅先\S/);
+  expect(screen.queryByText("ただいま")).toBeNull();
 });

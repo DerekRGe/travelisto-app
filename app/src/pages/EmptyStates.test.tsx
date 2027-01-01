@@ -35,6 +35,10 @@ vi.mock("@/lib/content", async (orig) => ({
   useContent: () => ({ data: empty.data, status: "ready", reload: () => {} } satisfies ContentResult),
   usePage: () => ({ page: { html: "" }, pages: [], status: "ready", reload: () => {} } satisfies PageResult),
 } satisfies ContentMock));
+vi.mock("@/lib/switches", async (orig) => {
+  const real = await orig<typeof import("@/lib/switches")>();
+  return { ...real, useSwitch: (name: Parameters<typeof real.useSwitch>[0]) => real.useSwitch(name) || name === "page-words" };
+});
 vi.mock("@/lib/journal", () => ({ useJournal: () => ({ posts: empty.posts, seen: { feed: null, activity: null }, waiting: [], failed: false, canCompose: role.value !== "follower", delivery: { state: "idle" } }) }));
 vi.mock("@/lib/journal-composer", () => ({ openJournalComposer: () => {}, useJournalComposer: () => ({ available: true, composing: false, open: false }) }));
 vi.mock("@/components/journal/JournalComposerHost", () => ({ reopenJournalDraft: () => {} }));
@@ -65,6 +69,7 @@ import DecisionsPage from "./DecisionsPage";
 import JournalPage from "./JournalPage";
 import KeepsakePage from "./KeepsakePage";
 import MapPage from "./MapPage";
+import { installFixtureSettings } from "@/test/trip-settings";
 import type { ContentMock, ContentResult, PageResult, PeopleData, PeopleMock } from "@/test/typed-mocks";
 
 afterEach(() => {
@@ -174,4 +179,18 @@ it.each(["traveler", "follower"] as const)("opens the calendar of a blank publis
   }
   fireEvent.click(screen.getByRole("radio", { name: "List" }));
   expect(screen.getByText("The days are not planned yet")).toBeInTheDocument();
+});
+
+it("shows the trip's own word beside a page's title, a follower's Days included", () => {
+  installFixtureSettings({ localScript: { lang: "ja", driverPhrase: "x", pageWords: { itinerary: "日程", map: "地図" } } });
+  try {
+    for (const [who, page, word] of [["follower", <FamilyDaysPage key="d" />, "日程"], ["traveler", <ItineraryPage key="i" />, "日程"], ["traveler", <MapPage key="m" />, "地図"]] as const) {
+      role.value = who;
+      show(page);
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(word);
+      cleanup();
+    }
+  } finally {
+    installFixtureSettings();
+  }
 });

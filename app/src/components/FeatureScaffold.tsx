@@ -2,12 +2,13 @@ import { useSwitch } from "@/lib/switches";
 import type { ReactNode } from "react";
 import { navForGroup } from "@/app/nav";
 import { useContent } from "@/lib/content";
+import { isPageWordKey } from "@/shared/page-words";
 import { GroupDocs } from "./DocList";
 import { PageHeader } from "./PageHeader";
 
 /**
- * Standard frame for a feature page: header (title + one Chinese
- * glyph, from app/nav.ts) and your content. The group's markdown docs
+ * Standard frame for a feature page: header (title, and the
+ * trip's own word for the page when it has one) and your content. The group's markdown docs
  * ("Guides & notes") are off by default; opt in with `showDocs` only where
  * they add something the page doesn't already show.
  *
@@ -22,7 +23,6 @@ import { PageHeader } from "./PageHeader";
 export function FeatureScaffold({
   group,
   title,
-  zh,
   about,
   lede,
   phoneLede,
@@ -34,7 +34,6 @@ export function FeatureScaffold({
 }: {
   group: string;
   title?: string;
-  zh?: string;
   /** What the page is for (PageHeader's `about`). */
   about?: string;
   /** Something the page has to say today ("2 need your answer"), always shown. */
@@ -56,7 +55,7 @@ export function FeatureScaffold({
   return (
     <>
       <PageHeader
-        zh={zh ?? nav?.zh}
+        word={isPageWordKey(group) ? group : undefined}
         title={title ?? nav?.label ?? group}
         about={about ?? (clear ? undefined : nav?.blurb)}
         lede={lede}

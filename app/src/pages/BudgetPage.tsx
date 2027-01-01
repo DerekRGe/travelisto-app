@@ -91,6 +91,7 @@ export default function BudgetPage() {
   return (
     <>
       <PageHeader
+        word="budget"
         title={t.shell.nav.budget.label}
         actions={<CurrencyToggle />}
       />

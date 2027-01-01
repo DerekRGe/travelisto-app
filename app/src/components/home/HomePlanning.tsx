@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { ALL_NAV_ITEMS, DROP_IDEA_HREF } from "@/app/nav";
 import { t } from "@/i18n";
+import { PageWord } from "@/components/PageWord";
 import { BeforeTripList } from "@/components/BeforeTripList";
 import { RoleEmptyState } from "@/components/RoleEmptyState";
 import { RouteHeroMap } from "@/components/home/RouteHeroMap";
@@ -346,13 +347,14 @@ function VotesNeeded() {
 }
 
 // ------------------------------------------------------------------ masthead and hero
-/** Title and countdown. Side by side on a phone; the countdown goes under the dates where large text leaves no room beside them (roadmap D.19). */
+/** Title and countdown, while the trip is planned: once it is over Home is HomeAfter, with a word of its own. Side by side on a phone; the countdown goes under the dates where large text leaves no room beside them (roadmap D.19). */
 function TripHeading() {
   const cd = countdown(useToday());
   return (
     <div className="flex items-end justify-between gap-4 @max-[18rem]:flex-col @max-[18rem]:items-start @min-[720px]:flex-col @min-[720px]:items-start @min-[720px]:gap-5">
       <div className="min-w-0">
         <h1 className="font-display text-hero leading-none font-medium tracking-tight sm:text-5xl">
+          <PageWord page="home" />
           {t.home.hero.country}
         </h1>
         <p className="mt-2 text-sm text-ink-2">{t.home.hero.dates}</p>

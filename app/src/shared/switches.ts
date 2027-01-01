@@ -31,6 +31,7 @@ export const SWITCHES = {
   "past-days-open": { release: "1.2", what: "Any traveler can correct a day that has passed, during the trip and after it, unless a trip owner locks past days; an owner always can." },
   "day-in-place": { release: "1.2", what: "Travelers change a day on the day itself: its title and summary, and every stop, planned or added, at once and with Undo. A stop someone typed in has a kind they choose and a photo of its own. After Didn't go the app asks where you went instead, and a day shows who changed what." },
   "clear-pages": { release: "1.2", what: "Every page says less at once and every button looks like one: what a page is for is behind a ? beside its title, a fact is said once, details open on a tap, and a button that was bare text has an edge." },
+  "page-words": { release: "1.2", what: "A trip whose places have names in a local script can show a word of its own in that script beside each page's title." },
 } as const satisfies SwitchList;
 
 /** A switch's name, as `useSwitch` takes it: only a declared switch, so removing one is a type error wherever it was still read. */
