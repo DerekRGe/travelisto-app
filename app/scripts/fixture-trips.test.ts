@@ -58,7 +58,7 @@ describe("each made-up trip's plan", () => {
   // Its own process: a plan's settings are read once, when the modules load. Only the primary trip's plan is built by the other checks.
   it.concurrent.each(FIXTURE_TRIPS.map((t) => [t.name, t.root]))("%s is one the app accepts (npm run validate)", async (_name, root) => {
     const said = await new Promise<string>((resolve) => {
-      execFile(path.join(APP_DIR, "node_modules", ".bin", "tsx"), ["scripts/build-content.ts", "--check"], { cwd: APP_DIR, env: { ...process.env, TRIP_REPO: "", TRIP_CONTENT_ROOT: root } }, (e, out, err) => resolve(e ? `${out}${err}` || e.message : ""));
+      execFile(path.join(APP_DIR, "node_modules", ".bin", "tsx"), ["scripts/build-content.ts", "--check"], { cwd: APP_DIR, env: { ...process.env, TRIP_REPO: root } }, (e, out, err) => resolve(e ? `${out}${err}` || e.message : ""));
     });
     expect(said).toBe("");
   }, 60_000);
