@@ -238,6 +238,6 @@ function Header({ id }: { id: HubId }) {
   if (id === "more") return <PageHeader title={t.shell.more.title} lede={clear ? undefined : t.shell.more.lede} />;
   if (id === "past") return <PageHeader title={t.shell.more.pastPlanning} about={t.shell.more.pastLede} />;
   const section = NAV.find((s) => s.id === id)!;
-  return <PageHeader zh={section.zh} title={section.label} lede={clear ? undefined : id === "explore" ? t.explore.hub.exploreLede : t.explore.hub.tripLede} actions={id === "explore" ? <QuickAddButton /> : undefined} />;
+  return <PageHeader word={id} title={section.label} lede={clear ? undefined : id === "explore" ? t.explore.hub.exploreLede : t.explore.hub.tripLede} actions={id === "explore" ? <QuickAddButton /> : undefined} />;
 }
 

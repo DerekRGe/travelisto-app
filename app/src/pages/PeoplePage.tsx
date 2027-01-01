@@ -44,7 +44,7 @@ export default function PeoplePage() {
 
   return (
     <>
-      <PageHeader title={t.shell.nav.people.label} about={myRole === "owner" ? m.lede : m.ledeTraveler}
+      <PageHeader word="people" title={t.shell.nav.people.label} about={myRole === "owner" ? m.lede : m.ledeTraveler}
         actions={
           clear && api.enabled && api.members && api.invitations && !inviting && (
             <button type="button" className="btn btn-primary" onClick={() => {

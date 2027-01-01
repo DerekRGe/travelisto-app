@@ -42,7 +42,26 @@
   },
   "localScript": {
     "lang": "ja",
-    "driverPhrase": "この場所までお願いします"
+    "driverPhrase": "この場所までお願いします",
+    "pageWords": {
+      "home": "日本",
+      "home-after": "ただいま",
+      "trip": "旅",
+      "explore": "探す",
+      "itinerary": "日程",
+      "bookings": "予約",
+      "budget": "予算",
+      "spend": "支出",
+      "keepsake": "思い出",
+      "decisions": "決定",
+      "map": "地図",
+      "hotels": "宿",
+      "food": "食事",
+      "experiences": "体験",
+      "shopping": "買い物",
+      "transport": "交通",
+      "prepare": "準備"
+    }
   },
   "weatherCities": [
     {

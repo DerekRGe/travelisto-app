@@ -56,6 +56,7 @@ export default function DecisionsPage() {
   return (
     <>
       <PageHeader
+        word="decisions"
         title={t.shell.nav.decisions.label}
         about={w.lede}
         actions={

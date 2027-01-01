@@ -139,7 +139,7 @@ export default function DocumentsPage() {
 
   return (
     <div>
-      <PageHeader title={t.documents.title} about={t.documents.lede} phoneLede="full" art={!empty && !order} actions={wide ? addButton || undefined : undefined} />
+      <PageHeader word="documents" title={t.documents.title} about={t.documents.lede} phoneLede="full" art={!empty && !order} actions={wide ? addButton || undefined : undefined} />
       {!wide && addButton && <div className="-mt-1 mb-5">{addButton}</div>}
 
       <div className="max-w-2xl">

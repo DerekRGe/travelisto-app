@@ -14,6 +14,7 @@ import { tripSettings } from "@/shared/trip-settings";
 import { Check, ChevronRight, Images } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Link } from "react-router";
+import { PageWord } from "@/components/PageWord";
 import { FamilyRequests } from "@/components/home/Family";
 import { RouteHeroMap } from "@/components/home/RouteHeroMap";
 import { KeepsakeViewer, type PhotoViewState } from "@/components/keepsake/KeepsakePhotos";
@@ -52,6 +53,7 @@ function Hero({ nums, top }: { nums: TripNumbers | null; top?: ReactNode }) {
       <RouteHeroMap route={route} journey={journey} today={today} className="-mx-4 -mt-4 h-[26.25rem] sm:-mx-6 lg:mx-0 lg:mt-0 lg:h-[23.75rem]">
         <div className="route-hero-text px-4 pt-5 sm:px-6 sm:pt-7 lg:px-2 @min-[720px]:pt-0">
           <h1 className="font-display text-hero leading-none font-medium tracking-tight text-balance sm:text-5xl">
+            <PageWord page="home-after" />
             {a().heading}
           </h1>
           {trip && nums ? (

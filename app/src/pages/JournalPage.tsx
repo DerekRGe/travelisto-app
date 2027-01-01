@@ -179,7 +179,7 @@ export default function JournalPage() {
   const rest = latest.filter((p) => !fresh(p));
   return (
     <>
-      <PageHeader title={t.shell.nav.journal.label} about={isFamily ? j.ledeFamily : j.ledeTravelers} phoneLede="line" actions={canCompose && journal.posts && !empty ? newEntry : undefined} />
+      <PageHeader word="journal" title={t.shell.nav.journal.label} about={isFamily ? j.ledeFamily : j.ledeTravelers} phoneLede="line" actions={canCompose && journal.posts && !empty ? newEntry : undefined} />
       <div className={clsx("space-y-4", !empty && "max-w-2xl")}>
         {isFamily && <NotifyPrompt />}
         {canCompose && composer.composing && !composer.open && (

@@ -25,6 +25,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { Experience, Hotel, Place, Restaurant, Shop } from "@/shared/schema";
 import { DROP_IDEA_HREF } from "@/app/nav";
+import { PageWord } from "@/components/PageWord";
 import { DirectionsSheet } from "@/components/DirectionsSheet";
 import { LoadError } from "@/components/LoadError";
 import { MapSkeleton, TripMap, type MapCamera, type MapLine, type MapPin, type MapPulse } from "@/components/Map";
@@ -492,6 +493,7 @@ export default function MapPage() {
       <header className="flex flex-wrap items-baseline gap-x-2">
         <h1 className="shrink-0 font-display text-2xl font-medium whitespace-nowrap text-ink lg:text-3xl">
           {t.shell.nav.map.label}
+          <PageWord page="map" className="ml-2 text-base text-ink-3" />
         </h1>
         {/* Beside the title, or under it, whole, when it does not fit there (large text, roadmap D.18a). */}
         <p className="hidden min-w-0 text-sm text-ink-3 sm:block">{t.map.lede}</p>

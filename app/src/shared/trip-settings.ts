@@ -20,6 +20,7 @@
  * (src/lib/roster.ts), never a setting. The deployment-wide help page address is not a trip fact: it is the Worker's
  * HELP_URL variable (worker/env.ts). The app's own address is the request's own origin.
  */
+import { PageWordsSchema } from "./page-words";
 import { z } from "zod";
 import { symbolFor } from "./currencies";
 import { LANGS } from "./languages";
@@ -88,9 +89,10 @@ export const TripSettingsSchema = z
     }),
     /**
      * When places have names in a local script (name_local, address_local): its language tag and the line a driver
-     * card shows above them. null: names are in English, no driver card.
+     * card shows above them. null: names are in English, no driver card. `pageWords`, optional: a word in that script
+     * beside a page's title, by page (src/shared/page-words.ts).
      */
-    localScript: z.object({ lang: z.string().min(2), driverPhrase: z.string().min(1) }).nullable(),
+    localScript: z.object({ lang: z.string().min(2), driverPhrase: z.string().min(1), pageWords: PageWordsSchema.optional() }).nullable(),
     /** The trip's towns for the live and typical weather, by the slug day files use in `city:`. WGS-84. */
     weatherCities: z.array(z.object({ city: z.string().min(1), lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) })),
     /**
