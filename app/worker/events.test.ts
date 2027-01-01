@@ -100,14 +100,14 @@ describe("retention and the audit trail", () => {
     expect((await rows()).map((r) => r.at)).toEqual([fresh]);
   }, 30_000); // a whole tick: its exchange-rate step waits up to 5 s when the rate service is slow
 
-  it("run writes go after 90 days and notification lines after a year, but never an approval's: it may still be open, and would be told again", async () => {
+  it("run writes go after 90 days and notification lines after a year, but never an approval's or a question's: it may still be open, and would be told again", async () => {
     const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
     const run = (days: number) => h.tripDb.prepare("INSERT INTO run_writes (run_id,at,method,route,status) VALUES (?,?,'PUT','/x',200)").bind(`run-${days}`, ago(days));
     const told = (kind: string, days: number) => h.tripDb.prepare("INSERT INTO notify_log (dedupe,user_id,kind,title,status,created_at) VALUES (?,?,?,'t','sent',?)").bind(`${kind}-${days}`, h.id("Blair"), kind, ago(days));
-    await h.tripDb.batch([run(91), run(89), told("document", 366), told("document", 364), told("approval", 366)]);
+    await h.tripDb.batch([run(91), run(89), told("document", 366), told("document", 364), told("approval", 366), told("question", 366)]);
     expect(await h.inTrip(() => purgeOldEvents(h.env))).toBe(2);
     expect((await h.tripDb.prepare("SELECT run_id FROM run_writes").all()).results).toEqual([{ run_id: "run-89" }]);
-    expect((await h.tripDb.prepare("SELECT dedupe FROM notify_log ORDER BY dedupe").all<{ dedupe: string }>()).results.map((r) => r.dedupe)).toEqual(["approval-366", "document-364"]);
+    expect((await h.tripDb.prepare("SELECT dedupe FROM notify_log ORDER BY dedupe").all<{ dedupe: string }>()).results.map((r) => r.dedupe)).toEqual(["approval-366", "document-364", "question-366"]);
   });
 
   it("records a changed or removed vote, a deleted comment and a deleted expense", async () => {

@@ -445,6 +445,19 @@ describe("the daily backup", () => {
       expect(await ticks(2)).toBe(1);
       expect((await listBackups(h.env, T)).map((b) => b.date)).toEqual(["2027-03-03", "2027-03-01"]);
       expect(await ticks(3)).toBe(0);
+      // Someone promoted for the moment the file is being written: the file and the mark are of the same people, so nothing is missed after.
+      const role = (to: string) => h.db.prepare("UPDATE trip_members SET role=? WHERE trip_id=? AND display_name='Mum'").bind(to, T).run();
+      await h.db.prepare("UPDATE trips SET last_backup_mark=NULL WHERE id=?").bind(T).run();
+      const wait = h.hold(/SELECT life/);
+      const writing = ticks(4);
+      await wait.reached;
+      await role("owner");
+      wait.release();
+      expect(await writing).toBe(1);
+      await role("traveler");
+      const sql = gunzipSync(Buffer.from(await (await h.files.get(backupKey(T, "2027-03-05")))!.arrayBuffer())).toString("utf8");
+      expect(sql).toMatch(/-- roster: .*"name":"Mum","role":"traveler"/);
+      expect(await ticks(5)).toBe(0);
     } finally {
       h.env.TRIP_DB = ns;
     }

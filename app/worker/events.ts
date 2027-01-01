@@ -78,8 +78,9 @@ export const RUN_WRITES_DAYS = 90;
 export const NOTIFY_LOG_DAYS = 365;
 
 /**
- * The cron: drop events, run writes and notification lines older than their retention. An approval's lines stay: a proposal may be open
- * for as long as people leave it, and its trigger has no look-back of its own (worker/notify-triggers.ts), so they would be told again.
+ * The cron: drop events, run writes and notification lines older than their retention. An approval's and a question's lines stay: both
+ * may be open for as long as people leave them, and neither trigger has a look-back of its own (worker/notify-triggers.ts), so people
+ * would be told again.
  */
 export async function purgeOldEvents(env: Env, t = Date.now()): Promise<number> {
   const before = (days: number) => new Date(t - days * 86_400_000).toISOString();
@@ -89,7 +90,7 @@ export async function purgeOldEvents(env: Env, t = Date.now()): Promise<number> 
       db.prepare("DELETE FROM usage_events WHERE at<?").bind(before(RETENTION_DAYS)),
       db.prepare("DELETE FROM change_events WHERE at<?").bind(before(RETENTION_DAYS)),
       db.prepare("DELETE FROM run_writes WHERE at<?").bind(before(RUN_WRITES_DAYS)),
-      db.prepare("DELETE FROM notify_log WHERE created_at<? AND kind<>'approval'").bind(before(NOTIFY_LOG_DAYS)),
+      db.prepare("DELETE FROM notify_log WHERE created_at<? AND kind NOT IN ('approval','question')").bind(before(NOTIFY_LOG_DAYS)),
     ]);
     return done.reduce((n, r) => n + (r.meta.changes ?? 0), 0);
   } catch (e) {

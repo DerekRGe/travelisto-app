@@ -129,10 +129,21 @@ describe("POST /api/link-preview", () => {
     expect((await preview(url)).json.description).toBe("Read 1");
   });
 
-  it("still serves a picture kept before each trip had its own", async () => {
-    const hash = "a".repeat(40);
-    await sharedFiles(h.env).put(`link-preview/${hash}`, new Uint8Array([1]), { httpMetadata: { contentType: "image/png" } });
-    expect((await h.call("GET", `/api/link-preview/img/${hash}`, undefined, BLAIR)).status).toBe(200);
+  it("a picture kept for the whole engine, as they once were, is served only to travelers of a trip whose idea names it", async () => {
+    await h.addTrip("beta", "beta.test", { ...fixtureSettings(), name: "Beta" });
+    const path = `/api/link-preview/img/${"a".repeat(40)}`;
+    await sharedFiles(h.env).put(`link-preview/${"a".repeat(40)}`, new Uint8Array([1]), { httpMetadata: { contentType: "image/png" } });
+    const get = async (who: object) => (await h.call("GET", path, undefined, who)).status;
+    expect(await get(BLAIR)).toBe(404);
+    await h.tripDb.prepare("INSERT INTO backlog (id,type,title,created_by_id,created_at,status,updated_at,preview_image) VALUES ('bl-old','idea','Old',?,'t','new','t',?)").bind(h.id("Blair"), path).run();
+    expect(await get(BLAIR)).toBe(200);
+    expect(await get({ as: "mum@example.com" })).toBe(403);
+    // Another trip's traveler cannot get it by saving an idea that names it: the idea is kept without the picture.
+    const there = { ...BLAIR, host: "beta.test" };
+    const made = await h.call("POST", "/api/backlog", { type: "idea", title: "Guess", preview_image: path }, there);
+    expect(made.status).toBe(201);
+    expect(made.json.preview_image).toBeNull();
+    expect(await get(there)).toBe(404);
   });
 
   it("keeping a new answer drops those older than a week", async () => {

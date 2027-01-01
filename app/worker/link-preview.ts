@@ -12,9 +12,9 @@
  */
 import { z } from "zod";
 import { withinRateLimit } from "./ratelimit";
-import type { App } from "./env";
+import type { App, Env } from "./env";
 import { err, parse } from "./http";
-import { currentTripId } from "./trip-context";
+import { currentTripId, tripData } from "./trip-context";
 import { log } from "./log";
 import { type FileStore, hasFiles, sharedFiles, tripFiles } from "./files";
 
@@ -42,6 +42,12 @@ const IMG_HASH = /^[0-9a-f]{40}$/;
 export const previewImagePath = (hash: string) => `/api/link-preview/img/${hash}`;
 export const isPreviewImagePath = (s: string) => /^\/api\/link-preview\/img\/[0-9a-f]{40}$/.test(s);
 const INTERNAL_SUFFIX = /\.(local|localhost|internal|lan|home|corp|intranet|private|arpa|test|invalid|example)$/;
+
+const imageKey = (hash: string) => `link-preview/${hash}`;
+/** Did this trip look the picture up itself? Asked before an idea keeps its address, so an idea never names another trip's picture. */
+export async function isOwnPreviewImage(env: Env, path: string): Promise<boolean> {
+  return hasFiles(env) && !!(await tripFiles(env).head(imageKey(path.slice(path.lastIndexOf("/") + 1))));
+}
 
 /** True for a host that looks like a public name: letters in the last label, at least one dot, not internal, not `own`. */
 export function isPublicHost(host: string, own?: string): boolean {
@@ -247,7 +253,7 @@ async function storeImage(files: FileStore | undefined, imageUrl: string | undef
   if (!files || !imageUrl) return undefined;
   try {
     const hash = await sha1Hex(imageUrl);
-    const key = `link-preview/${hash}`;
+    const key = imageKey(hash);
     if (!(await files.head(key))) {
       const img = await fetchPreviewImage(imageUrl, own);
       if (!img) return undefined;
@@ -289,9 +295,9 @@ export function registerLinkPreviewRoutes(app: App) {
     p.image = p.ok ? await storeImage(hasFiles(c.env) ? tripFiles(c.env) : undefined, p.image, own) : undefined;
     await c.env.DB.batch([
       c.env.DB.prepare(
-        `INSERT INTO link_previews (url,ok,title,description,image,site,fetched_at) VALUES (?,?,?,?,?,?,?)
+        `INSERT INTO link_previews (url,ok,title,description,image,site,fetched_at) SELECT ?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM trips WHERE id=?)
          ON CONFLICT(url) DO UPDATE SET ok=excluded.ok, title=excluded.title, description=excluded.description, image=excluded.image, site=excluded.site, fetched_at=excluded.fetched_at`,
-      ).bind(cached, p.ok ? 1 : 0, p.title ?? null, p.description ?? null, p.image ?? null, p.site ?? null, now),
+      ).bind(cached, p.ok ? 1 : 0, p.title ?? null, p.description ?? null, p.image ?? null, p.site ?? null, now, currentTripId()),
       c.env.DB.prepare("DELETE FROM link_previews WHERE fetched_at<?").bind(now - KEPT_MS),
     ]);
     return c.json(p);
@@ -301,8 +307,9 @@ export function registerLinkPreviewRoutes(app: App) {
   app.get("/link-preview/img/:hash", async (c) => {
     const hash = c.req.param("hash");
     if (c.get("role") !== "traveler" || !IMG_HASH.test(hash) || !hasFiles(c.env)) return err(c, 404, "Not found");
-    // Ideas saved before 2027-01-01 name pictures kept for the whole engine; nothing is added there any more.
-    const obj = (await tripFiles(c.env).get(`link-preview/${hash}`)) ?? (await sharedFiles(c.env).get(`link-preview/${hash}`));
+    let obj = await tripFiles(c.env).get(imageKey(hash));
+    // Pictures used to be kept for the whole engine; none is added there any more. One is served only to a trip whose idea names it.
+    if (!obj && (await tripData().prepare("SELECT 1 AS x FROM backlog WHERE preview_image=? LIMIT 1").bind(previewImagePath(hash)).first())) obj = await sharedFiles(c.env).get(imageKey(hash));
     const type = obj?.httpMetadata?.contentType ?? "";
     if (!obj || !IMAGE_TYPES.test(type)) return err(c, 404, "Not found");
     return new Response(obj.body, {

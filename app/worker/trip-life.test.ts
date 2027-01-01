@@ -147,9 +147,13 @@ describe("deleting", () => {
   it("leaves a checked export, removes the trip's database, files, hostname and memberships, and the export is gone after 30 days", async () => {
     const t = await seeded();
     await archiveSettled(t.id);
+    const looked = [`${t.id} https://example.org/a`, `${t.id}-2 https://example.org/a`];
+    await h.db.batch(looked.map((url) => h.db.prepare("INSERT INTO link_previews (url,ok,title,fetched_at) VALUES (?,1,'Private',?)").bind(url, Date.now())));
     const r = await admin("POST", `/trips/${t.id}/delete`, { confirm_name: "  Gone Trip " });
     expect(r.status, r.text).toBe(200);
     expect(r.json.stage).toBe("done");
+    // What its people looked up goes too, so a new trip given the same id never answers from it; another trip's stays.
+    expect((await h.db.prepare("SELECT url FROM link_previews").all()).results).toEqual([{ url: looked[1] }]);
     // The export: this generation's folder, the database and manifest the delete selected (each attempt writes its own).
     const row = (await h.db.prepare("SELECT generation, export_prefix, db_key, manifest_key, lease_owner, lease_until FROM trip_deletions WHERE trip_id=?").bind(t.id).first<Record<string, string | number | null>>())!;
     const g = `archive/${t.id}/g1/`;
