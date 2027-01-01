@@ -11,7 +11,7 @@ _The places to stay are invented. Each is also on the Hotels page._
 ## The short version
 | Night | Where | Other choices |
 |---|---|---|
-| 4 nights in Lisbon | Casa Alecrim Chiado | none |
+| 4 nights in Lisbon | Casa da Pimenteira | none |
 | 3 nights in Porto | Casa do Miradouro Ribeira | none |
 | 3 nights in Seville | Patio del Azahar | none |
 | 2 nights in Granada | Carmen de la Sierra | Hotel Darro Alto |

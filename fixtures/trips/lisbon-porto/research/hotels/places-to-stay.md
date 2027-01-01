@@ -13,4 +13,4 @@ _The places to stay are invented. Each is also on the Hotels page._
 |---|---|---|
 | 2 nights in Lisbon | Casa Rio Alfama | Graça Hill Flats |
 | 2 nights in Sintra | Quinta da Serra Cottage | Palace View Hotel (rejected) |
-| 1 night in Porto | Ribeira Riverside Apartments | none |
+| 1 night in Porto | Cais Velho Apartments | none |
