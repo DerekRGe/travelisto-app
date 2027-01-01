@@ -1,7 +1,8 @@
 /** The fixture trips' index (fixtures/trips/index.json, roadmap O.16f): every trip folder is listed, each listed trip is a whole plan folder. */
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import Papa from "papaparse";
 import { describe, expect, it } from "vitest";
 import { FIXTURE_ROOT, readTripSettings } from "./content-root";
 import { FIXTURE_TRIPS, FIXTURE_TRIPS_DIR, fixtureRoot, PRIMARY_FIXTURE, previewHostname, readFixtureTrips } from "./fixture-trips";
@@ -49,6 +50,28 @@ describe("the fixture trips", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("the prices of a made-up trip", () => {
+  const csv = (root: string, file: string) => Papa.parse<Record<string, string>>(readFileSync(path.join(root, file), "utf8"), { header: true, skipEmptyLines: true }).data;
+  const SIZE: Record<string, number> = { three: 3, four: 4 };
+  for (const t of FIXTURE_TRIPS)
+    it(`${t.name}: a budget line "for three" or "for four" is that many of the price each person pays`, () => {
+      const price = new Map(csv(t.root, "data/experiences.csv").map((x) => [x.id, Number(x.price_local_pp)]));
+      const lines = csv(t.root, "budget/budget.csv").flatMap((l) => {
+        const size = SIZE[/ for (three|four)$/.exec(l.item)?.[1] ?? ""];
+        return size && price.has(l.item_id) ? [[l.item, Number(l.est_local), size * price.get(l.item_id)!]] : [];
+      });
+      expect(lines.filter(([, budget, sum]) => budget !== sum)).toEqual([]);
+    });
+
+  it("calgary-visit: everything is for the four of them, and a canoe's price is shared, not each person's", () => {
+    const { root } = FIXTURE_TRIPS.find((t) => t.name === "calgary-visit")!;
+    const budget = csv(root, "budget/budget.csv");
+    expect(budget.filter((l) => l.category === "experiences" && / for four$/.test(l.item))).toHaveLength(3);
+    const canoe = Number(budget.find((l) => l.item_id === "ll-canoe")!.est_local);
+    expect(Number(csv(root, "data/experiences.csv").find((x) => x.id === "ll-canoe")!.price_local_pp)).toBe(Math.round(canoe / 4));
   });
 });
 

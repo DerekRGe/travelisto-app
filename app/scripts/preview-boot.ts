@@ -15,6 +15,7 @@ import { createServer } from "node:net";
 import path from "node:path";
 import { SEED_PEOPLE } from "../src/test/seed-people";
 import { APP_DIR, FIXTURE_ROOT, readTripSettings } from "./content-root";
+import { photoRowsOf } from "./fixture-photos";
 import { FIXTURE_TRIPS, PRIMARY_FIXTURE, previewHostname } from "./fixture-trips";
 import { readPlanFolder } from "./plan-folder";
 import { PreviewStopped, superviseChild } from "./preview-child";
@@ -51,6 +52,17 @@ async function waitFor(url: string, signal?: AbortSignal, tries = 120): Promise<
     await new Promise((r) => setTimeout(r, 500));
   }
   return false;
+}
+
+/**
+ * One of the plan's own photos, asked for the way a page asks (the seed and the server could each be right about a different folder, and every
+ * photo would then be missing with nothing said).
+ */
+async function checkPhotoShows(base: string): Promise<void> {
+  const photo = photoRowsOf(PRIMARY_FIXTURE.root)[0];
+  if (!photo) return;
+  const res = await fetch(new URL(`/api/img/${photo.file}-t.webp`, base));
+  if (!res.ok || !res.headers.get("content-type")?.startsWith("image/webp")) throw new Error(`The photo of "${photo.id}" was put in the local file store and the preview answers ${res.status} for it: scripts/fixture-photos.ts seeds another folder or bucket than the dev server reads.`);
 }
 
 /** One fixture trip as the preview serves it. */
@@ -120,6 +132,7 @@ export async function bootPreview(opts: {
     const found = readTripSettings(plan);
     const pdf = samplePdf(path.resolve(APP_DIR, ".."));
     try {
+      await checkPhotoShows(base);
       const seeded = await runSteps(base, previewSteps({ day: found.dates.start, languages: found.languages, pdf, samples: readPreviewSamples(PRIMARY_FIXTURE.root) }));
       // Every other fixture trip (roadmap O.16f): its plan through the Trip API, published, then its own samples, each at its own address.
       const trips: PreviewTrip[] = [{ name: PRIMARY_FIXTURE.name, title: found.name, url: base, seeded }];

@@ -78,7 +78,8 @@ function judge(file: string, ii: Record<string, unknown>, today: string, minWidt
   const author = strip(md.Attribution?.value) || strip(md.Artist?.value);
   const name = author?.match(/taken by ([^.]+)\./i)?.[1]?.trim() ?? author;
   if (basis === "open-license" && !name) return { why: "no author on the file page to credit" };
-  const licenceUrl = md.LicenseUrl?.value;
+  // Commons still writes some of these links without the s.
+  const licenceUrl = md.LicenseUrl?.value?.replace(/^http:\/\/(?=creativecommons\.org\/)/, "https://");
   if (basis === "open-license" && !licenceUrl) return { why: "no link to the licence text" };
   return {
     file,

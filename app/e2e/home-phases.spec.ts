@@ -88,6 +88,21 @@ test("during the trip: the whole trip's map, then now and next with Directions, 
   await expect(page.getByRole("dialog")).toBeVisible();
 });
 
+test("during the trip: the stop's own photo, once loaded, leaves the four actions on the first screen", async ({ page }) => {
+  // The switch for this page alone: turning it on for the trip would reach every other journey running now.
+  await page.route("**/api/me", async (route) => {
+    const response = await route.fetch();
+    const me = (await response.json()) as { switches?: Record<string, boolean> };
+    await route.fulfill({ response, json: { ...me, switches: { ...me.switches, "clear-pages": true } } });
+  });
+  await at(page, "2027-02-11T22:00:00Z");
+  await page.goto("/");
+  const photo = page.getByRole("region", { name: /^(Now|Next)/ }).locator('img[src*="/api/img/"]');
+  await expect(photo).toBeVisible();
+  await expect.poll(() => photo.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+  await actionsOnFirstScreen(page);
+});
+
 test.describe("a viewer on another clock", () => {
   // Far from both the trip and Dubai (where the first flight leaves from), so the card says the flight's own time and the viewer's beside it: its tallest form.
   test.use({ timezoneId: "America/Chicago" });

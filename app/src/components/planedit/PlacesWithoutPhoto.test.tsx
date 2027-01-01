@@ -14,11 +14,11 @@ const data = vi.hoisted(() => ({
   shopping: [],
   experiences: [{ id: "x-tower", name_en: "The Tower", city: "sintra", kind: "sight", status: "chosen" }, { id: "x-pier", name_en: "The Pier", city: "sintra", kind: "sight", status: "chosen" }],
   transport: [],
-  places: [],
+  places: [{ id: "p-square", name_en: "The Square", city: "sintra", kind: "sight", lat: 38.8, lng: -9.4 }, { id: "p-station", name_en: "The Station", city: "sintra", kind: "station", lat: 38.8, lng: -9.4 }],
   images: { "x-tower": { file: "0123456789ab" } },
   days: [
     { date: "2027-02-11", city: "sintra", title: "One", stops: [{ title: "The Tower", kind: "sight", ref: "x-tower" }, { title: "Dinner", kind: "meal", ref: "r-grill" }, { title: "Check in", kind: "hotel", ref: "h-inn" }, { title: "A rest" }] },
-    { date: "2027-02-12", city: "sintra", title: "Two", stops: [{ title: "Dinner again", kind: "meal", ref: "r-grill" }, { title: "The Pier", kind: "sight", ref: "x-pier" }] },
+    { date: "2027-02-12", city: "sintra", title: "Two", stops: [{ title: "Dinner again", kind: "meal", ref: "r-grill" }, { title: "The Pier", kind: "sight", ref: "x-pier" }, { title: "The Square", kind: "sight", ref: "p-square" }, { title: "Meet", kind: "transport", ref: "p-station" }] },
   ],
 } satisfies ContentData));
 vi.mock("@/lib/content", () => ({ useContent: () => ({ data, status: "ready", reload: vi.fn() } satisfies ContentResult) } satisfies ContentMock));
@@ -38,11 +38,11 @@ afterEach(cleanup);
 describe("PlacesWithoutPhoto", () => {
   it("lists the stops that should have a photo and have none, in trip order and once each, each opening its place", () => {
     const box = as();
-    expect(box.querySelector("summary")?.textContent).toBe("Places with no photo2");
+    expect(box.querySelector("summary")?.textContent).toBe("Places with no photo3");
     expect(screen.queryAllByRole("link")).toHaveLength(0); // closed until asked for
     box.querySelector("details")!.open = true;
     fireEvent(box.querySelector("details")!, new Event("toggle"));
-    expect(screen.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["The Grill", expect.stringMatching(/#r-grill$/)], ["The Pier", expect.stringMatching(/#x-pier$/)]]);
+    expect(screen.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["The Grill", expect.stringMatching(/#r-grill$/)], ["The Pier", expect.stringMatching(/#x-pier$/)], ["The Square", "/itinerary/2027-02-12"]]);
   });
 
   it("is not there for a traveler, where an assistant looks for photos, or without the switch", () => {

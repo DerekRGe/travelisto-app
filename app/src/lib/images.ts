@@ -67,13 +67,15 @@ export function stopImage(data: ContentBundle | undefined, stop: PhotoStop, ref:
   return img && showsImage(stop, photoItem(ref), img.kind) ? img : undefined;
 }
 
-/** The places on the days that should show a photo and have none, in the order of the trip and each once. Restaurants, mostly: few have an openly licensed one. */
+/** The places on the days that should show a photo and have none, in the order of the trip and each once, each with the page where a photo can be added. Restaurants, mostly: few have an openly licensed one. */
 export function stopsWithoutPhoto(data: ContentBundle | undefined, index: ReadonlyMap<string, IndexedItem>): IndexedItem[] {
   const out = new Map<string, IndexedItem>();
   for (const d of data?.days ?? [])
     for (const s of d.stops) {
       const ref = s.ref ? index.get(s.ref) : undefined;
-      if (ref && !data?.images?.[ref.id] && wantsPhoto(s, photoItem(ref))) out.set(ref.id, ref);
+      if (!ref || out.has(ref.id) || data?.images?.[ref.id] || !wantsPhoto(s, photoItem(ref))) continue;
+      // A place has no page of its own, only a pin on its city's: its photo is added from the stop on the day.
+      out.set(ref.id, ref.kind === "place" ? { ...ref, href: `/itinerary/${d.date}` } : ref);
     }
   return [...out.values()];
 }

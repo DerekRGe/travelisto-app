@@ -1,5 +1,5 @@
 /** The photos of the made-up trips (issue 43): what may be in git, and how they reach the local file store. */
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
@@ -14,6 +14,7 @@ beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "fixture-photos-"));
   photos = path.join(dir, "photos");
   mkdirSync(path.join(dir, "a-trip", "data"), { recursive: true });
+  writeFileSync(path.join(dir, "a-trip", "data", "experiences.csv"), "id,name_en\nx-tower,The Tower\nx-view,The View\n");
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -52,6 +53,31 @@ describe("the photos in git", () => {
   it("a photo that is not openly licensed is refused and nothing is written", async () => {
     await expect(add("CC BY-NC 4.0")).rejects.toThrow(/does not permit reuse/);
     expect(photoRowsOf(trip().root)).toEqual([]);
+  });
+
+  it("a photo for something that is not in the plan is refused before anything is written, and found in a row written by hand", async () => {
+    await expect(addFixturePhoto("File:A_tower.jpg", ["a-trip:x-tower", "a-trip:x-towr"], { fetch: commons("CC0"), dir: photos, rootOf: () => trip().root })).rejects.toThrow(/"x-towr" is no place in a-trip's plan/);
+    expect(photoRowsOf(trip().root)).toEqual([]);
+    expect(existsSync(photos)).toBe(false);
+    await add();
+    writeFileSync(path.join(dir, "a-trip", "data", "experiences.csv"), "id,name_en\nx-tower,The Tower\n");
+    expect(await problems()).toEqual([expect.stringContaining('a photo of "x-view", which is no place in its plan')]);
+  });
+
+  it("reads the licence itself in a row written by hand, and asks for a credit and both links", async () => {
+    await add();
+    const csv = path.join(trip().root, "data", "images.csv");
+    const good = readFileSync(csv, "utf8");
+    const changed = async (from: string, to: string) => {
+      expect(good).toContain(from);
+      writeFileSync(csv, good.replaceAll(from, to));
+      return (await problems()).join("\n");
+    };
+    expect(await changed(",CC BY-SA 4.0,", ",CC BY-NC 4.0,")).toMatch(/licence "CC BY-NC 4.0" is not CC0/);
+    expect(await changed(",CC BY-SA 4.0,", ",CC0,")).toMatch(/"CC0" is public-domain, and its permission says open-license/);
+    expect(await changed("Photo: A. Person / Wikimedia Commons", "")).toMatch(/credits nobody|not a whole record/);
+    expect(await changed("https://commons.wikimedia.org/wiki/File:A_tower.jpg", "http://example.test/a")).toMatch(/source page|not a whole record/);
+    expect(await changed("https://creativecommons.org/licenses/by-sa/4.0", "http://example.test/licence")).toMatch(/no https link to its licence/);
   });
 
   it("finds a changed file, something hidden after the picture, metadata, a stray file, an unused photo and a missing one", async () => {

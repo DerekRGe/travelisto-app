@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import Papa from "papaparse";
 import sharp from "sharp";
 import { ImageRow } from "../src/shared/schema";
-import { commonsFile, type Fetch } from "./commons-photo";
+import { commonsFile, type Fetch, reusableLicence } from "./commons-photo";
 import { APP_DIR } from "./content-root";
 import { FIXTURE_TRIPS, type FixtureTrip, fixtureRoot } from "./fixture-trips";
 
@@ -68,6 +68,29 @@ export function photoRowsOf(root: string): Record<string, string>[] {
   return existsSync(file) ? Papa.parse<Record<string, string>>(readFileSync(file, "utf8"), { header: true, skipEmptyLines: true }).data : [];
 }
 
+/** The plan's rows a photo can be of, by file. */
+const PHOTO_TARGETS = ["destinations.csv", "restaurants.csv", "shopping.csv", "experiences.csv", "places.csv"];
+
+/** The ids a trip folder's photos may name. */
+function photoTargets(root: string): Set<string> {
+  const files = PHOTO_TARGETS.map((f) => path.join(root, "data", f)).filter((f) => existsSync(f));
+  return new Set(files.flatMap((f) => Papa.parse<Record<string, string>>(readFileSync(f, "utf8"), { header: true, skipEmptyLines: true }).data.map((r) => r.id)));
+}
+
+const isHttps = (s: string | undefined): boolean => !!s && URL.canParse(s) && new URL(s).protocol === "https:";
+
+/** What is missing from a photo's record for a public repository, whoever wrote the row: the licence itself is read, not the word beside it. */
+function recordProblems(row: ImageRow): string[] {
+  const basis = reusableLicence(row.license ?? "");
+  return [
+    !basis && `its licence "${row.license || "none"}" is not CC0, public domain, CC BY or CC BY-SA`,
+    basis && basis !== row.permission && `its licence "${row.license}" is ${basis}, and its permission says ${row.permission}`,
+    !row.credit?.trim() && "it credits nobody",
+    !isHttps(row.source_url) && "it has no https link to its source page",
+    basis === "open-license" && !isHttps(row.license_url) && "it has no https link to its licence",
+  ].filter((x) => typeof x === "string");
+}
+
 function writeRows(root: string, rows: readonly Record<string, string | undefined>[]): void {
   const sorted = [...rows].sort((a, b) => (a.id ?? "").localeCompare(b.id ?? ""));
   writeFileSync(imagesCsv(root), `${Papa.unparse({ fields: [...PHOTO_COLUMNS], data: sorted.map((r) => PHOTO_COLUMNS.map((c) => r[c] ?? "")) }, { newline: "\n" })}\n`);
@@ -80,7 +103,8 @@ function writeRows(root: string, rows: readonly Record<string, string | undefine
 export async function fixturePhotoProblems(dir: string = FIXTURE_PHOTOS_DIR, trips: readonly Pick<FixtureTrip, "name" | "root">[] = FIXTURE_TRIPS): Promise<string[]> {
   const problems: string[] = [];
   const used = new Set<string>();
-  for (const t of trips)
+  for (const t of trips) {
+    const targets = photoTargets(t.root);
     for (const row of photoRowsOf(t.root)) {
       const parsed = ImageRow.safeParse(row);
       if (!parsed.success) {
@@ -88,9 +112,15 @@ export async function fixturePhotoProblems(dir: string = FIXTURE_PHOTOS_DIR, tri
         continue;
       }
       if (parsed.data.permission !== "open-license" && parsed.data.permission !== "public-domain") problems.push(`${t.name}: the photo of "${row.id}" is ${parsed.data.permission}. This repository is public: only an openly licensed or public domain photo may be in it.`);
+      for (const p of recordProblems(parsed.data)) problems.push(`${t.name}: the photo of "${row.id}": ${p}`);
+      if (!targets.has(parsed.data.id)) {
+        problems.push(`${t.name}: there is a photo of "${row.id}", which is no place in its plan: delete the row, or correct its id`);
+        continue;
+      }
       used.add(parsed.data.file);
       if (!existsSync(path.join(dir, `${parsed.data.file}.webp`))) problems.push(`${t.name}: the photo of "${row.id}" names ${parsed.data.file}.webp, which is not in fixtures/photos/`);
     }
+  }
   let total = 0;
   for (const name of existsSync(dir) ? readdirSync(dir).sort() : []) {
     const where = `fixtures/photos/${name}`;
@@ -172,7 +202,9 @@ export async function addFixturePhoto(title: string, targets: readonly string[],
   const places = targets.map((x) => {
     const [trip, id, ...more] = x.split(":");
     if (!trip || !id || more.length) throw new Error(`"${x}" is not <trip>:<item id>`);
-    return { root: (o.rootOf ?? fixtureRoot)(trip), id };
+    const root = (o.rootOf ?? fixtureRoot)(trip);
+    if (!photoTargets(root).has(id)) throw new Error(`"${id}" is no place in ${trip}'s plan (a city, restaurant, shop, experience or place)`);
+    return { root, id };
   });
   if (!places.length) throw new Error("name at least one <trip>:<item id>");
   const found = await commonsFile(title, { fetch: o.fetch, today: o.today });

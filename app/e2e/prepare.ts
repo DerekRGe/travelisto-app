@@ -44,6 +44,8 @@ const PHOTO_ROWS: [item: string, file: string][] = [
   ["si-pena-trail", MISSING_PHOTO.file],
   // The first Lisbon night's chapter on the family scroll (one chapter per hotel, so the route's second stay in the city is another one) has its own photo.
   ["lx-fish-grill", TEST_PHOTO.file],
+  // The stop that is on now in the on-trip Home journey: its card is at its tallest with the photo loaded (home-phases.spec.ts).
+  ["si-coast-tour", TEST_PHOTO.file],
 ];
 const IMAGE_COLUMNS = ["id", "file", "kind", "credit", "license", "source_url", "title", "creator", "license_url", "modifications", "permission", "evidence", "checked_on"];
 const imageRow = (id: string, file: string) =>
