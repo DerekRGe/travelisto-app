@@ -177,7 +177,7 @@ function answer(severities: string[]): string {
     provider: "gemini",
     pick: { family: "google", model: "gemini-4-hydrogen" },
     costUsd: 0.02,
-    comment: "**Test review:** the answer",
+    comment: "## Test review: the answer",
   };
   return JSON.stringify(result);
 }
@@ -256,7 +256,7 @@ describe("a review by label", () => {
     await hub.run(["note"]);
     expect(hub.paidCalls).toEqual([hub.head]);
     expect(hub.labels).toEqual([]);
-    expect(hub.status).toEqual(["success", expect.stringContaining("1 finding(s), none a blocker")]);
+    expect(hub.status).toEqual(["success", expect.stringContaining("1 finding, none a blocker")]);
     expect(hub.comments).toHaveLength(1);
     expect(hub.records[0]).toMatchObject({ kind: "review", state: "passed", head: hub.head, by: "owner", family: "google", model: "gemini-4-hydrogen", costUsd: 0.02, paid: true });
     expect(hub.comments[0].body).toContain("the answer");

@@ -1,6 +1,6 @@
 # A bug in the engine itself, filed by hand or from the "Report this upstream" link on a self-hosted app's feedback issue
 # (app/worker/feedback-issue.ts, `upstreamUrl`): that link prefills `version` and `page` by these ids. Keep the ids in step.
-name: A bug in the engine
+name: Bug in the app's code
 description: Something in the app's code is wrong. Not for a problem with your own Cloudflare, domain or email setup.
 labels: ["bug"]
 body:

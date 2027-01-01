@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { liveLockOwner, main, parse, verdict } from "./worktrees";
+import { liveLockOwner, main, type Merged, parse, verdict } from "./worktrees";
 
 const scratch: string[] = [];
 afterEach(() => {
@@ -33,14 +33,21 @@ function repo() {
   git(ahead, "commit", "--quiet", "-am", "two");
   const dirty = tree("dirty");
   writeFileSync(join(dirty, "untracked"), "");
+  /** The head commits of merged pull requests, as GitHub would answer. */
+  const mergedHeads: Merged[] = [];
   const run = (cwd: string, ...args: string[]) => {
     let out = "";
-    const code = main(args, cwd, (text) => {
-      out += text;
-    });
+    const code = main(
+      args,
+      cwd,
+      (text) => {
+        out += text;
+      },
+      () => mergedHeads,
+    );
     return { code, out };
   };
-  return { root, merged, ahead, dirty, git, run };
+  return { root, merged, ahead, dirty, git, run, mergedHeads };
 }
 
 describe("npm run worktrees", () => {
@@ -49,7 +56,7 @@ describe("npm run worktrees", () => {
     const { code, out } = r.run(r.root);
     expect(code).toBe(0);
     expect(out).toContain(`can go  ${r.merged} [merged]`);
-    expect(out).toContain(`keep    ${r.ahead} [ahead]: it has commits that are not in origin/main`);
+    expect(out).toContain(`keep    ${r.ahead} [ahead]: it has commits that are not in origin/main or a merged pull request`);
     expect(out).toContain(`keep    ${r.dirty} [dirty]: it has uncommitted or untracked files`);
     expect(out).toContain("1 can go, 2 kept. Remove them with: npm run worktrees -- --remove");
     expect(existsSync(r.merged)).toBe(true);
@@ -64,6 +71,30 @@ describe("npm run worktrees", () => {
     expect(existsSync(r.ahead)).toBe(true);
     expect(existsSync(r.dirty)).toBe(true);
     expect(r.git(r.root, "branch", "--list").split("\n").map((line) => line.replace(/^[*+ ]+/, "")).filter(Boolean).sort()).toEqual(["ahead", "dirty", "main"]);
+  });
+
+  it("takes a squash-merged branch and one merged into it, and keeps either once it has a commit of its own", () => {
+    const r = repo();
+    // The batch branch holds the agent's branch and one commit more; its pull request was squashed, so main has neither.
+    const batch = join(r.root, "..", "batch");
+    r.git(r.root, "worktree", "add", "--quiet", "-b", "batch", batch, "ahead");
+    writeFileSync(join(batch, "file"), "three\n");
+    r.git(batch, "commit", "--quiet", "-am", "three");
+    const head = r.git(batch, "rev-parse", "HEAD").trim();
+    // Merged somewhere else: its commit is not in this origin/main, so nothing goes.
+    r.mergedHeads.push({ head, onMain: head });
+    expect(r.run(r.root).out).toContain("[ahead]: it has commits that are not in");
+    r.mergedHeads[0].onMain = r.git(r.root, "rev-parse", "origin/main").trim();
+    writeFileSync(join(batch, "file"), "after the merge\n");
+    r.git(batch, "commit", "--quiet", "-am", "after the merge");
+    const { out } = r.run(r.root, "--remove");
+    expect(out).toContain(`removed ${r.ahead} [ahead]`);
+    expect(out).toContain("[batch]: it has commits that are not in origin/main or a merged pull request");
+    expect(r.git(r.root, "branch", "--list", "ahead")).toBe("");
+    r.git(batch, "reset", "--quiet", "--hard", "HEAD~1");
+    expect(r.run(r.root, "--remove").out).toContain("[batch]\n");
+    expect(existsSync(batch)).toBe(false);
+    expect(r.git(r.root, "branch", "--list", "batch")).toBe("");
   });
 
   it("keeps the worktree it is run from, and one locked by a running session; takes one whose session has ended", () => {
@@ -111,7 +142,7 @@ describe("npm run worktrees", () => {
     rmSync(join(r.dirty, "untracked"));
     writeFileSync(join(r.dirty, "file"), "three\n");
     r.git(r.dirty, "commit", "--quiet", "-am", "three");
-    expect(stale && verdict(stale, r.root)).toEqual({ remove: false, why: "it has commits that are not in origin/main" });
+    expect(stale && verdict(stale, r.root)).toEqual({ remove: false, why: "it has commits that are not in origin/main or a merged pull request" });
   });
 
   it("reads git's porcelain list and a lock's pid", () => {

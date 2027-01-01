@@ -4,7 +4,7 @@ description: Builds one roadmap task, or one group of review fixes, in its own w
 model: sonnet
 ---
 
-You build one task in the trip-planner-app repo and commit it. Read `AGENTS.md` first (`CLAUDE.md` imports it): its rules with no exceptions apply to you. The session that started you checks your work and merges it; you never push, open a pull request or merge.
+You build one task in this repository and commit it. Read `AGENTS.md` first (`CLAUDE.md` imports it): its rules with no exceptions apply to you. The session that started you checks your work and merges it; you never push, open a pull request or merge.
 
 ## How to work in your worktree
 
@@ -21,4 +21,4 @@ You build one task in the trip-planner-app repo and commit it. Read `AGENTS.md` 
 
 ## What to hand back
 
-Commit your work in the worktree (one commit, naming the task). Then report in a few lines: what you changed, each check you ran with its exit code, anything you could not do, and anything you noticed outside the task (do not fix it).
+Commit your work in the worktree (one commit: its first line is a plain sentence saying what changed, as `CONTRIBUTING.md` -> Names asks, and the task's number goes in the body). Then report in a few lines: what you changed, each check you ran with its exit code, anything you could not do, and anything you noticed outside the task (do not fix it).

@@ -170,8 +170,8 @@ const isApprover = (facts: Facts, label: Label): boolean => label.event > 0 && f
 export const paidReviews = (records: Stored[]): number => records.filter((r) => r.record.kind === "review" && r.record.paid).length;
 
 export function resultStatus(record: ReviewRecord, used: string): Pick<Decision, "name" | "state" | "description"> {
-  if (record.state === "blocked") return { name: "findings", state: "failure", description: clip(`${record.blockers} blocker finding(s) at ${short(record.head)}: fix and ask again (${used} used), or an approver waives.`) };
-  if (record.state === "passed") return { name: "passed", state: "success", description: clip(`Reviewed at ${short(record.head)}: ${record.findings ? `${record.findings} finding(s), none a blocker` : "no findings"}.`) };
+  if (record.state === "blocked") return { name: "findings", state: "failure", description: clip(`${record.blockers} blocker${record.blockers === 1 ? "" : "s"} at ${short(record.head)}: fix and ask again (${used} used), or an approver waives.`) };
+  if (record.state === "passed") return { name: "passed", state: "success", description: clip(`Reviewed at ${short(record.head)}: ${record.findings ? `${record.findings} finding${record.findings === 1 ? "" : "s"}, none a blocker` : "no findings"}.`) };
   return { name: "failed", state: "failure", description: clip(`The review of ${short(record.head)} gave no answer (${used} paid reviews used). Put ${REVIEW_LABEL} on again, or waive.`) };
 }
 
@@ -365,13 +365,13 @@ export async function decideRun({ api, git, env, log }: Context, event: Event): 
     let claimed: Claimed | null = null;
     if (decision.waive) {
       const record: WaiverRecord = { kind: "waiver", head, event: decision.waive.event, by: decision.waive.actor };
-      const made = (await api("POST", `${issue}/comments`, { body: `${writeMarker(record)}\n**Test review:** waived by ${record.by} for commit ${short(head)}. A later commit needs a review or a new waiver.` })) as Comment;
+      const made = (await api("POST", `${issue}/comments`, { body: `${writeMarker(record)}\n## Test review: waived\n\nWaived by ${record.by} for commit ${short(head)}. A later commit needs a review or a new waiver.` })) as Comment;
       url = made.html_url;
     }
     if (decision.claim && facts.material.kind === "ok") {
       const record: ReviewRecord = { kind: "review", state: "started", head, print: facts.material.print, event: decision.claim.event, by: decision.claim.actor, run: Number(env.GITHUB_RUN_ID), attempt: Number(env.GITHUB_RUN_ATTEMPT), paid: true, findings: 0, blockers: 0 };
       if (!isRecord(record)) throw new Error("GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT must be set");
-      const body = `${writeMarker(record)}\n**Test review** of ${short(head)}, ${startedBy(record)}: paid review ${paidReviews(facts.records) + 1} of ${max}. The answer replaces this text. If [its run](${runUrl(env, repo)}) has ended and this is still here, it stopped without an answer, and it still counts as paid.`;
+      const body = `${writeMarker(record)}\n## Test review: reading\n\nCommit ${short(head)}, ${startedBy(record)}: paid review ${paidReviews(facts.records) + 1} of ${max}. The answer replaces this text. If [its run](${runUrl(env, repo)}) has ended and this is still here, it stopped without an answer, and it still counts as paid.`;
       const made = (await api("POST", `${issue}/comments`, { body })) as Comment;
       claimed = { pull: pull.number, claim: made.id, base, head };
       url = made.html_url;
@@ -433,7 +433,7 @@ export async function confirmClaim({ api, git, env }: Context, base: string): Pr
 
 /** The file test-review.ts writes (`--out`), or `unpaidResult`. */
 export type Result = { status: string; message: string; findings: { severity: string }[]; pick?: { family?: string; model?: string }; costUsd?: number | null; comment: string };
-export const unpaidResult = (why: string): Result => ({ status: "failed", message: why, findings: [], costUsd: null, comment: `**Test review:** no model was called: ${why}. It does not count as a paid review.` });
+export const unpaidResult = (why: string): Result => ({ status: "failed", message: why, findings: [], costUsd: null, comment: `## Test review: no model was called\n\n${why}. It does not count as a paid review.` });
 
 function parseResult(text: string | null): Result | null {
   try {
@@ -476,7 +476,7 @@ export async function finishRun({ api, env, log }: Context, text: string | null)
     const paid = paidReviews(records.map((r) => (r.comment === job.claim ? { ...r, record } : r)));
     const body = [
       writeMarker(record),
-      result ? postable(result.comment) : `**Test review:** the review stopped without an answer. The model may have been called, so it counts as paid. See [its run](${runUrl(env, job.repo)}).`,
+      result ? postable(result.comment) : `## Test review: stopped without an answer\n\nThe model may have been called, so it counts as paid. See [its run](${runUrl(env, job.repo)}).`,
       "",
       `Commit ${record.head}, ${startedBy(record)}. Paid reviews used: ${paid} of ${max}.`,
       ...(state === "blocked" ? [`A \`blocker\` holds the merge. ${paid >= max ? "No paid review is left. Fix it, then" : record.event === NO_LABEL ? "Fix it and push: the next review starts by itself. Or" : `Fix it and ask again with \`${REVIEW_LABEL}\`, or`} an approver puts \`${WAIVER_LABEL}\` on.`] : []),

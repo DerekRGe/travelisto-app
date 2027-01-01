@@ -1,4 +1,4 @@
-# Deploy the engine: every push to main (and "Run workflow" to redeploy by hand).
+# Main checks and deploy: every push to main (and "Run workflow" to redeploy by hand).
 #
 #   Already tested? ─▶ Verify ─┬ check         ┐
 #                              ├ worker-tests  ┼─▶ Deploy: D1 migrations → the exact artifact smoke tested
@@ -21,7 +21,7 @@
 #
 # Secrets: they sit in the main-only `production` environment and on the single steps that need them; no install
 # or build runs with them (the build already happened in Verify: its smoke job, or the one job on the local runner).
-name: Deploy
+name: Main checks and deploy
 
 on:
   push:

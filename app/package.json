@@ -61,6 +61,7 @@
     "github:check": "tsx scripts/github-settings.ts --check",
     "github:apply": "tsx scripts/github-settings.ts --apply",
     "ci:local": "node --import tsx scripts/ci-local.ts",
+    "pr:check": "node scripts/pr-kind.ts local",
     "worktrees": "tsx scripts/worktrees.ts",
     "lane": "tsx scripts/lane.ts",
     "mutation": "node scripts/mutation.ts file",
