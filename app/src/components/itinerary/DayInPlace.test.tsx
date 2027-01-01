@@ -304,6 +304,20 @@ describe("Edit day's rows", () => {
     expect(screen.getByText("Temple")).toBeTruthy();
     expect(screen.getAllByRole("button")).toHaveLength(1);
   });
+
+  it("a place inside a block marked Didn't go has its Undo, in the row and on its own", () => {
+    const shop = { ...view(`${TODAY}~temple`, [], "skipped"), member: { blockKey: LUNCH, itemId: "temple" } } as StopView;
+    for (const row of [{ words: <b>{shop.name}</b> }, undefined]) {
+      render(<StopChangeMenu view={shop} date={TODAY} row={row} />, { wrapper: MemoryRouter });
+      fireEvent.click(screen.getByRole("button"));
+      expect(items()[0]).toBe("Undo “Didn't go”");
+      expect(items()).not.toContain("Didn't go");
+      fireEvent.click(screen.getByRole("menuitem", { name: "Undo “Didn't go”" }));
+      expect(people.value.setStopOutcome).toHaveBeenLastCalledWith(`${TODAY}~temple`, null, { toast: expect.any(String) });
+      cleanup();
+    }
+    expect(people.value.setStopOutcome).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("the day's history", () => {

@@ -214,4 +214,31 @@ describe("Bookings on the trip, where pages do not nag (switch `clear-pages`)", 
       localStorage.clear();
     }
   });
+
+  it("a booking that opens later says so on its row and in its sheet, which adds the day it is for", () => {
+    mode = "trip";
+    setPeople();
+    people = { ...people, viewer: { switches: { "clear-pages": true } } } as PeopleData;
+    // jsdom has no modal dialogs and does not scroll.
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+      this.open = false;
+    };
+    Element.prototype.scrollTo ??= () => {};
+    TODO.push({ ...item("x2", "River cruise", "lisbon", "chosen", "2026-10-18"), due: "2026-10-15", dueKind: "opens" as const });
+    try {
+      renderAt("/bookings?tab=tobook");
+      const row = document.getElementById("tobook-x2")!;
+      expect(row).toHaveTextContent("Not booked yet");
+      expect(row).toHaveTextContent("Opens Thu 15 Oct");
+      fireEvent.click(row);
+      const sheet = screen.getByRole("dialog");
+      expect(sheet).toHaveTextContent("Opens Thu 15 Oct");
+      expect(sheet).toHaveTextContent("On Sun 18 Oct");
+    } finally {
+      TODO.pop();
+    }
+  });
 });

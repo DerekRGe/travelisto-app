@@ -213,4 +213,13 @@ describe("beforeTrip: what is left for me, in one list (roadmap D.8)", () => {
     // A deadline with no day of its own says nothing about when it is over.
     expect(ownDay({ act: "bookBy", date: day })).toBeUndefined();
   });
+
+  it("a booking's own day is a check-in for a hotel and a travel day for a journey, with or without another date to act on", () => {
+    const p = plan({ experiences: [], transport: [{ id: "tr1", status: "chosen", kind: "train", travelers: "all", date: "2027-02-12", from_city: "lisbon", to_city: "porto" }] });
+    const { rows } = beforeTrip(input({ plan: p }));
+    const own = (id: string) => ownDay(rows.find((r) => r.id === id)!);
+    expect(rows.find((r) => r.id === "h1")?.act).toBe("bookBefore");
+    expect(own("h1")).toEqual({ what: "checkIn", date: "2027-02-09" });
+    expect(own("tr1")).toEqual({ what: "travel", date: "2027-02-12" });
+  });
 });

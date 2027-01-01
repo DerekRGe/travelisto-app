@@ -141,7 +141,7 @@ export function bookingAct(tb: Pick<ToBook, "due" | "dueKind" | "entry">, today:
   if (!tb.due) return { act: "none", late: 0 };
   if (tb.dueKind === "deadline") return { act: "bookBy", date: tb.due, late: late(tb.due), ...forDate, ...itsDay };
   if (tb.dueKind === "opens") return tb.due <= today ? { act: "openNow", late: 0, ...(own ? { forDate: { what, date: own } } : {}) } : { act: "opens", date: tb.due, late: 0, ...forDate, ...itsDay };
-  return { act: "bookBefore", date: tb.due, late: late(tb.due), ...forDate };
+  return { act: "bookBefore", date: tb.due, late: late(tb.due), ...forDate, ...itsDay };
 }
 
 /** The day a booking is for, whichever date it has to be booked by. */
