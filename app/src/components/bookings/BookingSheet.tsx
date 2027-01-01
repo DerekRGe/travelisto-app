@@ -9,8 +9,8 @@ import { IconTile } from "@/components/IconTile";
 import { SheetStepper, useSheetKeys, type SheetNav } from "@/components/ItemSheet";
 import { DotList } from "@/components/itemView";
 import type { BookedRow } from "@/components/collab/bookings";
-import { bookingAct, bookingWho, ownDay, type ToBook } from "@/lib/before-trip";
-import { actWords, bookingState, forWords, roadState } from "@/lib/left-words";
+import { bookingAct, bookingWho, type ToBook } from "@/lib/before-trip";
+import { actWords, bookingState, forWords, roadDates, roadState } from "@/lib/left-words";
 import { ItemState } from "@/components/ItemState";
 import { Tickets } from "@/components/collab/Tickets";
 import { Journey } from "@/components/transport/Journey";
@@ -143,9 +143,9 @@ function ToBookBody({ item, today, onBook, readOnly }: { item: ToBook; today: st
   const road = useOnTheRoad();
   const who = bookingWho(item, people.itemOwners.get(item.entry.id), people.isMe);
   const st = road ? roadState(who) : bookingState(who, act.late);
-  // Once the trip has started, the day it is for: a book-by date that has gone helps nobody.
-  const when = road ? forWords(ownDay(act)) : actWords(act.act, act.date);
-  const forWhat = road ? undefined : forWords(act.forDate);
+  const ahead = road ? roadDates(act) : undefined;
+  const when = ahead ? (ahead.when ?? ahead.forWhat) : actWords(act.act, act.date);
+  const forWhat = ahead ? (ahead.when ? ahead.forWhat : undefined) : forWords(act.forDate);
   const b = t.money.bookings;
   return (
     <>

@@ -6,7 +6,7 @@ import type { LeftRow } from "@/lib/before-trip";
 import type { PrepTask } from "@/shared/schema";
 import type { PeopleData, PeopleMock } from "@/test/typed-mocks";
 
-const s = vi.hoisted(() => ({ rows: [] as unknown[], traveler: true, extra: [] as unknown[] }));
+const s = vi.hoisted(() => ({ rows: [] as unknown[], traveler: true, extra: [] as unknown[], mode: "planning" }));
 const task = (id: string, who = "all"): PrepTask => ({ id, topic: "entry", status: "active", title: id, who, steps: [], aliases: [], items: [] }) as unknown as PrepTask;
 const TASKS = Array.from({ length: 8 }, (_, i) => task(`t${i}`));
 
@@ -29,9 +29,9 @@ vi.mock("@/components/prepare/usePrep", async (orig) => ({
     people: { isTraveler: s.traveler, readOnly: false, online: true, me: { name: "Alex" }, prepOverrides: [], isTicked: () => undefined },
   }),
 }));
-vi.mock("@/lib/before-trip", () => ({ useBeforeTrip: () => ({ rows: s.rows, toBook: [], ready: true }) }));
-vi.mock("@/lib/people", () => ({ useOptionalPeople: () => null, usePeople: () => ({ isTraveler: s.traveler, readOnly: false, online: true, me: { name: "Alex" } } satisfies PeopleData) } satisfies PeopleMock));
-vi.mock("@/lib/phase", () => ({ usePhase: () => ({ mode: "planning" }) }));
+vi.mock("@/lib/before-trip", async (orig) => ({ ...(await orig<typeof import("@/lib/before-trip")>()), useBeforeTrip: () => ({ rows: s.rows, toBook: [], ready: true }) }));
+vi.mock("@/lib/people", () => ({ useOptionalPeople: () => (s.mode === "trip" ? ({ viewer: { switches: { "clear-pages": true } } } as unknown as PeopleData) : null), usePeople: () => ({ isTraveler: s.traveler, readOnly: false, online: true, me: { name: "Alex" } } satisfies PeopleData) } satisfies PeopleMock));
+vi.mock("@/lib/phase", async (orig) => ({ ...(await orig<typeof import("@/lib/phase")>()), usePhase: () => ({ mode: s.mode }) }));
 vi.mock("@/lib/offline", async (original) => ({ ...(await original<typeof import("@/lib/offline")>()), offlineSupported: () => false, lastSaved: () => null }));
 vi.mock("@/components/prepare/AddTask", () => ({ AddTaskButton: () => null }));
 vi.mock("@/components/BookingReportDialog", () => ({ BookingReportDialog: () => null }));
@@ -49,6 +49,7 @@ beforeEach(() => {
   s.rows = [];
   s.traveler = true;
   s.extra = [];
+  s.mode = "planning";
 });
 afterEach(cleanup);
 
@@ -92,5 +93,19 @@ describe("Prepare: the topic tiles agree with Before we go", () => {
     show();
     const tile = screen.getByRole("link", { name: /^Bookings/ });
     expect(tile).toHaveTextContent("1 to do · 2 to book");
+  });
+});
+
+describe("Prepare once the trip has started (switch `clear-pages`)", () => {
+  it("a booking says when it opens and the day it is for, a hotel its check-in, and neither a book-by date", () => {
+    s.mode = "trip";
+    const row = { kind: "booking", late: 0, who: { kind: "nobody" }, action: "booked", href: "/bookings" } as const;
+    s.rows = [
+      { ...row, key: "booking:x1", id: "x1", title: "Boat trip", act: "bookBy", date: "2027-02-16", opensOn: "2027-02-14", forDate: { what: "day", date: "2027-02-18" } },
+      { ...row, key: "booking:h1", id: "h1", title: "Harbour Hotel", act: "bookBefore", date: "2027-02-13", itsDay: "checkIn" },
+    ] satisfies LeftRow[];
+    show();
+    for (const words of ["Opens Sun 14 Feb", "On Thu 18 Feb", "Check-in Sat 13 Feb"]) expect(screen.getByText(words)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Book by|Book before/);
   });
 });

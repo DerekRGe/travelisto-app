@@ -57,7 +57,7 @@ vi.mock("@/components/collab/YourIdeas", () => ({ YourIdeas: () => null }));
 vi.mock("@/components/home/HomePlanning", () => ({ NeedsAction: () => null, GroupQuestions: () => null }));
 vi.mock("@/components/home/Family", () => ({ FamilyRequests: () => null }));
 vi.mock("@/components/home/WrapUpCard", () => ({ WrapUpCard: () => null })); // the wrap-up card has its own tests
-vi.mock("@/components/itinerary/Weather", () => ({ DayWeather: () => <span data-testid="weather" /> }));
+vi.mock("@/components/itinerary/Weather", () => ({ DayWeather: () => <span data-testid="weather" />, WeatherChip: () => <span data-testid="weather" /> }));
 // The card has its own tests (NewInExplore.test.tsx): here, where this Home puts it, and in which form.
 vi.mock("@/components/home/NewInExplore", () => ({ NewInExplore: ({ compact }: { compact?: boolean }) => <a href="/explore" data-testid="new-in-explore" data-compact={String(!!compact)}>New in Explore</a> }));
 vi.mock("@/components/family/TripRibbon", () => ({ TripRibbon: () => null }));
@@ -259,6 +259,21 @@ describe("HomeTrip: still to book (roadmap D.8, S-F5)", () => {
     show();
     const row = screen.getByRole("link", { name: /1 thing still to book/ });
     expect(row).toHaveTextContent("Next: Sintra coast tour · Book by Fri 12 Feb");
+  });
+
+  it("with `clear-pages`: the day it opens while that is ahead, else the day it is for, and no book-by date", () => {
+    at("2027-02-11T08:00:00+13:00");
+    people.value = { ...people.value, viewer: { switches: { "clear-pages": true } } } as PeopleData;
+    const next = (kind: string, item: object, due: string, dueKind: string) => {
+      left.toBook = [{ entry: { id: "x", kind, name_en: "The one", status: "chosen", item }, due, dueKind, sortKey: due, maybe: false }];
+      show();
+      const text = screen.getByRole("link", { name: /1 thing still to book/ }).textContent;
+      cleanup();
+      return text;
+    };
+    expect(next("experience", { date: "2027-02-13", booking_opens: "2027-02-12", book_by: "2027-02-13" }, "2027-02-13", "deadline")).toContain("The one · Opens Fri 12 Feb");
+    expect(next("experience", { date: "2027-02-13", book_by: "2027-02-12" }, "2027-02-12", "deadline")).toContain("The one · On Sat 13 Feb");
+    expect(next("hotel", { check_in: "2027-02-12" }, "2027-02-12", "date")).toContain("The one · Check-in Fri 12 Feb");
   });
 });
 

@@ -6,7 +6,7 @@ import { partiesOf, withBookings } from "./booked";
 import { isMe as isMeReal } from "./identity";
 import { bookedIds } from "./prep";
 import { rosterTokens, setRoster } from "./roster";
-import { rowWords } from "./left-words";
+import { roadWords, rowWords } from "./left-words";
 
 const TODAY = "2027-01-03";
 
@@ -212,5 +212,22 @@ describe("beforeTrip: what is left for me, in one list (roadmap D.8)", () => {
     expect(at("2027-02-12")).toMatchObject({ ahead: [], before: ["x1"] });
     // A deadline with no day of its own says nothing about when it is over.
     expect(ownDay({ act: "bookBy", date: day })).toBeUndefined();
+  });
+
+  it("a booking with an opening day and a book-by date keeps its opening day until it opens", () => {
+    const p = plan({ hotels: [], transport: [], experiences: [{ id: "x1", status: "chosen", name_en: "Boat trip", city: "lisbon", needs_booking: "yes", booking_opens: "2027-02-14", book_by: "2027-02-16", date: "2027-02-18" }] });
+    const row = (today: string) => beforeTrip(input({ plan: p, today })).rows[0];
+    expect(row("2027-02-12")).toMatchObject({ act: "bookBy", date: "2027-02-16", opensOn: "2027-02-14" });
+    expect(roadWords(row("2027-02-12"))).toMatchObject({ when: "Opens Sun 14 Feb", forWhat: "On Thu 18 Feb" });
+    expect(roadWords(row("2027-02-14")).when).toBeUndefined();
+  });
+
+  it("a booking's own day is a check-in for a hotel and a travel day for a journey, with or without another date to act on", () => {
+    const p = plan({ experiences: [], transport: [{ id: "tr1", status: "chosen", kind: "train", travelers: "all", date: "2027-02-12", from_city: "lisbon", to_city: "porto" }] });
+    const { rows } = beforeTrip(input({ plan: p }));
+    const own = (id: string) => ownDay(rows.find((r) => r.id === id)!);
+    expect(rows.find((r) => r.id === "h1")?.act).toBe("bookBefore");
+    expect(own("h1")).toEqual({ what: "checkIn", date: "2027-02-09" });
+    expect(own("tr1")).toEqual({ what: "travel", date: "2027-02-12" });
   });
 });

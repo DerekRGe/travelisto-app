@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToBook } from "@/lib/before-trip";
+import { CATALOGS } from "@/i18n";
 import { tripSettings } from "@/shared/trip-settings";
 import type { InboundEmail } from "@/shared/api";
 import type { ContentMock, ContentResult, ItemsMock, PageResult, PeopleData, PeopleMock } from "@/test/typed-mocks";
@@ -54,7 +55,6 @@ vi.mock("@/lib/content", () => ({
 } satisfies ContentMock));
 vi.mock("@/components/FeatureScaffold", () => ({ FeatureScaffold: ({ children }: { children: ReactNode }) => <main>{children}</main> }));
 vi.mock("@/components/BookingReportDialog", () => ({ BookingReportDialog: () => null }));
-vi.mock("@/components/DueCalendar", () => ({ DueCalendar: () => <div>calendar</div>, dueDates: () => [] }));
 vi.mock("@/lib/trip", () => ({ useToday: () => today }));
 let mode: "planning" | "trip" | "after" = "planning";
 vi.mock("@/lib/phase", async (orig) => ({ ...(await orig<typeof import("@/lib/phase")>()), usePhase: () => ({ mode, end: "2026-11-21" }) }));
@@ -193,6 +193,13 @@ describe("Bookings: the tab it opens on", () => {
     });
 });
 
+/** The real calendar's marked days. */
+const marks = () => {
+  const days = [...document.querySelectorAll<HTMLButtonElement>("[data-date]")];
+  expect(days.length).toBeGreaterThan(0);
+  return days.filter((d) => !d.getAttribute("aria-label")!.endsWith(CATALOGS.en.itinerary.calendar.nothingDue)).map((d) => d.dataset.date);
+};
+
 describe("Bookings on the trip, where pages do not nag (switch `clear-pages`)", () => {
   it("the calendar view still lists a booking whose book-by date has gone; one whose own day has gone is folded away", () => {
     mode = "trip";
@@ -204,13 +211,72 @@ describe("Bookings on the trip, where pages do not nag (switch `clear-pages`)", 
     try {
       localStorage.setItem(Object.keys(localStorage).find((k) => k.endsWith("bookings-view2")) ?? `${tripSettings().storagePrefix}:bookings-view2`, "calendar");
       renderAt("/bookings?tab=tobook");
-      expect(screen.getByText("calendar")).toBeInTheDocument();
+      // No day of the calendar is marked for it: that would be its book-by date, pulled forward to today.
+      expect(marks()).toEqual([]);
       expect(screen.getByRole("button", { name: "I booked this: Boat trip" })).toBeEnabled();
       expect(screen.queryByText("Last night's table")).toBeNull();
       expect(screen.getByText("Their day has passed")).toBeInTheDocument();
       expect(document.body.textContent).not.toMatch(/late|Book by/);
     } finally {
       TODO.splice(-2);
+      localStorage.clear();
+    }
+  });
+
+  it("a booking that opens later says so on its row and in its sheet, which adds the day it is for", () => {
+    mode = "trip";
+    setPeople();
+    people = { ...people, viewer: { switches: { "clear-pages": true } } } as PeopleData;
+    // jsdom has no modal dialogs and does not scroll.
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+      this.open = false;
+    };
+    Element.prototype.scrollTo ??= () => {};
+    TODO.push({ ...item("x2", "River cruise", "lisbon", "chosen", "2026-10-18"), due: "2026-10-15", dueKind: "opens" as const });
+    try {
+      renderAt("/bookings?tab=tobook");
+      const row = document.getElementById("tobook-x2")!;
+      expect(row).toHaveTextContent("Not booked yet");
+      expect(row).toHaveTextContent("Opens Thu 15 Oct");
+      fireEvent.click(row);
+      const sheet = screen.getByRole("dialog");
+      expect(sheet).toHaveTextContent("Opens Thu 15 Oct");
+      expect(sheet).toHaveTextContent("On Sun 18 Oct");
+      cleanup();
+      // With no other date, a hotel's row and sheet both say its check-in.
+      TODO.push({ entry: { id: "h9", kind: "hotel", name_en: "Hill Lodge", city: "lisbon", status: "chosen", item: { check_in: "2026-10-17" } } as unknown as ToBook["entry"], due: "2026-10-17", dueKind: "date", sortKey: "2026-10-17", maybe: false });
+      renderAt("/bookings?tab=tobook");
+      const hotel = document.getElementById("tobook-h9")!;
+      expect(hotel).toHaveTextContent("Check-in Sat 17 Oct");
+      fireEvent.click(hotel);
+      expect(screen.getByRole("dialog")).toHaveTextContent("Check-in Sat 17 Oct");
+    } finally {
+      TODO.splice(3);
+    }
+  });
+
+  it.each(["2026-10-14", today])("the calendar marks both the day a booking opens (%s; the opening day itself included) and the day to book it by", (opens) => {
+    mode = "trip";
+    setPeople();
+    people = { ...people, viewer: { switches: { "clear-pages": true } } } as PeopleData;
+    const trip = item("x3", "River cruise", "lisbon", "chosen", "2026-10-18");
+    TODO.push({ ...trip, entry: { ...trip.entry, item: { date: "2026-10-18", booking_opens: opens, book_by: "2026-10-16" } } as unknown as ToBook["entry"], due: "2026-10-16", dueKind: "deadline" });
+    try {
+      localStorage.setItem(`${tripSettings().storagePrefix}:bookings-view2`, "calendar");
+      renderAt("/bookings?tab=tobook");
+      expect(marks()).toEqual([opens, "2026-10-16"]);
+      // Each of the two days lists the booking itself.
+      for (const day of [opens, "2026-10-16"]) {
+        fireEvent.click(document.querySelector(`[data-date="${day}"]`)!);
+        expect(screen.getByRole("button", { name: "I booked this: River cruise" })).toBeEnabled();
+      }
+      fireEvent.click(document.querySelector('[data-date="2026-10-15"]')!);
+      expect(screen.queryByRole("button", { name: "I booked this: River cruise" })).toBeNull();
+    } finally {
+      TODO.pop();
       localStorage.clear();
     }
   });
