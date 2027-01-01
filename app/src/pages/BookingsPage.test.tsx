@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { DueItem } from "@/components/DueCalendar";
 import type { ToBook } from "@/lib/before-trip";
 import { tripSettings } from "@/shared/trip-settings";
 import type { InboundEmail } from "@/shared/api";
@@ -54,7 +55,10 @@ vi.mock("@/lib/content", () => ({
 } satisfies ContentMock));
 vi.mock("@/components/FeatureScaffold", () => ({ FeatureScaffold: ({ children }: { children: ReactNode }) => <main>{children}</main> }));
 vi.mock("@/components/BookingReportDialog", () => ({ BookingReportDialog: () => null }));
-vi.mock("@/components/DueCalendar", () => ({ DueCalendar: () => <div>calendar</div>, dueDates: () => [] }));
+vi.mock("@/components/DueCalendar", async (orig) => ({
+  ...(await orig<typeof import("@/components/DueCalendar")>()),
+  DueCalendar: ({ items }: { items: DueItem[] }) => <div><p>calendar</p><output data-testid="marks">{items.map((i) => `${i.type} ${i.date}`).join(", ")}</output></div>,
+}));
 vi.mock("@/lib/trip", () => ({ useToday: () => today }));
 let mode: "planning" | "trip" | "after" = "planning";
 vi.mock("@/lib/phase", async (orig) => ({ ...(await orig<typeof import("@/lib/phase")>()), usePhase: () => ({ mode, end: "2026-11-21" }) }));
@@ -237,8 +241,32 @@ describe("Bookings on the trip, where pages do not nag (switch `clear-pages`)", 
       const sheet = screen.getByRole("dialog");
       expect(sheet).toHaveTextContent("Opens Thu 15 Oct");
       expect(sheet).toHaveTextContent("On Sun 18 Oct");
+      cleanup();
+      // With no other date, a hotel's row and sheet both say its check-in.
+      TODO.push({ entry: { id: "h9", kind: "hotel", name_en: "Hill Lodge", city: "lisbon", status: "chosen", item: { check_in: "2026-10-17" } } as unknown as ToBook["entry"], due: "2026-10-17", dueKind: "date", sortKey: "2026-10-17", maybe: false });
+      renderAt("/bookings?tab=tobook");
+      const hotel = document.getElementById("tobook-h9")!;
+      expect(hotel).toHaveTextContent("Check-in Sat 17 Oct");
+      fireEvent.click(hotel);
+      expect(screen.getByRole("dialog")).toHaveTextContent("Check-in Sat 17 Oct");
+    } finally {
+      TODO.splice(3);
+    }
+  });
+
+  it("the calendar marks both the day a booking opens and the day to book it by", () => {
+    mode = "trip";
+    setPeople();
+    people = { ...people, viewer: { switches: { "clear-pages": true } } } as PeopleData;
+    const trip = item("x3", "River cruise", "lisbon", "chosen", "2026-10-18");
+    TODO.push({ ...trip, entry: { ...trip.entry, item: { date: "2026-10-18", booking_opens: "2026-10-14", book_by: "2026-10-16" } } as unknown as ToBook["entry"], due: "2026-10-16", dueKind: "deadline" });
+    try {
+      localStorage.setItem(`${tripSettings().storagePrefix}:bookings-view2`, "calendar");
+      renderAt("/bookings?tab=tobook");
+      expect(screen.getByTestId("marks")).toHaveTextContent("opens 2026-10-14, book-by 2026-10-16");
     } finally {
       TODO.pop();
+      localStorage.clear();
     }
   });
 });
