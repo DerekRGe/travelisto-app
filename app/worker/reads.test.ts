@@ -72,8 +72,8 @@ describe("the routes that read together", () => {
     expect(await degraded()).toEqual(["item_owners"]);
   });
 
-  /** The SQL of every call one /api/state sends to the trip's database, with a table away. */
-  const batchesWithout = async (table: string): Promise<string[][]> => {
+  /** The SQL of every call one /api/state sends to the trip's database, with a table away, and its answer. `before` runs ahead of each call. */
+  const stateWithout = async (table: string, before: (sql: string[]) => Promise<unknown> = async () => {}) => {
     const batches: string[][] = [];
     const ns = h.env.TRIP_DB;
     h.env.TRIP_DB = {
@@ -83,30 +83,53 @@ describe("the routes that read together", () => {
           get: (t, p) => {
             const v = Reflect.get(t, p);
             if (typeof v !== "function") return v;
-            return (...a: unknown[]) => (p === "stmtBatch" && batches.push((a[0] as { sql: string }[]).map((s) => s.sql)), v.apply(t, a));
+            if (p !== "stmtBatch") return (...a: unknown[]) => v.apply(t, a);
+            return async (...a: unknown[]) => {
+              const sql = (a[0] as { sql: string }[]).map((s) => s.sql);
+              batches.push(sql);
+              await before(sql);
+              return v.apply(t, a);
+            };
           },
         }),
     } as never;
+    let state: Record<string, unknown> = {};
     try {
-      await without(table, async () => expect((await h.call("GET", "/api/state", undefined, ALEX)).status).toBe(200));
+      await without(table, async () => {
+        const r = await h.call("GET", "/api/state", undefined, ALEX);
+        expect(r.status, r.text).toBe(200);
+        state = r.json;
+      });
     } finally {
       h.env.TRIP_DB = ns;
     }
-    return batches;
+    return { batches, state };
   };
 
   it("/api/state reads bookings, closed bookings, refunds and the assistant's status in one batch even when another table breaks the first", async () => {
-    const together = (await batchesWithout("item_owners")).filter((b) => b.some((sql) => sql.includes("FROM booking_reports WHERE status='active'")));
+    const together = (await stateWithout("item_owners")).batches.filter((b) => b.some((sql) => sql.includes("FROM booking_reports WHERE status='active'")));
     expect(together).toHaveLength(2); // the whole answer, then the parts that must be there
     for (const b of together) for (const part of ["status<>'active'", "FROM booking_refunds", "FROM expenses", "FROM meta WHERE key IN"]) expect(b.some((sql) => sql.includes(part)), part).toBe(true);
     expect(together[1].some((sql) => sql.includes("item_owners"))).toBe(false);
   });
 
   it("/api/state reads the hand-added options with the publish time beside them, even when another table breaks the first batch", async () => {
-    const lists = (await batchesWithout("item_owners")).filter((b) => b.some((sql) => sql.includes("AS details_unpublished")));
+    const lists = (await stateWithout("item_owners")).batches.filter((b) => b.some((sql) => sql.includes("AS details_unpublished")));
     expect(lists).toHaveLength(2); // the whole answer, then this part by itself
     expect(lists[1]).toHaveLength(2);
     expect(lists[1][1]).toContain("FROM plan_versions");
+  });
+
+  it("/api/state gives the publish time read with the hand-added options, when a publish lands between the two tries", async () => {
+    const publish = (version: number, at: string) => h.tripDb.prepare("INSERT INTO plan_versions (version,published_at,published_by_id,files) VALUES (?,?,'seed-alex','{}')").bind(version, at).run();
+    await publish(1, "2027-01-01T00:00:00.000Z");
+    let published = 0;
+    const { state } = await stateWithout("item_owners", async (sql) => {
+      // The options by themselves: the lists that must be there have been read already, with the time before this publish.
+      if (sql.length === 2 && sql[0].includes("AS details_unpublished")) published++, await publish(2, "2027-01-02T00:00:00.000Z");
+    });
+    expect(published).toBe(1);
+    expect(state.plan_published_at).toBe("2027-01-02T00:00:00.000Z");
   });
 
   it.each([
@@ -156,12 +179,19 @@ describe("the routes that read together", () => {
     await without("expenses", async () => expect((await h.call("GET", "/api/state", undefined, ALEX)).status).toBe(500));
   });
 
-  it("/api/me still says who is signed in when their language cannot be read", async () => {
-    await without("user_prefs", async () => {
+  it.each(["user_prefs", "user_seen"])("/api/me still says who is signed in when %s cannot be read, and says so in the log", async (table) => {
+    await without(table, async () => {
       const r = await h.call("GET", "/api/me", undefined, ALEX);
       expect(r.json).toMatchObject({ name: "Alex", lang: null });
+      expect(r.json.welcome_seen).toBeUndefined();
       expect(r.json.group_rules).toBeDefined();
     });
-    expect(await degraded()).toEqual(["user_prefs"]);
+    expect(await degraded()).toEqual([table]);
+  });
+
+  it("/api/me still says who is signed in when the language kept on their account cannot be read, and says so in the log", async () => {
+    h.failD1(/SELECT lang FROM account_prefs/);
+    expect((await h.call("GET", "/api/me", undefined, ALEX)).json).toMatchObject({ name: "Alex", lang: null });
+    expect(await degraded()).toEqual(["account_prefs"]);
   });
 });

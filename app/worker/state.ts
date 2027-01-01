@@ -48,7 +48,7 @@ export function registerStateRoutes(app: App) {
         welcome: { stmts: [db.prepare("SELECT 1 AS n FROM user_seen WHERE user_id=? AND what='family-welcome'").bind(userId)], out: ([rows]) => rows.length > 0, failed: emptyOn("user_seen", false) } satisfies Read<boolean>,
         rules: groupRulesRead(db),
       }),
-      accountLang(c.env, userId).catch(() => null),
+      accountLang(c.env, userId).catch(emptyOn("account_prefs", null)),
       // Feature switches (roadmap O.11): the release, this trip's early ones and the local preview, decided here; read with useSwitch.
       tripSwitchStates(c.env, new URL(c.req.url), currentTripId()),
     ]);
