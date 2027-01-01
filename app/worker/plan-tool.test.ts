@@ -64,6 +64,12 @@ async function claimA(): Promise<Record<string, string>> {
   return { TRIP_RUN_TOKEN: j.token, TRIP_RUN_ID: j.run, TRIP_CLAIM_FILE: file };
 }
 
+/** The fixture plan before anyone gave its places a photo: what the photo tool starts from. */
+function withoutPhotos() {
+  const source = readPlanFolder(FIXTURE_ROOT);
+  return { ...source, images: { ...source.images, rows: [] } };
+}
+
 describe("the plan tool over the Trip API", () => {
   it("guards routine publication with the starting generation and the authenticated run's writes", async () => {
     const env = await claimA();
@@ -332,7 +338,7 @@ describe("the plan tool over the Trip API", () => {
 
   it("the photo tool writes the draft's photo rows and uploads their files through a run token (roadmap 5.2a)", async () => {
     const env = await claimA();
-    expect((await h.call("PUT", "/api/triage/plan/source", readPlanFolder(FIXTURE_ROOT), { host: A, headers: { authorization: `Bearer ${env.TRIP_RUN_TOKEN}` } })).status).toBe(200);
+    expect((await h.call("PUT", "/api/triage/plan/source", withoutPhotos(), { host: A, headers: { authorization: `Bearer ${env.TRIP_RUN_TOKEN}` } })).status).toBe(200);
     const cache = join(scratch, "images");
     const img = (...argv: string[]) => run((a, cfg, io) => images(a, cfg, io, cache), argv, env);
     expect((await img("missing")).text).toMatch(/^ {2}lx-belem-walk +2027-02-10/m);
@@ -386,7 +392,7 @@ describe("the plan tool over the Trip API", () => {
 
   it("images auto stores an openly licensed Commons photo for a place with none, with its licence, and never a non-free one (roadmap O.9)", async () => {
     const env = await claimA();
-    expect((await h.call("PUT", "/api/triage/plan/source", readPlanFolder(FIXTURE_ROOT), { host: A, headers: { authorization: `Bearer ${env.TRIP_RUN_TOKEN}` } })).status).toBe(200);
+    expect((await h.call("PUT", "/api/triage/plan/source", withoutPhotos(), { host: A, headers: { authorization: `Bearer ${env.TRIP_RUN_TOKEN}` } })).status).toBe(200);
     const png = await sharp({ create: { width: 1000, height: 700, channels: 3, background: "#5a8a3a" } }).png().toBuffer();
     const info = (title: string, licence: string) => ({
       title,

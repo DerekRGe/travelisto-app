@@ -62,7 +62,8 @@ cpSync(process.env.E2E_SOURCE_ROOT ?? contentRoot(), planDir, { recursive: true 
 const imagesCsv = join(planDir, "data", "images.csv");
 const experiencesCsv = join(planDir, "data", "experiences.csv");
 const experiences = readFileSync(experiencesCsv, "utf8");
-if (!existsSync(imagesCsv)) {
+// The fixture's real photos stay out: the journeys need one that loads, one that never does, and places with none, at the same places every run.
+if (!existsSync(imagesCsv) || resolve(process.env.E2E_SOURCE_ROOT ?? contentRoot()) === FIXTURE_ROOT) {
   const rows = PHOTO_ROWS.filter(([item]) => `${experiences}${readFileSync(join(planDir, "data", "restaurants.csv"), "utf8")}`.includes(`\n${item},`)).map(([item, file]) => imageRow(item, file));
   writeFileSync(imagesCsv, [IMAGE_COLUMNS.join(","), ...rows, ""].join("\n"));
 }

@@ -4,7 +4,7 @@
  * tickets and journal photos are stored through the operator file route (roadmap 3.12), and a plan is uploaded.
  The plan goes through the real plan routes with the triage token (worker/plan/routes.ts).
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -74,7 +74,14 @@ const filesDir = () => {
   }
   return d;
 };
-const base = (extra: string[]) => [FIXTURE_ROOT, "--trip", TRIP.id, "--url", "http://localhost", "--settings", SETTINGS, "--out", tmp(), ...extra];
+/** The fixture plan with no photos of its places: these tests hand over the tickets and the journal's photos, and the plan's photos have tests of their own. */
+function planWithoutPhotos(): string {
+  const dir = path.join(tmp(), "plan");
+  cpSync(FIXTURE_ROOT, dir, { recursive: true });
+  rmSync(path.join(dir, "data", "images.csv"));
+  return dir;
+}
+const base = (extra: string[]) => [planWithoutPhotos(), "--trip", TRIP.id, "--url", "http://localhost", "--settings", SETTINGS, "--out", tmp(), ...extra];
 
 beforeEach(async () => {
   await h.reset();
@@ -152,7 +159,7 @@ describe("import-trip against the Worker", () => {
 
   it("reads the trip's settings with the admin token when --settings is not given", async () => {
     const out = tmp();
-    const { code, text } = await cli([FIXTURE_ROOT, "--trip", TRIP.id, "--url", "http://localhost", "--out", out, "--only", "files"]);
+    const { code, text } = await cli([planWithoutPhotos(), "--trip", TRIP.id, "--url", "http://localhost", "--out", out, "--only", "files"]);
     expect(code, text).toBe(0);
     expect(text).toMatch(/Plan:/);
   });

@@ -68,6 +68,49 @@ export function titleNames(title: string, place: string): boolean {
 type Page = { title?: string; index?: number; pageimage?: string; imageinfo?: Record<string, unknown>[] };
 const pages = (j: Record<string, unknown>) => ((j.query as { pages?: Page[] } | undefined)?.pages ?? []) as Page[];
 
+/** One file's own page, judged: the photo with its record, or why it is not taken. */
+function judge(file: string, ii: Record<string, unknown>, today: string, minWidth: number): OpenPhoto | { why: string } {
+  const md = (ii.extmetadata ?? {}) as Record<string, { value?: string }>;
+  const licence = strip(md.LicenseShortName?.value) ?? "";
+  const basis = reusableLicence(licence);
+  if (!basis) return { why: `licence "${licence || "none"}" does not permit reuse with attribution` };
+  if (/\.(svg|gif|tiff?)$/i.test(file) || Number(ii.width ?? 0) < minWidth) return { why: "not a photo big enough to show" };
+  const author = strip(md.Attribution?.value) || strip(md.Artist?.value);
+  const name = author?.match(/taken by ([^.]+)\./i)?.[1]?.trim() ?? author;
+  if (basis === "open-license" && !name) return { why: "no author on the file page to credit" };
+  const licenceUrl = md.LicenseUrl?.value;
+  if (basis === "open-license" && !licenceUrl) return { why: "no link to the licence text" };
+  return {
+    file,
+    url: String(ii.thumburl || ii.url),
+    record: {
+      credit: name ? `Photo: ${name.slice(0, 80)} / Wikimedia Commons` : "Wikimedia Commons",
+      license: licence,
+      ...(licenceUrl ? { license_url: licenceUrl } : {}),
+      ...(name ? { creator: name } : {}),
+      source_url: String(ii.descriptionurl),
+      title: file.replace(/^File:/, "").replace(/\.[a-z0-9]+$/i, ""),
+      modifications: MODIFICATIONS,
+      permission: basis,
+      evidence: `Commons file page metadata: ${licence}`,
+      checked_on: today,
+    },
+  };
+}
+
+/** What the file pages of these Commons files say, by title. */
+async function filePages(fetch: Fetch, files: readonly string[], timeoutMs: number): Promise<Map<string, Record<string, unknown> | undefined>> {
+  const info = await get(fetch, "commons.wikimedia.org", { action: "query", titles: files.join("|"), prop: "imageinfo", iiprop: "url|extmetadata|size", iiurlwidth: "1600" }, timeoutMs);
+  return new Map(pages(info).map((p) => [p.title ?? "", p.imageinfo?.[0]]));
+}
+
+/** One named Commons file ("File:…"), by the same rules: a person chose it, so its title is not asked to name the place. */
+export async function commonsFile(title: string, o: { fetch: Fetch; timeoutMs?: number; today?: string; minWidth?: number }): Promise<OpenPhoto | { why: string }> {
+  const name = title.replace(/_/g, " ");
+  const ii = (await filePages(o.fetch, [name], o.timeoutMs ?? 15_000)).get(name);
+  return ii ? judge(name, ii, o.today ?? new Date().toISOString().slice(0, 10), o.minWidth ?? 800) : { why: "no such file on Wikimedia Commons" };
+}
+
 /** The best openly licensed photo Commons has for `query`: the lead image of the matching Wikipedia article first, then a Commons search. */
 export async function commonsPhoto(query: string, o: { fetch: Fetch; timeoutMs?: number; today?: string; minWidth?: number }): Promise<Lookup> {
   const timeoutMs = o.timeoutMs ?? 15_000;
@@ -85,52 +128,13 @@ export async function commonsPhoto(query: string, o: { fetch: Fetch; timeoutMs?:
   const search = await get(o.fetch, "commons.wikimedia.org", { action: "query", list: "search", srsearch: `${query} filetype:bitmap`, srnamespace: "6", srlimit: "8" }, timeoutMs);
   for (const s of (search.query as { search?: { title: string }[] } | undefined)?.search ?? []) add(s.title, s.title.replace(/^File:/, "").replace(/\.[a-z0-9]+$/i, ""));
   if (!files.length) return { refused };
-  const info = await get(o.fetch, "commons.wikimedia.org", { action: "query", titles: files.slice(0, 20).join("|"), prop: "imageinfo", iiprop: "url|extmetadata|size", iiurlwidth: "1600" }, timeoutMs);
-  const byTitle = new Map(pages(info).map((p) => [p.title ?? "", p.imageinfo?.[0]]));
+  const byTitle = await filePages(o.fetch, files.slice(0, 20), timeoutMs);
   for (const file of files) {
     const ii = byTitle.get(file);
     if (!ii) continue;
-    const md = (ii.extmetadata ?? {}) as Record<string, { value?: string }>;
-    const licence = strip(md.LicenseShortName?.value) ?? "";
-    const basis = reusableLicence(licence);
-    if (!basis) {
-      refused.push({ file, why: `licence "${licence || "none"}" does not permit reuse with attribution` });
-      continue;
-    }
-    if (/\.(svg|gif|tiff?)$/i.test(file) || Number(ii.width ?? 0) < (o.minWidth ?? 800)) {
-      refused.push({ file, why: "not a photo big enough to show" });
-      continue;
-    }
-    const author = strip(md.Attribution?.value) || strip(md.Artist?.value);
-    const name = author?.match(/taken by ([^.]+)\./i)?.[1]?.trim() ?? author;
-    if (basis === "open-license" && !name) {
-      refused.push({ file, why: "no author on the file page to credit" });
-      continue;
-    }
-    const licenceUrl = md.LicenseUrl?.value;
-    if (basis === "open-license" && !licenceUrl) {
-      refused.push({ file, why: "no link to the licence text" });
-      continue;
-    }
-    return {
-      refused,
-      photo: {
-        file,
-        url: String(ii.thumburl || ii.url),
-        record: {
-          credit: name ? `Photo: ${name.slice(0, 80)} / Wikimedia Commons` : "Wikimedia Commons",
-          license: licence,
-          ...(licenceUrl ? { license_url: licenceUrl } : {}),
-          ...(name ? { creator: name } : {}),
-          source_url: String(ii.descriptionurl),
-          title: file.replace(/^File:/, "").replace(/\.[a-z0-9]+$/i, ""),
-          modifications: MODIFICATIONS,
-          permission: basis,
-          evidence: `Commons file page metadata: ${licence}`,
-          checked_on: today,
-        },
-      },
-    };
+    const judged = judge(file, ii, today, o.minWidth ?? 800);
+    if ("why" in judged) refused.push({ file, why: judged.why });
+    else return { refused, photo: judged };
   }
   return { refused };
 }

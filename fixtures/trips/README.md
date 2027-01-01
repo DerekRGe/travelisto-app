@@ -1,6 +1,6 @@
 # Fixture trips
 
-Made-up trips at real places, one for each shape of trip (decided 2026-12-17, roadmap O.16f). The places, coordinates, time zones, currencies, distances and climate are real; the people, the bookings and the businesses are invented. A real trip's plan never goes here, and `npm run trip-neutral` checks that none does.
+Made-up trips at real places, one for each shape of trip (decided 2026-12-17, roadmap O.16f). The places, coordinates, time zones, currencies, distances and climate are real; the people, the bookings, the hotels and most restaurants and shops are invented (a famous one may be real when it has an openly licensed photo). A closure, a holiday, a sunset or a journey time in a plan is what a traveler would really meet on that date. A real trip's plan never goes here, and `npm run trip-neutral` checks that none does.
 
 | Trip | Shape | What it is |
 |---|---|---|
@@ -37,6 +37,7 @@ A folder `fixtures/trips/<name>/`, a whole plan folder as the content build read
 
 - `trip.json`: the trip's settings (`app/src/shared/trip-settings.ts`). Dates far enough ahead to stay in the future; the real time zone; the currencies of the travelers' homes and of the countries; `map.countryBounds` around the countries the trip is in; `weatherCities` and `climate` for each town, with plausible numbers for the season; `cityZones` and `airports` for every place a leg starts or ends outside the trip's own zone. A `storagePrefix` no other fixture uses.
 - The plan: `data/*.csv` (destinations, restaurants, experiences, shopping, transport, places, prep tasks and tips, aliases, retired facts, change sets), `research/hotels/options.csv`, `itinerary/days/<date>.md` for each day, and the pages (`trip/`, `itinerary/`, `logistics/`, `packing/`, `budget/`, `research/`). A shape covers the parts of the app it exercises: travelers and followers, bookings, budget across currencies, ideas, the journal.
+- `data/images.csv`: which place shows which photo, each with its source page, credit, licence and date. The pictures are in `fixtures/photos/`, added with `npm run fixture-photos -- add`; never write a row by hand (`docs/development/fixture-photos.md`).
 - People: person fields name the sample accounts by id (`seed-alex`, `seed-blair`, `seed-casey`, `seed-mum`; `app/src/test/seed-people.ts`). Never a real person's name.
 - `theme.json`: the trip's own look (`Theme` in `app/src/shared/theme.ts`), seeded onto it by `app/scripts/trip-seed.ts`. Each trip shows a different way to customise one: its own light and dark colours, its own heading and body font, a backdrop tile and a drawing with its emblem made for its place (`backdrop: "own"`, `hero: "own"`). `app/scripts/fixture-trips.test.ts` refuses a look that repeats another trip's or a gallery look's accent, heading font, backdrop or drawing. Draw it and look at it with `npm run agent -- look-preview ../fixtures/trips/<name>/theme.json --out <dir>` (the `trip-look` skill says how).
 - `preview.json` (optional): what the local preview writes into the trip through the Trip API, each part optional: `idea` (`as`, `title`, `body`), `booking` (`as`, `target_id`, `provider`, `confirmation_ref`, `cost`, `currency`, `paid_on`), `journal` (`as`, `body`) and `document` (`as`). `as` is a sample account's email. The shape is `PreviewSamplesSchema` in `app/scripts/preview-content.ts`.
@@ -47,6 +48,6 @@ Every destination, place to stay, stop, leg end and weather town has coordinates
 
 1. Make the folder and its files as above, with a `name` of lower-case letters, digits and hyphens (it becomes `<name>.localhost`).
 2. Add it to `index.json` with its `shape` and a one-line `summary` (`app/scripts/fixture-trips.ts` checks the index).
-3. Give it a `theme.json` of its own.
+3. Give it a `theme.json` of its own, and photos of its real places (`docs/development/fixture-photos.md`).
 4. Add a box to `place-boxes.json` for every place it names.
 5. From `app/`: `TRIP_CONTENT_ROOT=../fixtures/trips/<name> npm run validate`, `npx vitest run scripts/fixture-places.test.ts scripts/fixture-trips.test.ts`, and `npm run trip-neutral`. Then `npm run preview:local` and open it from the Trip switch: every page its shape uses should have something on it.

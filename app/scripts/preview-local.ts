@@ -2,7 +2,7 @@
  * `npm run preview:local` (from `app/`): one command for a working local app (roadmap O.1, decided 2026-12-15 in place of a staging site).
  *
  *   1. writes `.dev.vars` from `.dev.vars.example` when it is missing (never over an existing one)
- *   2. builds the fixture trip's plan with a photo credit added (.preview/trip, git-ignored), puts the sample photo in the local R2
+ *   2. copies the fixture trip's plan (.preview/trip, git-ignored), puts the fixture trips' photos (fixtures/photos/) in the local R2
  *   3. migrates and seeds the local database (the sample accounts and the trip at localhost)
  *   4. starts the dev server, adds the sample idea, booking, journal post and document through the Trip API (scripts/preview-content.ts)
  *   5. puts every other fixture trip (fixtures/trips/) into its own trip at `<name>.localhost`

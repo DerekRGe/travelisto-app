@@ -2,6 +2,11 @@
 
 Newest first. Add an entry whenever the maintainer decides something (`/record-decision`), and update every doc it affects in the same commit. Do not rewrite old entries; add a new one that replaces them and say which.
 
+## 2027-01-01 — The made-up trips show real photos
+
+- **The maintainer: the made-up trips carry compressed photos in git, and the local preview puts them where the app reads them.** A review of the app on a made-up trip saw no photos at all, which a real trip does not look like. How they are kept small and safe in a public repository is in `docs/development/fixture-photos.md` (issue #43).
+- **The maintainer: each made-up trip is checked for realistic routes and real names of places, events, restaurants, cities, hotels and transport.**
+
 ## 2027-01-01 — Every file gets a second copy
 
 - **The maintainer: files are copied every day to a bucket of their own, and a deleted or replaced file's copy stays 30 days.** The daily backup held each trip's database and not its tickets, photos and published plans, and it was written to the same bucket as they are, so one mistake there would have taken both. The bucket is `<prefix>-files-copy`; how to put files back is in `docs/hosting/trip-database.md`.

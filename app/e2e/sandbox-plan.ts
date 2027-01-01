@@ -79,7 +79,7 @@ export function overlaySandboxPlan(planDir: string): void {
   // The texts that count nights, and the booking task that lists every chosen stay.
   edit(join(planDir, "trip", "overview.md"), (t) => swap(t, "Two nights in Lisbon, then Sintra (2 nights), then one night in Porto.", "Lisbon (2 nights, split by Porto), Porto (2 nights), then Sintra (1 night)."));
   edit(join(planDir, "budget", "budget.csv"), (t) =>
-    swap(swap(t, "Sintra 2 nights: Quinta da Serra Cottage,Sintra,2027-02-11,440", "Sintra 1 night: Quinta da Serra Cottage,Sintra,2027-02-13,220"), "Porto 1 night: Ribeira Riverside Apartments,Porto,2027-02-13,200", "Porto 2 nights: Ribeira Riverside Apartments,Porto,2027-02-10,400"),
+    swap(swap(t, "Sintra 2 nights: Quinta da Serra Cottage,Sintra,2027-02-11,440", "Sintra 1 night: Quinta da Serra Cottage,Sintra,2027-02-13,220"), "Porto 1 night: Cais Velho Apartments,Porto,2027-02-13,200", "Porto 2 nights: Cais Velho Apartments,Porto,2027-02-10,400"),
   );
   edit(join(planDir, "data", "prep-tasks.csv"), (t) => swap(t, "lx-casa-rio si-quinta-cottage po-ribeira-apartments", "lx-casa-rio lx-alfama-annex si-quinta-cottage po-ribeira-apartments"));
 
