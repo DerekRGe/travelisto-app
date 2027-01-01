@@ -1,5 +1,9 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type ApiRun, appFiles, checkKind, guardLabelRun, pullRuns, type RunInfo, ranChecks, runOfPull } from "./pr-kind";
+import { type ApiRun, appFiles, branchProblem, checkKind, checkSaid, guardLabelRun, local, pullRuns, type RunInfo, ranChecks, runOfPull, saysAiUsed, titleProblems } from "./pr-kind";
+import { declaredIn } from "./test-review-author";
 
 const page = (patch: string) => ({ filename: "app/src/pages/Packing.tsx", patch });
 const withSwitch = page('@@ -1,2 +1,4 @@\n+const on = useSwitch("packing");\n context');
@@ -117,8 +121,100 @@ describe("a label change does not skip the checks (the guard)", () => {
   it("tells a code run from a label run by its jobs and steps", () => {
     expect(ranChecks([{ name: "What changed", conclusion: "success" }, { name: "PR gate", conclusion: "success" }])).toBe(true);
     expect(ranChecks([{ name: "What changed", conclusion: "failure" }])).toBe(true);
-    expect(ranChecks([{ name: "What changed", conclusion: "skipped" }, { name: "PR gate", conclusion: "success", steps: [{ name: "Fix or feature", conclusion: "success" }] }])).toBe(false);
+    expect(ranChecks([{ name: "What changed", conclusion: "skipped" }, { name: "PR gate", conclusion: "success", steps: [{ name: "Label, title and AI used", conclusion: "success" }] }])).toBe(false);
     expect(ranChecks([{ name: "PR gate", conclusion: "success", steps: [{ name: "Decide what to run", conclusion: "success" }] }])).toBe(true);
     expect(ranChecks([{ name: "PR gate", conclusion: "success", steps: [{ name: "Decide what to run", conclusion: "skipped" }] }])).toBe(false);
+  });
+});
+
+describe("what a pull request says about itself (2027-01-01)", () => {
+  const template = readFileSync(join(import.meta.dirname, "..", "..", ".github", "pull_request_template.md"), "utf8");
+  const body = template.replace("- [ ] Anthropic", "- [x] Anthropic");
+  const said = { title: "A trip's data is read in one call", body, branch: "fix/reads-together", fork: false, bot: false };
+
+  it.each([
+    "A trip's data is read in one call",
+    "`update-copy` says what the checkout needs after an update",
+    "24-hour times stay as typed: no more 12:00 for midnight",
+    "Two fixes for Home: its map and its to-dos",
+  ])("takes the title %j", (title) => {
+    expect(titleProblems(title)).toEqual([]);
+  });
+
+  it.each([
+    ["G.11: a trip owner turns the assistant on or off", "task id"],
+    ["V.10 is done", "task id"],
+    ["feat: day in place", "prefix"],
+    ["fix(app)!: day in place", "prefix"],
+    ["Phase E: a day is changed on the day itself", "prefix"],
+    ["On the trip: Undo inside a block", "prefix"],
+    ["a day is changed on the day itself", "capital"],
+    ["A day is changed on the day itself.", "full stop"],
+    [`A${"a".repeat(72)}`, "73 characters"],
+  ])("refuses the title %j", (title, why) => {
+    expect(titleProblems(title)).toEqual([expect.stringContaining(why)]);
+  });
+
+  it("names a branch by its kind, and the label has to agree", () => {
+    for (const branch of ["fix/reads-together", "feature/day-in-place", "release/v1.2.0"]) expect(branchProblem(branch), branch).toBeNull();
+    for (const branch of ["phase-g", "docs/readme", "fix-minimatch", "fix/Reads_Together", "fix/", "release/next"]) expect(branchProblem(branch), branch).toContain("not named");
+    expect(branchProblem("fix/reads-together", "feature")).toContain("the label says feature");
+  });
+
+  it("wants a box ticked under AI used, and agrees with what the test review reads", () => {
+    const bodies = [
+      template,
+      body,
+      body.replaceAll("\n", "\r\n"),
+      "",
+      "## AI used\n<!--\n- [x] Google\n-->\n",
+      "## AI used\n<!--\n- [x] Google\n",
+      "## AI used\n```\n- [x] Google\n```\n",
+      "## AI used\n````md\n```\n- [x] Google\n````\n",
+      "## AI used\n## Checks\n- [x] Google\n",
+      "Strips `<!--` now.\n\n## AI used\n\n- [X] None\n",
+      "## AI used\n\n- [x] Something else\n",
+      "## AI used\n\n- [x] Google",
+    ];
+    for (const b of bodies) expect(saysAiUsed(b), b).toBe(declaredIn(b).length > 0);
+    expect(bodies.filter(saysAiUsed)).toHaveLength(4);
+  });
+
+  it("fails on the title and the AI used, and only warns about the branch", () => {
+    expect(checkSaid(said, "fix")).toEqual({ problems: [], warnings: [] });
+    const wrong = checkSaid({ ...said, title: "G.2: x", body: "", branch: "phase-g" }, "fix");
+    expect(wrong.problems.map((p) => p.about)).toEqual(["Title", "AI used"]);
+    expect(wrong.warnings).toEqual([expect.stringContaining("renaming a branch closes its pull request")]);
+  });
+
+  it("leaves a fork's branch, a bot's pull request and a release alone", () => {
+    expect(checkSaid({ ...said, branch: "patch-1", fork: true }).warnings).toEqual([]);
+    const none = { problems: [], warnings: [] };
+    expect(checkSaid({ ...said, title: "bump x", body: "", branch: "dependabot/npm/x", bot: true })).toEqual(none);
+    const release = { ...said, title: "Release v1.2.0", body: "notes", branch: "release/v1.2.0" };
+    expect(checkSaid(release)).toEqual(none);
+    // The name alone is no way round it.
+    expect(checkSaid({ ...release, fork: true }).problems).toHaveLength(1);
+    expect(checkSaid({ ...release, title: "G.2: x" }).problems).toHaveLength(2);
+  });
+
+  it("`npm run pr:check` applies them before the pull request is opened, where a wrong branch counts", () => {
+    const dir = mkdtempSync(join(tmpdir(), "pr-check-"));
+    try {
+      const file = join(dir, "body.md");
+      writeFileSync(file, body);
+      const run = (...args: string[]) => {
+        const lines: string[] = [];
+        return { code: local(args, (l) => lines.push(l)), out: lines.join("\n") };
+      };
+      const ok = ["--title", said.title, "--body-file", file, "--label", "fix"];
+      expect(run(...ok, "--branch", said.branch).code).toBe(0);
+      expect(run(...ok, "--branch", "phase-g")).toEqual({ code: 1, out: expect.stringContaining("git branch -m") });
+      expect(run("--title", said.title).code).toBe(2);
+      expect(run(...ok, "--brnach", "x").code).toBe(2);
+      expect(run("--help").code).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

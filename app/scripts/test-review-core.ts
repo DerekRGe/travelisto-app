@@ -159,7 +159,7 @@ export async function review(options: Options): Promise<Outcome> {
     });
     usage = answer.usage;
     const findings = parseAnswer(answer.text);
-    return end(findings.length ? "findings" : "passed", findings.length ? `${findings.length} finding(s)` : "no findings", { ...spent(usage), findings });
+    return end(findings.length ? "findings" : "passed", findings.length ? `${findings.length} finding${findings.length === 1 ? "" : "s"}` : "no findings", { ...spent(usage), findings });
   } catch (error) {
     // Fails closed: no answer, or one that cannot be read, is never a pass. The model's own text is not repeated.
     if (error instanceof MalformedAnswer) return end("failed", `the review failed, malformed answer: ${error.message}`, spent(usage));
@@ -177,7 +177,7 @@ export function describeCost(usage: Usage | undefined, costUsd: number | null): 
 
 /** The outcome as markdown for a comment. V.10 puts its own marker above it; nothing from the model can write one. */
 export function renderComment(outcome: Outcome): string {
-  const lines = [`**Test review:** ${sanitize(outcome.message)}`];
+  const lines = [`## Test review: ${sanitize(outcome.message)}`, ""];
   if (outcome.author) lines.push(...authorLines(outcome.author));
   if (outcome.pick) {
     const why = outcome.stepUp.length ? `, stepped up because the change ${outcome.stepUp.join(" and ")}` : "";

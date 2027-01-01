@@ -1,4 +1,4 @@
-# Browser tests: the full Playwright suite (app/e2e) against a build of the app, every night and on demand.
+# Nightly browser tests: the full Playwright suite (app/e2e) against a build of the app, every night and on demand.
 #
 # Every night, only where the repository variable NIGHTLY_BROWSER_TESTS is "true" (decided 2026-12-29, replacing "on the local
 # runner only"). The public repository sets it: GitHub's runners are free there. A fork or a private copy inherits no
@@ -25,8 +25,8 @@
 # (playwright.config.ts), so the runner needs no .dev.vars or migration step. No secrets: the browser job reads earlier
 # runs with the run's own read-only token, and only the report job's token can write an issue.
 # app/scripts/smoke/workflow-gate.test.ts checks these rules.
-name: Browser tests
-run-name: ${{ github.event_name == 'schedule' && 'Nightly browser tests' || 'Browser tests (run by hand)' }}
+name: Nightly browser tests
+run-name: ${{ github.event_name == 'schedule' && 'Nightly browser tests' || 'Nightly browser tests, run by hand' }}
 
 on:
   # 17:00 UTC: the small hours for the maintainer.
@@ -140,7 +140,7 @@ jobs:
   # no packages, and the browser job's report as a file. A nightly run that failed always reports, even one that failed
   # before its first step; one that passed reports only when the suite ran (so a night with nothing new says nothing).
   report:
-    name: Tell the issue
+    name: Update the tracking issue
     needs: [playwright]
     if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.nightly == true) && (needs.playwright.result == 'failure' || (needs.playwright.result == 'success' && needs.playwright.outputs.due == 'true')) }}
     runs-on: ${{ fromJSON('{"hosted":["ubuntu-latest"],"local":["trip-ci-verify"]}')[vars.CI_RUNNER_MODE || 'hosted'] }}

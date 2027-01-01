@@ -412,8 +412,8 @@ describe("the pull-request gate", () => {
       return evaluate(plain, { ...verifyRun(mode), github: { event: { action } } }) === true;
     };
     const guardStep = gate.steps.find((s) => s.includes("name: Code run before this label change")) ?? "";
-    const stepNames = gate.steps.map((s) => /- name: (The base branch's pr-kind\.ts|Fix or feature|The base branch's test-weakened\.ts|Tests weakened|Code run before this label change)$/m.exec(s)?.[1]).filter(Boolean);
-    expect(stepNames).toEqual(["The base branch's pr-kind.ts", "Fix or feature", "The base branch's test-weakened.ts", "Tests weakened", "Code run before this label change"]);
+    const stepNames = gate.steps.map((s) => /- name: (The base branch's pr-kind\.ts|Label, title and AI used|The base branch's test-weakened\.ts|Tests weakened|Code run before this label change)$/m.exec(s)?.[1]).filter(Boolean);
+    expect(stepNames).toEqual(["The base branch's pr-kind.ts", "Label, title and AI used", "The base branch's test-weakened.ts", "Tests weakened", "Code run before this label change"]);
     expect(guardStep).toContain("pr-kind.ts\" guard");
     // The guard reads other runs of this workflow, and is told which pull request is its own.
     expect(gate.lines.join("\n")).toMatch(/^ {6}actions: read$/m);
@@ -422,9 +422,9 @@ describe("the pull-request gate", () => {
       for (const action of ["labeled", "unlabeled"]) {
         const ran = gate.steps.filter((s) => stepRuns(s, mode, action));
         // Only the checkout and Node it needs, and the check itself.
-        expect(ran.some((s) => s.includes("name: Fix or feature")), `${mode} ${action}`).toBe(true);
+        expect(ran.some((s) => s.includes("name: Label, title and AI used")), `${mode} ${action}`).toBe(true);
         // (The trace upload is `failure()` only, and with `if-no-files-found: ignore` is a no-op after a failed label check.)
-        for (const s of ran) expect(/- name: (The base branch's pr-kind\.ts|Fix or feature|The base branch's test-weakened\.ts|Tests weakened|Code run before this label change)$|actions\/checkout@|actions\/setup-node@|actions\/upload-artifact@/m.test(s), `${mode} ${action}: ${s}`).toBe(true);
+        for (const s of ran) expect(/- name: (The base branch's pr-kind\.ts|Label, title and AI used|The base branch's test-weakened\.ts|Tests weakened|Code run before this label change)$|actions\/checkout@|actions\/setup-node@|actions\/upload-artifact@/m.test(s), `${mode} ${action}: ${s}`).toBe(true);
         // The guard runs after the label check, so a label mistake is reported first, and only on label events.
         expect(ran.some((s) => s.includes("name: Code run before this label change")), `${mode} ${action}`).toBe(true);
         expect(stepRuns(guardStep, mode, "synchronize")).toBe(false);
@@ -460,7 +460,7 @@ describe("the pull-request gate", () => {
 
   describe("the label check and the guard run the base branch's pr-kind.ts, never the pull request's", () => {
     const baseStep = gate.steps.find((s) => s.includes("id: kind-script")) ?? "";
-    const kindStep = gate.steps.find((s) => /- name: Fix or feature$/m.test(s)) ?? "";
+    const kindStep = gate.steps.find((s) => /- name: Label, title and AI used$/m.test(s)) ?? "";
     const guardStep = gate.steps.find((s) => s.includes("name: Code run before this label change")) ?? "";
     const BASE = "b".repeat(40);
     /** A step's real script with stub `gh`, `node` and `git`: gh answers from `answers`, node and git print what they were given. */
@@ -541,7 +541,7 @@ describe("the pull-request gate", () => {
       return evaluate(condition.replace("failure() && ", "").replace(" && steps.plan.outputs.checks == 'true'", ""), verifyRun(mode)) === true;
     };
     // The fix-or-feature check (O.12) runs in both modes, with its own checkout and Node on GitHub's runners.
-    const kindStep = (s: string) => s.includes("name: Fix or feature") || s.includes("id: kind-script") || s.includes("name: Tests weakened") || s.includes("id: weakened-script");
+    const kindStep = (s: string) => s.includes("name: Label, title and AI used") || s.includes("id: kind-script") || s.includes("name: Tests weakened") || s.includes("id: weakened-script");
     const kindHosted = (s: string) => (s.includes("actions/checkout@") && !s.includes("fetch-depth")) || s.includes("actions/setup-node@");
     expect(gate.steps).not.toHaveLength(0);
     for (const step of gate.steps) {
@@ -1675,9 +1675,9 @@ describe("a merge to main reuses its pull request's result", () => {
   const pull = { number: 7, merge_commit_sha: SHA, merged_at: "2026-11-30T00:00:00Z", base: { ref: "main" }, head: { sha: HEAD, ref: "feature" } };
   const run = { id: 11, path: ".github/workflows/pull-request.yml", conclusion: "success", head_sha: HEAD, head_branch: "feature", display_title: "PR #7 · A change" };
   /** A run's jobs as the API lists them: a code run on GitHub's runners, one on the local runner, and a label change's. */
-  const codeJobs = [{ name: "What changed", conclusion: "success" }, { name: "Verify / check", conclusion: "success" }, { name: "PR gate", conclusion: "success", steps: [{ name: "Fix or feature", conclusion: "success" }, { name: "Decide what to run", conclusion: "skipped" }] }];
-  const localJobs = [{ name: "What changed", conclusion: "skipped" }, { name: "PR gate", conclusion: "success", steps: [{ name: "Fix or feature", conclusion: "success" }, { name: "Decide what to run", conclusion: "success" }] }];
-  const labelJobs = [{ name: "What changed", conclusion: "skipped" }, { name: "Verify", conclusion: "skipped" }, { name: "PR gate", conclusion: "success", steps: [{ name: "Fix or feature", conclusion: "success" }, { name: "Code run before this label change", conclusion: "success" }, { name: "Decide what to run", conclusion: "skipped" }] }];
+  const codeJobs = [{ name: "What changed", conclusion: "success" }, { name: "Verify / check", conclusion: "success" }, { name: "PR gate", conclusion: "success", steps: [{ name: "Label, title and AI used", conclusion: "success" }, { name: "Decide what to run", conclusion: "skipped" }] }];
+  const localJobs = [{ name: "What changed", conclusion: "skipped" }, { name: "PR gate", conclusion: "success", steps: [{ name: "Label, title and AI used", conclusion: "success" }, { name: "Decide what to run", conclusion: "success" }] }];
+  const labelJobs = [{ name: "What changed", conclusion: "skipped" }, { name: "Verify", conclusion: "skipped" }, { name: "PR gate", conclusion: "success", steps: [{ name: "Label, title and AI used", conclusion: "success" }, { name: "Code run before this label change", conclusion: "success" }, { name: "Decide what to run", conclusion: "skipped" }] }];
   /** `jobs` by run id; a run with no entry has `codeJobs`, and "error" is an API error. */
   type World = { pulls?: object[] | "error"; trees?: Record<string, string | null>; runs?: object[] | "error"; jobs?: Record<number, object[] | "error"> };
   /** The action's real script, against a stub `gh` that answers the three API calls from files (a missing file is an API error). */
@@ -1877,7 +1877,7 @@ describe("the test review workflow (V.10)", () => {
   const code = text.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
   const review = jobs(text);
   const label = ALL_YML["test-review-label.yml"];
-  const nameOf = (yml: string) => /^name: (.+)$/m.exec(yml)?.[1];
+  const nameOf = (yml: string) => /^name: "?(.+?)"?$/m.exec(yml)?.[1];
   const woken = (run: Record<string, unknown>) => ({ github: { run_id: 5, event: { workflow_run: { event: "pull_request", conclusion: "success", head_branch: "topic", head_repository: { id: 3 }, ...run } } } });
 
   it("wakes when the checks or the label workflow end, by the names those have", () => {
@@ -1913,11 +1913,12 @@ describe("the test review workflow (V.10)", () => {
     expect(code.match(/uses: (\S+)@/g)?.map((u) => u.slice(6, -1)).filter((u) => !/^actions\/(checkout|setup-node|upload-artifact|download-artifact)$/.test(u))).toEqual([]);
   });
 
-  it("puts no expression into a `run:`, and nothing the pull request wrote into anything but the concurrency group", () => {
+  it("puts no expression into a `run:`, and nothing the pull request wrote into anything but the run's title and the concurrency group", () => {
     const runs = Object.values({ ...review, asked: jobs(label).asked }).flatMap((job) => job.steps).filter((s) => /run:/.test(s)).map((s) => s.slice(s.search(/run:/)));
     expect(runs).toHaveLength(6);
     expect(runs.filter((r) => r.includes("${{"))).toEqual([]);
-    const [group, ...rest] = code.split("\n").filter((l) => /workflow_run\.(head_branch|display_title|head_commit|name)|head_repository|pull_request\.(title|body|head)/.test(l));
+    const [title, group, ...rest] = code.split("\n").filter((l) => /workflow_run\.(head_branch|display_title|head_commit|name)|head_repository|pull_request\.(title|body|head)/.test(l));
+    expect(title).toMatch(/^run-name: "/);
     expect(group).toMatch(/^ {2}group: /);
     expect(rest).toEqual([]);
   });
@@ -2034,5 +2035,25 @@ describe("the nightly mutation run (roadmap V.7)", () => {
     expect(run("success", "false")).toBe(false);
     expect(run("success", "true", "workflow_dispatch")).toBe(false);
     expect(run("failure", "", "schedule", true)).toBe(false);
+  });
+});
+
+describe("the names GitHub shows (CONTRIBUTING.md, \"Names\")", () => {
+  const nameOf = (text: string) => /^name: "?(.+?)"?$/m.exec(text)?.[1] ?? "";
+  const names = Object.fromEntries(Object.entries(ALL_YML).map(([file, text]) => [file, nameOf(text)]));
+
+  it("each workflow has its own, in the list CONTRIBUTING.md gives", () => {
+    const contributing = readFileSync(join(root, "..", "CONTRIBUTING.md"), "utf8");
+    expect(new Set(Object.values(names)).size).toBe(Object.keys(names).length);
+    for (const [file, name] of Object.entries(names)) expect(contributing, `CONTRIBUTING.md, "Names": add or update the row for ${file}`).toContain(`| ${name} | \`${file}\` |`);
+  });
+
+  it("the test review wakes on workflows that exist: GitHub matches them by name and says nothing when one is gone", () => {
+    const wakes = JSON.parse(/^ {4}workflows: (\[.+\])$/m.exec(ALL_YML["test-review.yml"])?.[1] ?? "[]") as string[];
+    expect(wakes).toEqual([names["pull-request.yml"], names["test-review-label.yml"]]);
+  });
+
+  it("no job's name holds a matrix value: a skipped job would show the expression", () => {
+    for (const [file, text] of Object.entries(ALL_YML)) expect(text, file).not.toMatch(/^ {4}name: .*\$\{\{ ?matrix/m);
   });
 });

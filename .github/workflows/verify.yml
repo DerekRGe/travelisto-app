@@ -81,7 +81,8 @@ jobs:
   worker-tests:
     # Two halves on two runners: with phase 4 the whole suite passed the ten-minute limit on one two-core runner and the
     # job was cancelled (2026-12-04). The limit stays at ten, so a half that grows past it fails and gets split again.
-    name: Worker tests (${{ matrix.half }} of 2)
+    # GitHub adds the half: "Worker tests (1)". An expression here would be shown as it is written when the job is skipped.
+    name: Worker tests
     # A pull request that changes only client-side files passes worker: false (decided 2026-12-04, to save Actions
     # minutes), so no runner starts for it. A run by hand always runs the suite; a push to main does unless its pull
     # request passed its checks on the same tree (deploy.yml).

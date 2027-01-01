@@ -70,7 +70,7 @@ run-name: "PR #${{ github.event.pull_request.number }} · ${{ github.event.pull_
 # together, so every one got a second run, which failed when it started before the first had finished. Nothing is lost for
 # a pull request opened with no label: its first run fails, and is re-run once the label is on (a label run would fail too,
 # since it needs a passed code run). The steps' conditions still name `labeled`, so adding it back would be safe.
-# On a label change only the "Fix or feature" step runs: `changes` and the install, build and test steps are skipped (the commit is
+# On a label change only the "Label, title and AI used" step runs: `changes` and the install, build and test steps are skipped (the commit is
 # the same tree, which the run for its head commit already checked), and `PR gate` still reports so the required check
 # is never missing. A label run checks no code, so its gate also fails unless the newest earlier run for the same head
 # commit that ran the checks has finished and passed (`Code run before this label change`; a green label run can never
@@ -155,6 +155,8 @@ jobs:
       pull-requests: read
       actions: read
     steps:
+      # Label, title and AI used (CONTRIBUTING.md): a title that is a plain sentence, a ticked box under "AI used", and a
+      # warning for a branch named another way. Title and body are read from the API each time: edit, then re-run the job.
       # Fix or feature (O.12, CONTRIBUTING.md): the pull request needs exactly one of the labels `fix` and `feature`, and
       # a feature that changes the app's screens or components must add a `useSwitch(` call there. It runs first so its
       # message is not hidden behind a failure below. The checkout and Node are for it (and, on the local runner, for
@@ -210,7 +212,7 @@ jobs:
           echo "The base's pr-kind.ts was fetched ($id)."
       # With no base copy, this is the pull request that brings the check in: its label is not checked (it would be judged
       # by its own new rule, CONTRIBUTING.md), with a notice saying so.
-      - name: Fix or feature
+      - name: Label, title and AI used
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

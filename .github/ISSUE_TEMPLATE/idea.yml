@@ -1,6 +1,6 @@
 # An idea for the app, filed by hand. The app's own "Send feedback" makes an issue with the same sections (app/worker/feedback-issue.ts):
 # Idea, Where, Reporter. This is about the app itself; a trip's own Ideas are made inside the trip.
-name: An idea for the app
+name: Idea from using the app
 description: Something you wish the app did, or did better.
 labels: ["enhancement"]
 body:

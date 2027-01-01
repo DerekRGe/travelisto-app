@@ -18,7 +18,7 @@
 #
 # app/scripts/test-review-models.ts does the work; its tests are app/scripts/test-review-models.test.ts.
 # app/scripts/smoke/workflow-gate.test.ts checks these rules.
-name: Test review models
+name: "Test review: model list"
 
 on:
   # 06:17 UTC on the 1st of each month.
@@ -95,7 +95,7 @@ jobs:
           retention-days: 1
 
   report:
-    name: Tell the issue
+    name: Update the tracking issue
     needs: [list]
     runs-on: ${{ fromJSON('{"hosted":["ubuntu-latest"],"local":["trip-ci-verify"]}')[vars.CI_RUNNER_MODE || 'hosted'] }}
     timeout-minutes: 5

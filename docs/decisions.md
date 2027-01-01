@@ -2,6 +2,11 @@
 
 Newest first. Add an entry whenever the maintainer decides something (`/record-decision`), and update every doc it affects in the same commit. Do not rewrite old entries; add a new one that replaces them and say which.
 
+## 2027-01-01 — One way to name branches, pull requests and workflows, and squash only
+
+- **The maintainer: every pull request is squashed into one commit on `main`.** Merge commits and squashes were mixed, so the history read two ways. Replaces, from 2026-12-11, merging with a merge commit. Accepted with it: the commits of each task are seen only on the pull request.
+- **The maintainer: branches, titles, the pull request template, review comments and workflow names follow one written rule, whoever or whatever does the work.** Each session had made up its own, and other people and other AI tools will work here. The rules are in `CONTRIBUTING.md` -> Names. The `PR gate` fails a title or a missing "AI used", which can be edited, and only warns about a branch, since renaming one closes its pull request.
+
 ## 2027-01-01 — Every file gets a second copy
 
 - **The maintainer: files are copied every day to a bucket of their own, and a deleted or replaced file's copy stays 30 days.** The daily backup held each trip's database and not its tickets, photos and published plans, and it was written to the same bucket as they are, so one mistake there would have taken both. The bucket is `<prefix>-files-copy`; how to put files back is in `docs/hosting/trip-database.md`.

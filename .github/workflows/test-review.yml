@@ -3,7 +3,7 @@
 # a day, by itself on an approver's own pull request (V.15; docs/decisions.md, 2026-12-30).
 #
 #   "Pull request checks" ends (a push, an open, a label taken off) ┐
-#   "Test review label" ends (a review label put on)                ┴▶ decide ─▶ review ─▶ finish
+#   "Test review: label" ends (a review label put on)               ┴▶ decide ─▶ review ─▶ finish
 #                                                                      always    an approver's label, or green checks on
 #                                                                                an approver's own pull request
 #
@@ -44,11 +44,14 @@
 # gets it once a maintainer approves its checks run. One into another branch gets none, and needs none.
 #
 # The secrets are GEMINI_API_KEY or COPILOT_GITHUB_TOKEN, whichever the provider needs. workflow-gate.test.ts checks these rules.
+# A `workflow_run` run is filed under the default branch, so its title is the only thing that says which pull request it is for:
+# the title of the run that woke it ("PR #12 · ..."). GitHub shows it as text; it reaches no script.
 name: Test review
+run-name: "Test review · ${{ github.event.workflow_run.display_title }}"
 
 on:
   workflow_run:
-    workflows: ["Pull request checks", "Test review label"]
+    workflows: ["Pull request checks", "Test review: label"]
     types: [completed]
 
 permissions:

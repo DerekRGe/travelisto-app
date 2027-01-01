@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { apply, formatRows, isPlanRefusal, applyActions, applyShaPinning, applyLabels, compare, compareActions, compareLabels, type Gh, type Live, loadActions, loadFiles, loadLabels, readActions } from "./github-settings";
+import { apply, formatRows, isPlanRefusal, applyActions, applyShaPinning, applyLabels, compare, applyRepository, compareActions, compareLabels, compareRepository, type Gh, type Live, loadActions, loadFiles, loadLabels, loadRepository, readActions } from "./github-settings";
 
 const want = loadFiles();
 /** What GitHub returns once the files are applied: the same rules plus fields of its own. */
@@ -11,7 +11,7 @@ const applied = (): Live => ({
   ruleset: {
     ...structuredClone(want.ruleset),
     id: 7,
-    rules: want.ruleset.rules.map((r) => (r.type === "pull_request" ? { ...r, parameters: { ...r.parameters, allowed_merge_methods: ["merge", "squash", "rebase"] } } : r.type === "required_status_checks" ? { ...r, parameters: { ...r.parameters, do_not_enforce_on_create: false } } : r)),
+    rules: want.ruleset.rules.map((r) => (r.type === "pull_request" ? { ...r, parameters: { ...r.parameters, require_extra_approval_for_unattributed_changes: true } } : r.type === "required_status_checks" ? { ...r, parameters: { ...r.parameters, do_not_enforce_on_create: false } } : r)),
   },
   effectiveRules: want.ruleset.rules,
   environment: { can_admins_bypass: false, deployment_branch_policy: { protected_branches: false, custom_branch_policies: true }, protection_rules: [{ type: "branch_policy" }, { type: "required_reviewers", reviewers: [{ type: "User", reviewer: { login: "REPO-OWNER" } }] }] },
@@ -44,6 +44,7 @@ describe("the settings check", () => {
     ["a bypass actor", (l: Live) => { l.ruleset!.bypass_actors = [{ actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "always" }]; }, "bypass actors (none)"],
     ["enforcement off", (l: Live) => { l.ruleset!.enforcement = "disabled"; }, "ruleset enforcement"],
     ["thread resolution off", (l: Live) => { for (const r of l.ruleset!.rules) if (r.type === "pull_request") r.parameters!.required_review_thread_resolution = false; }, "rule pull_request"],
+    ["merge commits allowed", (l: Live) => { for (const r of l.ruleset!.rules) if (r.type === "pull_request") r.parameters!.allowed_merge_methods = ["merge", "squash"]; }, "rule pull_request"],
     ["a different required check", (l: Live) => { for (const r of l.ruleset!.rules) if (r.type === "required_status_checks") r.parameters!.required_status_checks = [{ context: "Verify", integration_id: 15368 }]; }, "rule required_status_checks"],
     ["an extra required check", (l: Live) => { for (const r of l.ruleset!.rules) if (r.type === "required_status_checks") r.parameters!.required_status_checks = [{ context: "PR gate", integration_id: 15368 }, { context: "x", integration_id: 1 }]; }, "rule required_status_checks"],
     ["an extra rule type", (l: Live) => { l.ruleset!.rules.push({ type: "required_linear_history" }); }, "rule types"],
@@ -238,6 +239,26 @@ describe("actions must be pinned to a full commit SHA (H.14a)", () => {
     const on = github({ enabled: true, allowed_actions: "all", sha_pinning_required: true });
     expect(applyShaPinning(on.run, "o/r", actions)).toEqual([]);
     expect(on.puts).toEqual([]);
+  });
+});
+
+describe("a pull request is squashed, with its title as the commit's (2027-01-01)", () => {
+  const wanted = loadRepository();
+  it("declares squash only, in this file and in the ruleset", () => {
+    expect(wanted).toMatchObject({ allow_squash_merge: true, allow_merge_commit: false, allow_rebase_merge: false, squash_merge_commit_title: "PR_TITLE" });
+    expect(want.ruleset.rules.find((r) => r.type === "pull_request")?.parameters?.allowed_merge_methods).toEqual(["squash"]);
+  });
+  it("names the setting that differs, sends only these settings, and nothing when they are live", () => {
+    const sent: unknown[] = [];
+    const github = (live: object): Gh => (args, body) => {
+      if (args[1] === "-X") sent.push([args[2], args[3], body]);
+      return JSON.stringify(live);
+    };
+    expect(compareRepository(wanted, { ...wanted, allow_merge_commit: true }).filter((r) => !r.ok).map((r) => r.setting)).toEqual(["repository allow_merge_commit"]);
+    expect(applyRepository(github({ ...wanted, private: false }), "o/r", wanted)).toEqual([]);
+    expect(sent).toEqual([]);
+    expect(applyRepository(github({ ...wanted, allow_merge_commit: true }), "o/r", wanted)).toHaveLength(1);
+    expect(sent).toEqual([["PATCH", "repos/o/r", wanted]]);
   });
 });
 
