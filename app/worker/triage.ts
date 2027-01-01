@@ -96,11 +96,7 @@ export const triageStatusRead = (env: Env, db: D1Database): Read<Omit<TriageStat
       files_enabled: hasFiles(env),
     };
   },
-  // A real fault, never read as "no lock, never synced" (as `getMeta`).
-  failed: (e) => {
-    log.error("db.read_failed", e, { part: "meta" });
-    throw e;
-  },
+  // No `failed`: a real fault is never read as "no lock, never synced" (as `getMeta`), so the request fails and is logged as `api.error`.
 });
 
 /** The routine's host, for the outbound log line (never the URL: it names the routine). */

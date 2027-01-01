@@ -12,7 +12,7 @@
  * Only a row that is still `suggested` is served before a publish: an option someone has since turned down, or moved on to another
  * status in Edit plan, reaches people the way every plan edit does, with the next publish. No other unpublished edit is served.
  */
-import { type Read } from "../reads";
+import { emptyOn, type Read } from "../reads";
 import { type ExploreAdded, type ExploreAddedItem, isExploreAddedKind } from "../../src/shared/explore-added";
 import { ITEM_SCHEMA } from "./collections";
 
@@ -62,8 +62,8 @@ export const exploreAddedRead = (db: D1Database): Read<{ explore_added: ExploreA
   // the old list with the new time, and an open page would not know to read the plan again.
   stmts: [db.prepare(LINES), db.prepare("SELECT published_at FROM plan_versions ORDER BY version DESC LIMIT 1")],
   out: ([lines, version]) => ({ explore_added: addedIn(lines as unknown as Line[]), plan_published_at: (version[0]?.published_at as string | undefined) ?? null }),
-  // Quiet: it fails ahead of migration 0099.
-  failed: () => ({ explore_added: [] }),
+  // No publish time here: /api/state then gives the one it reads with the lists that must be there.
+  failed: emptyOn("explore_added", { explore_added: [] }),
 });
 
 function addedIn(lines: Line[]): ExploreAdded[] {
