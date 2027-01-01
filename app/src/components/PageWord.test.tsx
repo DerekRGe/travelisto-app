@@ -5,13 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NAV } from "@/app/nav";
 import { PAGE_WORD_KEYS, PageWordsSchema } from "@/shared/page-words";
 import { installFixtureSettings } from "@/test/trip-settings";
+import type { ContentMock, ContentResult } from "@/test/typed-mocks";
 import { FeatureScaffold } from "./FeatureScaffold";
 import { PageHeader } from "./PageHeader";
 import { PageWord } from "./PageWord";
 
 const on = vi.hoisted(() => ({ value: true }));
 vi.mock("@/lib/switches", () => ({ useSwitch: (name: string) => (name === "page-words" ? on.value : false) }));
-vi.mock("@/lib/content", async (orig) => ({ ...(await orig<typeof import("@/lib/content")>()), useContent: () => ({}) }));
+vi.mock("@/lib/content", async (orig) => ({ ...(await orig<typeof import("@/lib/content")>()), useContent: () => ({ status: "loading", reload: () => {} } satisfies ContentResult) } satisfies ContentMock));
 
 const script = { lang: "ja", driverPhrase: "x", pageWords: { hotels: "宿", "home-after": "ただいま" } };
 beforeEach(() => {
