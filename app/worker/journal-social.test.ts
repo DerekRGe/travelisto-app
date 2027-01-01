@@ -188,7 +188,7 @@ describe("translations", () => {
   it("short words it can't place use the writer's language as the guess", async () => {
     await write("post-0202", { body: "¡Wow!", lang: "es-MX" });
     expect((await feed()).posts[0].lang).toBe("es-MX");
-    await write("post-0203", { body: "Mutianyu 慕田峪", lang: "es-MX" });
+    await write("post-0203", { body: "Stone wall 石墙", lang: "es-MX" });
     const p = (await feed()).posts.find((x: { id: string }) => x.id === "post-0203");
     expect(p.lang).toBe("es-MX");
     expect(Object.keys(p.translated)).toEqual(["en"]);

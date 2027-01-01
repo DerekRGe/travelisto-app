@@ -12,7 +12,7 @@ export function safeDecode(value: string): string | null {
   }
 }
 
-/** An id from a `#fragment` ("#pl-houhai" -> "pl-houhai"). A malformed fragment counts as no fragment (""). */
+/** An id from a `#fragment` ("#pl-lakeside" -> "pl-lakeside"). A malformed fragment counts as no fragment (""). */
 export function hashId(hash: string): string {
   return safeDecode(hash.replace(/^#/, "")) ?? "";
 }

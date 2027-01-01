@@ -16,7 +16,7 @@ describe("safeDecode", () => {
 
 describe("hashId", () => {
   it("strips the # and decodes", () => {
-    expect(hashId("#pl-houhai")).toBe("pl-houhai");
+    expect(hashId("#pl-lakeside")).toBe("pl-lakeside");
     expect(hashId("#a%20b")).toBe("a b");
     expect(hashId("")).toBe("");
     expect(hashId("#")).toBe("");

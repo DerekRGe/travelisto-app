@@ -11,7 +11,7 @@ describe("optional stops", () => {
   it("drops the word and keeps the rest of the note", () => {
     expect(withoutOptionalMark("Optional: Pop Mart POP BAKERY")).toBe("Pop Mart POP BAKERY");
     expect(withoutOptionalMark("The Roof 恒基 (optional)")).toBe("The Roof 恒基");
-    expect(withoutOptionalMark("Xintiandi lanes (optional, wander)")).toBe("Xintiandi lanes (wander)");
+    expect(withoutOptionalMark("Old Town lanes (optional, wander)")).toBe("Old Town lanes (wander)");
     expect(withoutOptionalMark("Lunch (booked)")).toBe("Lunch (booked)");
   });
 

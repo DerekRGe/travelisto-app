@@ -121,7 +121,7 @@ function CityHub({ slug }: { slug: string }) {
     setTimeout(() => mapRef.current?.scrollIntoView({ block: "center", behavior: scrollBehavior() }), 60);
   };
 
-  // Arriving from a link to one of this city's pins (/destinations/northgate#pl-houhai, a stop's "Full details"):
+  // Arriving from a link to one of this city's pins (/destinations/northgate#pl-lakeside, a stop's "Full details"):
   // select it on the map; desktop keeps the sticky map in view and scrolls to the row, phones open the map.
   const { hash } = useLocation();
   const hashId = readHashId(hash);
