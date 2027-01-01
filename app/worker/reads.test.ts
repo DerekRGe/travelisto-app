@@ -50,6 +50,8 @@ describe("readTogether", () => {
 });
 
 describe("the routes that read together", () => {
+  /** The parts the log says were served empty. */
+  const degraded = async () => (await h.db.prepare("SELECT fields FROM log_lines WHERE event='db.read_degraded'").all<{ fields: string }>()).results.map((l) => JSON.parse(l.fields).part as string);
   const without = async (table: string, run: () => Promise<void>) => {
     await h.tripDb.prepare(`ALTER TABLE ${table} RENAME TO ${table}_away`).run();
     try {
@@ -67,11 +69,11 @@ describe("the routes that read together", () => {
       expect(r.json.item_owners).toEqual([]);
       expect(r.json.votes).toHaveLength(1);
     });
-    const lines = await h.db.prepare("SELECT fields FROM log_lines WHERE event='db.read_degraded'").all<{ fields: string }>();
-    expect(lines.results.map((l) => JSON.parse(l.fields).part)).toEqual(["item_owners"]);
+    expect(await degraded()).toEqual(["item_owners"]);
   });
 
-  it("/api/state reads bookings, closed bookings and refunds in one batch even when another table breaks the first", async () => {
+  /** The SQL of every call one /api/state sends to the trip's database, with a table away. */
+  const batchesWithout = async (table: string): Promise<string[][]> => {
     const batches: string[][] = [];
     const ns = h.env.TRIP_DB;
     h.env.TRIP_DB = {
@@ -86,14 +88,45 @@ describe("the routes that read together", () => {
         }),
     } as never;
     try {
-      await without("item_owners", async () => expect((await h.call("GET", "/api/state", undefined, ALEX)).status).toBe(200));
+      await without(table, async () => expect((await h.call("GET", "/api/state", undefined, ALEX)).status).toBe(200));
     } finally {
       h.env.TRIP_DB = ns;
     }
-    const together = batches.filter((b) => b.some((sql) => sql.includes("FROM booking_reports WHERE status='active'")));
+    return batches;
+  };
+
+  it("/api/state reads bookings, closed bookings, refunds and the assistant's status in one batch even when another table breaks the first", async () => {
+    const together = (await batchesWithout("item_owners")).filter((b) => b.some((sql) => sql.includes("FROM booking_reports WHERE status='active'")));
     expect(together).toHaveLength(2); // the whole answer, then the parts that must be there
-    for (const b of together) for (const part of ["status<>'active'", "FROM booking_refunds", "FROM expenses"]) expect(b.some((sql) => sql.includes(part)), part).toBe(true);
+    for (const b of together) for (const part of ["status<>'active'", "FROM booking_refunds", "FROM expenses", "FROM meta WHERE key IN"]) expect(b.some((sql) => sql.includes(part)), part).toBe(true);
     expect(together[1].some((sql) => sql.includes("item_owners"))).toBe(false);
+  });
+
+  it("/api/state reads the hand-added options with the publish time beside them, even when another table breaks the first batch", async () => {
+    const lists = (await batchesWithout("item_owners")).filter((b) => b.some((sql) => sql.includes("AS details_unpublished")));
+    expect(lists).toHaveLength(2); // the whole answer, then this part by itself
+    expect(lists[1]).toHaveLength(2);
+    expect(lists[1][1]).toContain("FROM plan_versions");
+  });
+
+  it.each([
+    ["plan_changes", "explore_added", "explore_added"],
+    ["proposal_outcomes", "proposals", "proposals"],
+  ])("/api/state without %s empties %s, says so in the log, and still gives the publish time", async (table, field, part) => {
+    const publishedAt = "2027-01-01T00:00:00.000Z";
+    await h.tripDb.prepare("INSERT INTO plan_versions (version,published_at,published_by_id,files) VALUES (1,?,'seed-alex','{}')").bind(publishedAt).run();
+    await without(table, async () => {
+      const r = await h.call("GET", "/api/state", undefined, ALEX);
+      expect(r.status, r.text).toBe(200);
+      expect(r.json[field]).toEqual([]);
+      expect(r.json.plan_published_at).toBe(publishedAt);
+    });
+    expect(await degraded()).toContain(part);
+  });
+
+  it("/api/state fails when the assistant's status cannot be read: never 'no run, never synced'", async () => {
+    for (let tries = 0; tries < 2; tries++) h.failD1(/FROM meta WHERE key IN/);
+    expect((await h.call("GET", "/api/state", undefined, ALEX)).status).toBe(500);
   });
 
   it("/api/state never carries the text of a forwarded email", async () => {
@@ -129,5 +162,6 @@ describe("the routes that read together", () => {
       expect(r.json).toMatchObject({ name: "Alex", lang: null });
       expect(r.json.group_rules).toBeDefined();
     });
+    expect(await degraded()).toEqual(["user_prefs"]);
   });
 });

@@ -66,7 +66,7 @@ export const REJECT_REASONS = [
 ] as const;
 
 /** Reads that fall back to an empty answer instead of failing the request. */
-const READ_PARTS = ["spend_prompts", "prep", "presence", "stop_orders", "stop_outcomes", "stop_edits", "photo_requests", "photo_uploads", "item_owners", "journal_social", "weather", "fx_rates", "triage_stop_orders", "r2_queue", "meta", "catalog", "trips", "availability", "switches"] as const;
+const READ_PARTS = ["spend_prompts", "prep", "presence", "stop_orders", "stop_outcomes", "stop_edits", "photo_requests", "photo_uploads", "item_owners", "journal_social", "weather", "fx_rates", "triage_stop_orders", "r2_queue", "meta", "catalog", "trips", "availability", "switches", "explore_added", "proposals", "user_prefs", "user_seen"] as const;
 /** Writes whose failure is reported but doesn't fail the request (or the cron step). */
 const WRITE_PARTS = ["trip_life", "request_counts", "fx_rates", "fx_backfill", "write_receipt", "change_event", "triage_dirty", "event_purge", "push_bookkeeping", "notify_queue", "journal_translation", "log_retention", "run_writes", "profile_passport", "discover_tried", "timer_jobs"] as const;
 /** The cron steps, one per job the 5-minute tick runs (worker/index.ts). */

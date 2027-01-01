@@ -15,7 +15,7 @@ import { ownerRead } from "./owners";
 import { partyRead } from "./booking-parties";
 import { exploreAddedRead } from "./plan/explore-added";
 import { photoUploadRead } from "./plan/photo-uploads";
-import { type Read, readTogether } from "./reads";
+import { emptyOn, type Read, readTogether } from "./reads";
 import { stopOrderRead, stopOutcomeRead } from "./stops";
 import { stopEditRead } from "./stop-edits";
 import { availabilityRead } from "./availability";
@@ -44,8 +44,8 @@ export function registerStateRoutes(app: App) {
     // The trip's database in one call, the shared one beside it: none of these waits for another.
     const [{ pref, welcome, rules }, onAccount, switches] = await Promise.all([
       readTogether(db, {
-        pref: { stmts: [db.prepare("SELECT lang FROM user_prefs WHERE user_id=?").bind(userId)], out: ([[row]]) => (row?.lang as Lang | undefined) ?? null, failed: () => null } satisfies Read<Lang | null>,
-        welcome: { stmts: [db.prepare("SELECT 1 AS n FROM user_seen WHERE user_id=? AND what='family-welcome'").bind(userId)], out: ([rows]) => rows.length > 0, failed: () => false } satisfies Read<boolean>,
+        pref: { stmts: [db.prepare("SELECT lang FROM user_prefs WHERE user_id=?").bind(userId)], out: ([[row]]) => (row?.lang as Lang | undefined) ?? null, failed: emptyOn("user_prefs", null) } satisfies Read<Lang | null>,
+        welcome: { stmts: [db.prepare("SELECT 1 AS n FROM user_seen WHERE user_id=? AND what='family-welcome'").bind(userId)], out: ([rows]) => rows.length > 0, failed: emptyOn("user_seen", false) } satisfies Read<boolean>,
         rules: groupRulesRead(db),
       }),
       accountLang(c.env, userId).catch(() => null),
@@ -112,7 +112,7 @@ export function registerStateRoutes(app: App) {
         attachments: rows(ATTACHMENT_COLS + " ORDER BY created_at DESC"),
         // When the current plan version was published: an open page with an older copy reads the plan again (src/lib/content.ts). Used only when `added` cannot be read.
         published: rows("SELECT published_at FROM plan_versions ORDER BY version DESC LIMIT 1"),
-        proposals: { ...proposalRecordsRead(db), failed: () => [] }, // fails soft ahead of migration 0034
+        proposals: { ...proposalRecordsRead(db), failed: emptyOn("proposals", []) },
         triage: triageStatusRead(c.env, db),
         fx_latest: latestFxRead(db),
         prep: prepRead(db, userId),
