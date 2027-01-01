@@ -275,7 +275,8 @@ export function StopChangeMenu({ view: v, date, className, noSkip = false, row }
     const m = v.member;
     const own: RowMenuItem[] = [
       ...(canSkip ? [skip] : []),
-      ...(canUndoSkip ? [{ id: "undo-skip", label: t.itinerary.inPlace.undoDidntGo, onSelect: () => undoDidntGo(markKey!) }] : []),
+      // Its own mark and nothing else: a place inside a block is never swapped for somewhere else (`useDidntGo`).
+      ...(canUndoSkip ? [{ id: "undo-skip", label: t.itinerary.inPlace.undoDidntGo, onSelect: () => void people.setStopOutcome(markKey!, null, { toast: t.people.done.undecided }).catch(() => {}) }] : []),
       ...(can ? [{ id: "out", label: t.itinerary.blocks.removeName(v.name), onSelect: () => member(date, m.blockKey, m.itemId, "out") }] : []),
     ];
     if (!own.length) return words ?? null;

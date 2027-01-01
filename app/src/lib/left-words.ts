@@ -65,9 +65,10 @@ export function roadState(who: Who): { state: StateKind; words: string } {
  * A booking's dates once the trip has started: the day it opens while that is still ahead, and the day it is for. A book-by date is left
  * out, since one that has gone helps nobody. A short row says the first there is (`roadDate`).
  */
-export function roadDates(act: Pick<LeftRow, "act" | "date" | "forDate" | "itsDay">): { when?: string; forWhat?: string } {
+export function roadDates(act: Pick<LeftRow, "act" | "date" | "forDate" | "itsDay" | "opensOn">): { when?: string; forWhat?: string } {
   const forWhat = forWords(ownDay(act));
-  return act.act === "opens" ? { when: actWords(act.act, act.date), ...(forWhat ? { forWhat } : {}) } : { ...(forWhat ? { forWhat } : {}) };
+  const opens = act.act === "opens" ? act.date : act.opensOn;
+  return { ...(opens ? { when: actWords("opens", opens) } : {}), ...(forWhat ? { forWhat } : {}) };
 }
 export const roadDate = (act: Parameters<typeof roadDates>[0]): string | undefined => {
   const d = roadDates(act);
