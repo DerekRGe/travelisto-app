@@ -18,19 +18,9 @@ import { usePeople } from "@/lib/people";
 import { stopEditWrite } from "@/lib/stop-edit-writes";
 import { track } from "@/lib/track";
 import { dayBlocksOf } from "@/shared/blocks";
-import type { Experience } from "@/shared/schema";
-import { type AddedStopKind, addedStopKey, newStopEditId } from "@/shared/stop-edits";
+import { addedStopKey, newStopEditId } from "@/shared/stop-edits";
 import { useState } from "react";
-import { recommendedFor, RetimeStop, type TimedStop, useAddShop } from "@/components/itinerary/StopEdits";
-
-/** What kind of stop a researched item makes (as the Day page's Add a stop does). */
-export function stopKindOf(item: Pick<IndexedItem, "kind" | "item">): AddedStopKind {
-  if (item.kind === "restaurant") return "meal";
-  if (item.kind === "shop") return "shopping";
-  if (item.kind === "experience") return (item.item as Experience).kind === "sight" ? "sight" : "activity";
-  if (item.kind === "place" || item.kind === "destination") return "sight";
-  return "free";
-}
+import { recommendedFor, RetimeStop, stopKindOf, type TimedStop, useAddShop } from "@/components/itinerary/StopEdits";
 
 export function AddToDay({ item, date, className }: { item: IndexedItem; date: string; className?: string }) {
   const people = usePeople();

@@ -177,6 +177,8 @@ export function EditedLine({ view: v, className }: { view: StopView; className?:
 /** The words for one change, as EditedLine shows it. */
 function lastText(last: NonNullable<ReturnType<typeof lastChange>>, p: NonNullable<StopView["plan"]>, today: string): string {
   const who = last.edit.set_by;
+  // A new kind or address under the name it was added with is not a new name.
+  const sameName = !!p.added && last.edit.title === p.added.title && (last.edit.title_local || "") === (p.added.title_local ?? "");
   return last.action === "drop"
       ? e().droppedBy(who)
       : last.action === "add"
@@ -189,7 +191,7 @@ function lastText(last: NonNullable<ReturnType<typeof lastChange>>, p: NonNullab
             ? last.edit.optional
               ? e().optionalBy(who)
               : e().notOptionalBy(who)
-            : last.action === "rename"
+            : last.action === "rename" && !sameName
               ? e().renamedBy(who)
               : e().changedBy(who);
 }
@@ -591,8 +593,16 @@ function TimeDialog({ stop, onClose, onSave }: { stop: TimedStop; onClose: () =>
 
 const HHMM = /^\d{2}:\d{2}$/;
 
-/** What kind of stop a catalogue item makes. */
-export const KIND_OF: Record<string, AddedStopKind> = { restaurant: "meal", experience: "activity", shop: "shopping", shopping: "shopping", place: "sight", destination: "sight", hotel: "free", transport: "free" };
+/** What kind of stop an item of our list makes. */
+export function stopKindOf({ kind, item }: Pick<IndexedItem, "kind" | "item">): AddedStopKind {
+  if (kind === "restaurant") return "meal";
+  if (kind === "shop") return "shopping";
+  if (kind === "hotel") return "hotel";
+  if (kind === "place" || kind === "destination") return "sight";
+  if (kind !== "experience") return "free";
+  const what = (item as { kind?: string }).kind;
+  return what === "sight" || what === "show" ? what : "activity";
+}
 
 /** Under a day's stops: why a later day's changes go to the group rather than straight in, or that past days are locked. Nothing for a day that can be changed. */
 export function DayEditNote({ date, className }: { date: string; className?: string }) {

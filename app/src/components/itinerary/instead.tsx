@@ -9,12 +9,13 @@ import { fmtDistance } from "@/components/collab/ItemPicker";
 import { Dialog } from "@/components/Dialog";
 import { t } from "@/i18n";
 import { useCanEditDay } from "@/lib/day-plan";
-import { useItemIndex } from "@/lib/items";
+import { type IndexedItem, useItemIndex } from "@/lib/items";
 import { usePeople } from "@/lib/people";
 import { distanceKm } from "@/shared/blocks";
-import { addedStopKey, keyDate } from "@/shared/stop-edits";
+import { type AddedStopKind, addedStopKey, keyDate } from "@/shared/stop-edits";
 import { hhmm, idsOf, isAddedKind, made, useDayChange, useDayInPlace } from "./DayInPlace";
-import { KIND_OF } from "./StopEdits";
+import { KindPicker } from "./KindPicker";
+import { stopKindOf } from "./StopEdits";
 import type { StopView } from "./Timeline";
 
 const w = () => t.itinerary.inPlace;
@@ -99,6 +100,8 @@ function InsteadDialog({ stop, date, onNo, onClose }: { stop: MissedStop; date: 
   const id = useId();
   const [where, setWhere] = useState(false);
   const [name, setName] = useState("");
+  // Most often the same sort of place; a word typed can be anything, so it is asked beside the name.
+  const [kind, setKind] = useState<AddedStopKind>(isAddedKind(stop.kind) ? stop.kind : "free");
   const near = useMemo(() => {
     const here = stop.ref ? index.get(stop.ref) : undefined;
     if (here?.lat == null || here.lng == null) return [];
@@ -111,15 +114,14 @@ function InsteadDialog({ stop, date, onNo, onClose }: { stop: MissedStop; date: 
       .slice(0, NEAR_ROWS);
   }, [index, stop.ref, stop.kind]);
 
-  const went = (title: string, item?: { id: string; name_local?: string; kind: string }) => {
+  const went = (title: string, item?: IndexedItem) => {
     const time = hhmm(stop.time);
     const end = hhmm(stop.end);
-    const kind = item ? KIND_OF[item.kind] : isAddedKind(stop.kind) ? stop.kind : "free";
     const add = made({
       date,
       action: "add",
       title: title.slice(0, 120),
-      kind,
+      kind: item ? stopKindOf(item) : kind,
       ...(item ? { item_id: item.id, ...(item.name_local ? { title_local: item.name_local.slice(0, 60) } : {}) } : {}),
       ...(time ? { time, ...(end > time ? { end_time: end } : {}) } : {}),
       ...(stop.group ? { stop_group: stop.group, stop_group_ids: stop.group_ids } : {}),
@@ -177,6 +179,11 @@ function InsteadDialog({ stop, date, onNo, onClose }: { stop: MissedStop; date: 
           {/* biome-ignore lint/a11y/noAutofocus: opened by "We went somewhere else", which asks for exactly this */}
           <input className="field mt-1.5 min-h-11" value={name} maxLength={120} autoFocus autoComplete="off" onChange={(x) => setName(x.target.value)} />
         </label>
+        {name.trim() && (
+          <div className="mt-4">
+            <KindPicker value={kind} onChange={setKind} />
+          </div>
+        )}
         {near.length > 0 && !name.trim() && (
           <>
             <p className="mt-4 text-sm text-ink-2">{w().insteadNear}</p>

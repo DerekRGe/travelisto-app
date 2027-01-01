@@ -50,8 +50,8 @@ import { cityName, useCities, type IndexedItem } from "@/lib/items";
 import { usePeople } from "@/lib/people";
 import type { Day, TransportLeg } from "@/shared/schema";
 import type { StopOutcomeState } from "@/shared/stops";
-import type { PlannedStop } from "@/shared/stop-edits";
-import { stopIcon } from "./helpers";
+import { ownStopId, type PlannedStop } from "@/shared/stop-edits";
+import { addedKindIcon, stopIcon } from "./helpers";
 import { CJK_COMPAT, CJK_IDEOGRAPHS, CJK_SYMBOLS, cjk } from "@/lib/cjk";
 import { BlockCard } from "./BlockCard";
 import { type BlockInfo, timeRange } from "./blockView";
@@ -153,12 +153,12 @@ const KIND_TONE: Record<NonNullable<Stop["kind"]>, Tone> = {
 export const stopTone = (k?: Stop["kind"]): Tone => (k && KIND_TONE[k]) || "sand";
 
 /** The stop's icon: a travel stop shows how we travel (plane, train, metro, car) from its leg or place; else its kind. */
-function iconFor(v: StopView) {
+export function iconFor(v: StopView) {
   const it = v.ref?.item as { kind?: string } | undefined;
   if (v.ref?.kind === "transport" && it?.kind) return LEG_ICON[it.kind as TransportLeg["kind"]] ?? stopIcon(v.stop.kind);
   if (v.ref?.kind === "place" && it?.kind === "airport") return Plane;
   if (v.ref?.kind === "place" && it?.kind === "station") return TrainFront;
-  return stopIcon(v.stop.kind);
+  return v.stop.kind === "free" && ownStopId(v.key) ? addedKindIcon("free") : stopIcon(v.stop.kind);
 }
 
 /**
@@ -752,7 +752,8 @@ export function StopSheet({
   const item = ref?.item as (IndexedItem["item"] & { address_local?: string; notes?: string; summary?: string }) | undefined;
   const address = item?.address_local;
   const target = { name_en: ref?.name_en ?? v.name, name_local: ref?.name_local, address_local: address, lat: ref?.lat, lng: ref?.lng };
-  const kind = v.stop.kind && (t.itinerary.day.stopKinds[v.stop.kind] ?? v.stop.kind);
+  const own = v.block ? undefined : ownStopId(v.key);
+  const kind = v.stop.kind === "free" && own ? t.itinerary.edits.kinds.free : v.stop.kind && (t.itinerary.day.stopKinds[v.stop.kind] ?? v.stop.kind);
   const about = item && ref?.kind !== "transport" ? withoutSources(item.notes ?? item.summary) : undefined;
   const leg = ref?.kind === "transport" ? (ref.item as TransportLeg) : undefined;
   const canBook = v.booking?.state === "open" && ref && !people.readOnly;
@@ -780,7 +781,10 @@ export function StopSheet({
   const did = v.detour?.outcome ?? v.outcome;
   const canMark = !!(v.detour ?? v.key) && people.isTraveler && !people.readOnly;
   // Its photo with the credit; a tap gives the credit and "Request a new photo" (or "Request a photo" where a place has none yet).
-  const photo = <PlacePhoto itemId={v.ref?.id} name={v.name} photo={v.photo} wanted={!!v.ref && itemWantsPhoto(v.ref.kind, v.ref.item as { id: string; kind?: string }, v.stop)} onOpenChange={setPhotoOpen} />;
+  // A stop added in the app whose place shows none takes a photo of its own, which follows it: nobody can look for one of a name someone typed.
+  const wanted = !!v.ref && itemWantsPhoto(v.ref.kind, v.ref.item as { id: string; kind?: string }, v.stop);
+  const ownPhoto = own && inPlace && v.ref?.kind !== "transport" && (v.photo?.own || !wanted) ? own : undefined;
+  const photo = <PlacePhoto itemId={ownPhoto ?? v.ref?.id} name={v.name} photo={v.photo} wanted={!!ownPhoto || wanted} noRequest={!!ownPhoto} onOpenChange={setPhotoOpen} />;
   // The stop's own key, so a reorder or a refresh never hands one stop's open dialog (and its typed reason) to another.
   const viewKey = v.key ?? v.detour?.key ?? `at-${k}`;
   const meta = (
@@ -926,15 +930,17 @@ export function StopSheet({
             {ref && <BookingRefs targetId={ref.id} />}
             {legCard}
             {bookButton && <div>{bookButton}</div>}
+            {/* A stop's own photo is not about a place: it stays open, above the rest. */}
+            {ownPhoto && photo}
             {stopLink && <div>{stopLink}</div>}
             {getThere}
             {note}
             {posts}
             {chat}
-            {(photo || aboutText || exploreLink || ref) && (
+            {(!ownPhoto || aboutText || ref) && (
               <Disclosure title={t.itinerary.day.aboutPlace} className="border-t border-line pt-1">
                 <div className="space-y-4">
-                  {photo}
+                  {!ownPhoto && photo}
                   {aboutText && <div className="text-sm leading-relaxed text-ink-2">{aboutText}</div>}
                   <div className="flex flex-wrap items-center gap-2">
                     {exploreLink}

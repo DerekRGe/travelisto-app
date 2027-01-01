@@ -303,6 +303,7 @@ Enforced by: `app/scripts/no-hand-shadows-radii.test.ts` (an arbitrary radius in
 - **Dropdowns** (`select.field`): the app draws the arrow, a 16px grey chevron 12px clear of the edge; a select with its own icon takes `bg-none`.
 - **Charts in the portal** (Admin, Usage): one measure a day as ink columns over 30 days, 2px apart, on a hairline baseline with the peak labelled once; pointing at a day names it and its figure above the columns, and the same figures are a table for a screen reader. A share of a limit is an 8px ink bar on a sunken track.
 - **Choice** (`.choice`): a radio or checkbox in a card, pressed anywhere. Chosen is a sunken card with a doubled ink edge and a 600 label; keyboard focus is a 3px ink outline clear of the card. The two never look alike.
+- **Kind of stop** (`KindPicker`): radios as tiles, at least 72px wide and 64px high, each with the icon the stop will show over its word; chosen as in Choice. For a stop someone typed in, in every form that adds or changes one. An activity's icon is a Ferris wheel, which says no one sport; Other is a map pin.
 
 ### Settings
 

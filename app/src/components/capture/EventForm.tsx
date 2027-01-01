@@ -12,16 +12,20 @@
 import { type FormEvent, useId, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { Disclosure } from "@/components/Disclosure";
+import { KindPicker } from "@/components/itinerary/KindPicker";
 import { useEditWriter } from "@/components/itinerary/StopEdits";
+import { StopPhotoField } from "@/components/itinerary/StopPhotoField";
 import { t } from "@/i18n";
 import { useToday } from "@/lib/clock";
 import { fmtDay } from "@/lib/dates";
 import { useGroupRules } from "@/lib/group-rules";
 import { noAssistant } from "@/lib/assistant";
+import { useStopPhoto } from "@/lib/own-photo";
 import { usePastDays } from "@/lib/past-days";
 import { useOptionalPeople } from "@/lib/people";
+import { useSwitch } from "@/lib/switches";
 import { useTripDays } from "@/lib/trip";
-import { editableNow, newStopEditId } from "@/shared/stop-edits";
+import { type AddedStopKind, editableNow, newStopEditId } from "@/shared/stop-edits";
 
 const HHMM = /^\d{2}:\d{2}$/;
 
@@ -48,6 +52,11 @@ export function EventForm({ onDone }: { onDone: () => void }) {
   const onScreen = pathname.match(/^\/itinerary\/(\d{4}-\d{2}-\d{2})/)?.[1];
   const [date, setDate] = useState(() => (days.find((d) => d.date === onScreen) ?? days.find((d) => d.date >= today) ?? days.at(-1))?.date ?? "");
   const [title, setTitle] = useState("");
+  // What it shows as, and a photo of it: a dinner is a meal, a night at friends' is a hotel.
+  const pick = useSwitch("day-in-place");
+  const [kind, setKind] = useState<AddedStopKind>("show");
+  const [photo, setPhoto] = useState<File>();
+  const addPhoto = useStopPhoto();
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [address, setAddress] = useState("");
@@ -73,13 +82,14 @@ export function EventForm({ onDone }: { onDone: () => void }) {
     ev.preventDefault();
     if (!ready) return;
     const name = title.trim();
+    const id = newStopEditId();
     send.edit(
       {
-        id: newStopEditId(),
+        id,
         date,
         action: "add",
         title: name,
-        kind: "activity",
+        kind,
         time: start,
         ...(end ? { end_time: end } : {}),
         ...(address.trim() ? { address: address.trim() } : {}),
@@ -88,6 +98,7 @@ export function EventForm({ onDone }: { onDone: () => void }) {
       w.added(fmtDay(date)),
       { label: w.openDay, onClick: () => navigate(`/itinerary/${date}`) },
     );
+    addPhoto({ id }, photo);
     onDone();
   };
 
@@ -97,6 +108,7 @@ export function EventForm({ onDone }: { onDone: () => void }) {
         {w.what}
         <input id={ids.what} className="field mt-1.5 min-h-11" value={title} maxLength={120} placeholder={w.whatPlaceholder} autoComplete="off" autoFocus onChange={(x) => setTitle(x.target.value)} />
       </label>
+      {pick && <KindPicker value={kind} onChange={setKind} />}
       <div>
         <label className="block text-sm font-medium text-ink" htmlFor={ids.day}>
           {w.day}
@@ -137,6 +149,7 @@ export function EventForm({ onDone }: { onDone: () => void }) {
           {HHMM.test(start) ? w.endBeforeStart : w.endNeedsStart}
         </p>
       )}
+      {pick && <StopPhotoField value={photo} onChange={setPhoto} />}
       <Disclosure title={w.more}>
         <div className="grid gap-4">
           <div>

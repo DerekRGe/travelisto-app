@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, addedStop, describeStopEdit, editableNow, isOptionalStop, editedStops, editWindowEnd, lastChange, moveTargets, needsReview, planDay, timeBetween, type EditableStop, type StopEdit, timeMinutes, withDayEdits } from "./stop-edits";
+import { addDays, addedStop, describeStopEdit, editableNow, isOptionalStop, editedStops, editWindowEnd, lastChange, moveTargets, needsReview, ownStopId, planDay, timeBetween, type EditableStop, type StopEdit, timeMinutes, withDayEdits } from "./stop-edits";
 import type { StopOrder } from "./stop-order";
 
 const D1 = "2027-02-11";
@@ -471,5 +471,20 @@ describe("dates and times", () => {
     expect(timeMinutes("~18:00")).toBe(1080);
     expect(timeMinutes("evening")).toBe(1110);
     expect(timeMinutes("whenever")).toBeUndefined();
+  });
+});
+
+describe("what kind of stop it is, and its own id", () => {
+  it("an added stop can become a hotel and stop being one; a hotel of the plan stays one", () => {
+    const a = edit({ action: "add", title: "The lodge", kind: "hotel" });
+    const key = `${D1}~${a.id}`;
+    const kindOf = (stop_key: string, stops: typeof stopsOf, edits: StopEdit[]) => planDay(D1, stops, { edits }).stops.find((s) => s.key === stop_key)!.stop.kind;
+    const now = edit({ action: "rename", stop_key: key, title: "The lodge", kind: "meal" });
+    expect(kindOf(key, stopsOf, [a])).toBe("hotel");
+    expect(kindOf(key, stopsOf, [a, now])).toBe("meal");
+    // In its day's file by now: it has its id, and still no place of our list.
+    expect(kindOf(key, () => [{ id: a.id, title: "The lodge", kind: "hotel" }], [now])).toBe("meal");
+    expect(kindOf(`${D1}~ht-inn`, () => [{ title: "Inn", kind: "hotel", ref: "ht-inn" }], [{ ...now, stop_key: `${D1}~ht-inn` }])).toBe("hotel");
+    expect([ownStopId(key), ownStopId(`${D1}~n1`), ownStopId(undefined)]).toEqual([a.id, undefined, undefined]);
   });
 });

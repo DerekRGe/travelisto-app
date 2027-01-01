@@ -236,7 +236,7 @@ function NowNextCard({ today, nn, minutesOf }: { today: string; nn: ReturnType<t
   const canMark = people.isTraveler && !people.readOnly;
   // A stop carried from yesterday is yesterday's: its marks, its sheet and its link are that day's.
   const date = p.from?.date ?? today;
-  const image = clear && ref ? stopImage(content, p.stop, ref) : undefined;
+  const image = clear ? stopImage(content, p.stop, ref, p.key) : undefined;
   const photo = image?.kind === "logo" ? undefined : image;
   // The stop as the Day page's sheet sees it, for its "Change…" menu.
   const view: StopView = { key: p.key, plan: p, stop: p.stop, name, ref, outcome: p.outcome };

@@ -191,7 +191,7 @@ export default function DayPage() {
         const outcome = p.outcome;
         const detour = optional ? { key, outcome } : undefined;
         const notes = p.noted?.note ?? s.notes;
-        return { key, moved: p.reordered, plan: p, ...(optional ? {} : { outcome }), stop: s, ref, photo: ref ? stopImage(data, s, ref) : undefined, leg: !ghost && (k > 0 || typeof leg === "string") ? leg : undefined, ...(drive && !ghost ? { drive } : {}), booking, detour, ...(block ? { block } : {}), ...splitStopTitle(title), ...(block ? { name: blockName(title) } : {}), ...(notes && (p.noted || !/[(（]/.test(title)) ? { note: notes } : {}) };
+        return { key, moved: p.reordered, plan: p, ...(optional ? {} : { outcome }), stop: s, ref, photo: stopImage(data, s, ref, key), leg: !ghost && (k > 0 || typeof leg === "string") ? leg : undefined, ...(drive && !ghost ? { drive } : {}), booking, detour, ...(block ? { block } : {}), ...splitStopTitle(title), ...(block ? { name: blockName(title) } : {}), ...(notes && (p.noted || !/[(（]/.test(title)) ? { note: notes } : {}) };
       });
   }, [plan, index, book, people, data, today, toPay, date]);
 

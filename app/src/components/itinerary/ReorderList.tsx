@@ -12,9 +12,8 @@ import { Fragment, type ReactNode, useRef, useState } from "react";
 import { Photo } from "@/components/Photo";
 import { t } from "@/i18n";
 import { iconOnly } from "@/components/ui/iconOnly";
-import { stopIcon } from "./helpers";
 import { AddHereButton } from "./StopEdits";
-import { DidntGoWords, stopTone, type StopView } from "./Timeline";
+import { DidntGoWords, iconFor, stopTone, type StopView } from "./Timeline";
 
 /** `list` with the item at `from` moved to `to`. */
 export function moved<T>(list: readonly T[], from: number, to: number): T[] {
@@ -102,7 +101,7 @@ export function ReorderList({ views, onMove, actions, onAdd, edit }: { views: St
         {views.map((v, k) => {
           const dragging = drag?.from === k;
           const n = drag ? (dragging ? drag.over : k + Math.sign(shift(k))) + 1 : k + 1;
-          const Icon = stopIcon(v.stop.kind);
+          const Icon = iconFor(v);
           return (
             <Fragment key={v.key ?? `${k}-${v.name}`}>
             <li

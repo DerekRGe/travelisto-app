@@ -119,13 +119,20 @@ describe("StopChangeMenu", () => {
       const name = screen.getByLabelText("What is it?") as HTMLInputElement;
       expect(name.value).toBe("Cafe Rose");
       expect((screen.getByLabelText("Local name (optional)") as HTMLInputElement).value).toBe("玫瑰");
-      expect(screen.getByRole("radio", { name: "Meal" }).getAttribute("aria-checked")).toBe("true");
+      expect((screen.getByRole("radio", { name: "Meal" }) as HTMLInputElement).checked).toBe(true);
       fireEvent.change(name, { target: { value: "  Cafe Roseto " } });
       fireEvent.click(screen.getByRole("radio", { name: "Sight" }));
       fireEvent.change(screen.getByLabelText("Where (optional)"), { target: { value: "12 Quay St" } });
       fireEvent.click(screen.getByRole("button", { name: "Save name" }));
       expect(sent()).toEqual([{ kind: stopEditWrite.kind, args: { edit: expect.objectContaining({ action: "rename", date: TODAY, stop_key: `${TODAY}~${add.id}`, title: "Cafe Roseto", title_local: "玫瑰", kind: "sight", address: "12 Quay St" }) } }]);
       expect(write.mock.calls[0][2].toast).toBe("Stop renamed for everyone.");
+    });
+
+    it("a new kind under the same name says Changed, not Renamed", () => {
+      const kind: StopEdit = { id: "se-kind000001", date: TODAY, action: "rename", stop_key: `${TODAY}~${add.id}`, title: "Cafe Rose", title_local: "玫瑰", kind: "show", set_by: "Casey", set_at: "2027-02-11T04:00:00Z" };
+      render(<EditedLine view={addedView([add, kind])} />);
+      expect(screen.getByText(/Changed by Casey/)).toBeTruthy();
+      expect(screen.queryByText(/Renamed/)).toBeNull();
     });
 
     it("starts from the latest rename, shows who renamed it, and cannot save an empty name", () => {

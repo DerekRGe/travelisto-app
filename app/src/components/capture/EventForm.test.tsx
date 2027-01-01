@@ -7,6 +7,7 @@ import type { PeopleData, PeopleMock } from "@/test/typed-mocks";
 
 const m = vi.hoisted(() => ({
   edit: vi.fn(),
+  photo: vi.fn(),
   scope: "near" as "near" | "any",
   today: "2027-02-10",
   byHand: false,
@@ -14,6 +15,7 @@ const m = vi.hoisted(() => ({
   after: "locked" as "locked" | "admin",
   admin: false,
 }));
+vi.mock("@/lib/own-photo", () => ({ useStopPhoto: () => m.photo }));
 vi.mock("@/lib/switches", () => ({ useSwitch: () => m.open }));
 vi.mock("@/components/itinerary/StopEdits", () => ({ useEditWriter: () => ({ edit: m.edit, revert: vi.fn() }) }));
 vi.mock("@/lib/people", () => ({ useOptionalPeople: () => ({ state: { triage: { enabled: false, running: false, by_hand: m.byHand } } } as PeopleData), usePeople: () => ({ isTraveler: true, readOnly: false, viewer: { admin: m.admin } } satisfies PeopleData) } satisfies PeopleMock));
@@ -30,6 +32,9 @@ const { EventForm } = await import("./EventForm");
 
 beforeEach(() => {
   m.edit.mockReset();
+  m.photo.mockReset();
+  // jsdom has no object URLs.
+  Object.assign(URL, { createObjectURL: () => "blob:picked", revokeObjectURL: () => {} });
   m.scope = "near";
   m.today = "2027-02-10";
   m.byHand = false;
@@ -118,11 +123,26 @@ describe("Event on a day", () => {
     type(/^Note for the group/, "Bring a dish");
     fireEvent.click(screen.getByRole("button", { name: "Add to the day" }));
     expect(m.edit).toHaveBeenCalledWith(
-      expect.objectContaining({ date: "2027-02-11", action: "add", title: "Potluck dinner", kind: "activity", time: "18:00", end_time: "22:00", address: "12 Rose St", note: "Bring a dish" }),
+      expect.objectContaining({ date: "2027-02-11", action: "add", title: "Potluck dinner", kind: "show", time: "18:00", end_time: "22:00", address: "12 Rose St", note: "Bring a dish" }),
       expect.stringContaining("Added to"),
       expect.objectContaining({ label: "Open the day" }),
     );
     expect(onDone).toHaveBeenCalled();
+  });
+
+  it("an event is an Event until someone says what it is, and its photo goes with it (switch day-in-place)", () => {
+    Object.assign(m, { open: true, after: "admin" });
+    open();
+    expect((screen.getByRole("radio", { name: "Event" }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "Meal" }));
+    const photo = new File(["x"], "table.jpg", { type: "image/jpeg" });
+    fireEvent.change(screen.getByLabelText("Add a photo"), { target: { files: [photo] } });
+    type(/^What/, "Potluck dinner");
+    type(/^Starts/, "18:00");
+    fireEvent.click(screen.getByRole("button", { name: "Add to the day" }));
+    const [edit] = m.edit.mock.calls[0] as [{ id: string; kind: string }];
+    expect(edit.kind).toBe("meal");
+    expect(m.photo).toHaveBeenCalledExactlyOnceWith({ id: edit.id }, photo);
   });
 
   it("needs a name, a start, and an end after the start", () => {

@@ -6,9 +6,8 @@ import type { Photo as PhotoInfo } from "@/lib/images";
 import { noAssistant } from "@/lib/assistant";
 import { usePeople } from "@/lib/people";
 import { cancelPhotoRequestWrite, requestPhotoWrite, tempPhotoRequest } from "@/lib/photo-request-writes";
-import { PhotoUnreadable, uploadedPhotoRow, uploadPlacePhoto } from "@/lib/place-photo-upload";
-import { planWrite } from "@/lib/plan-writes";
-import { tripToday } from "@/lib/dates";
+import { useAddPhoto } from "@/lib/own-photo";
+import { PhotoUnreadable } from "@/lib/place-photo-upload";
 import { toast } from "@/lib/toast";
 import { cleanPhotoReason, openPhotoRequest, PHOTO_REQUEST_REASON_MAX, PHOTO_REQUEST_TIMED_OUT_NOTE, photoRequestAnswer } from "@/shared/photo-requests";
 import { Dialog, DialogCancel } from "./Dialog";
@@ -30,18 +29,22 @@ export function PlacePhoto({
   name,
   photo,
   wanted = true,
+  noRequest = false,
   onOpenChange,
 }: {
   itemId: string | undefined;
   name: string;
   photo?: PhotoInfo;
   wanted?: boolean;
+  /** Only a photo of one's own: for a stop someone typed in, which the routine has no place to look for. */
+  noRequest?: boolean;
   /** Told when its dialog opens and closes, so a sheet under it can leave its own keys alone meanwhile. */
   onOpenChange?: (open: boolean) => void;
 }) {
   const people = usePeople();
   const w = t.common.photoRequest;
-  const byHand = noAssistant(people.state?.triage);
+  const byHand = noAssistant(people.state?.triage) || noRequest;
+  const addPhoto = useAddPhoto();
   const [open, setOpen] = useState(false);
   // What the dialog was opened about: the request names this item and photo, even if the sheet's photo changes while it is open.
   const [about, setAbout] = useState<{ itemId: string | undefined; file: string | undefined }>({ itemId: undefined, file: undefined });
@@ -102,9 +105,7 @@ export function PlacePhoto({
     setUploading(true);
     setUploadError(null);
     try {
-      const file = await uploadPlacePhoto(picked);
-      // Through the queue, like every plan write: shown at once (photo_uploads), sent when there is signal.
-      await people.write(planWrite, { op: { type: "put", coll: "images", key: about.itemId, row: uploadedPhotoRow(about.itemId, file, me.id, tripToday()) } });
+      await addPhoto(about.itemId, picked);
       toast.success(w.uploaded);
       close();
     } catch (e) {

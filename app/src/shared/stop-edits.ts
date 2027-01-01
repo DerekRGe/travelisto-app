@@ -44,7 +44,7 @@ export const DAY_WORD_ACTIONS: readonly string[] = ["day_title", "day_summary"];
 export const IN_PLACE_ACTIONS: readonly string[] = [...DAY_WORD_ACTIONS, "people", "travel", "notes"];
 export type StopEditAction = (typeof STOP_EDIT_ACTIONS)[number];
 /** The kinds a typed-in stop can have (a subset of a day file's stop kinds). */
-export const ADDED_STOP_KINDS = ["meal", "sight", "activity", "shopping", "free"] as const;
+export const ADDED_STOP_KINDS = ["sight", "meal", "activity", "show", "shopping", "hotel", "free"] as const;
 export type AddedStopKind = (typeof ADDED_STOP_KINDS)[number];
 
 /** One edit. Fields not used by its action are null. */
@@ -125,6 +125,11 @@ export const newStopEditId = () => `se-${crypto.randomUUID().replace(/-/g, "").s
 
 /** The key an added stop gets. */
 export const addedStopKey = (e: Pick<StopEdit, "id" | "date">) => `${e.date}~${e.id}`;
+/** The id a stop added in the app keeps for good, in its day's file too (worker/timer-stops.ts): its own photo is stored under it. Nothing for any other stop. */
+export const ownStopId = (key: string | undefined): string | undefined => {
+  const id = key?.slice(11);
+  return id && STOP_EDIT_ID.test(id) ? id : undefined;
+};
 /** A stop key's home day. */
 export const keyDate = (key: string) => key.slice(0, 10);
 
@@ -416,7 +421,7 @@ export function planDay<S extends EditableStop>(
         // "(optional)" in the old title marked it optional: a new name without the word keeps it so.
         if (isOptionalTitle(stop.title) && !isOptionalTitle(title)) stop.optional = true;
         stop.title = title;
-        if (name.kind && stop.kind !== "transport" && stop.kind !== "hotel") stop.kind = name.kind;
+        if (name.kind && stop.kind !== "transport" && !(stop.kind === "hotel" && stop.ref)) stop.kind = name.kind;
       }
       if (who) {
         put("group", who.stop_group);

@@ -3,10 +3,11 @@
  *
  *   const img = useImage("bj-mutianyu");   // { thumb, medium, full, credit, license, source_url } | undefined
  *   photoUrls(data)                        // every itinerary photo, for "Save for offline"
- *   stopImage(data, stop, ref)             // what a Day page stop shows: its photo, or its logo (kind: "logo")
+ *   stopImage(data, stop, ref, key)        // what a Day page stop shows: its photo, or its logo (kind: "logo")
  */
 import { type PhotoItem, type PhotoStop, showsImage, wantsPhoto } from "@/shared/photos";
 import type { ContentBundle, ImageInfo } from "@/shared/schema";
+import { ownStopId, STOP_EDIT_ID } from "@/shared/stop-edits";
 import type { IndexedItem, ItemKind } from "./items";
 import { useContent } from "./content";
 
@@ -17,6 +18,8 @@ export interface Photo extends ImageInfo {
   medium: string;
   /** Up to 1280px wide, for bigger screens. */
   full: string;
+  /** The stop's own photo, not its place's (`stopImage`). */
+  own?: true;
 }
 
 /** The phone asked for less data (Android Chrome's Data Saver or a site setting; Safari doesn't report this). */
@@ -42,6 +45,7 @@ export function useImage(id: string | undefined): Photo | undefined {
 export function photoUrls(data: ContentBundle | undefined): string[] {
   const files = new Set<string>();
   for (const d of data?.days ?? []) for (const s of d.stops) if (s.ref && data?.images?.[s.ref]) files.add(data.images[s.ref].file);
+  for (const [id, photo] of Object.entries(data?.images ?? {})) if (STOP_EDIT_ID.test(id)) files.add(photo.file);
   return [...files].flatMap((f) => [photoUrl(f, "t"), photoUrl(f, isPhone() ? "m" : "f")]);
 }
 
@@ -61,8 +65,14 @@ export const photoItem = (x: IndexedItem): PhotoItem => ({ file: PHOTO_FILE[x.ki
 export const itemWantsPhoto = (kind: ItemKind | undefined, item: { id: string; kind?: string }, stop: PhotoStop = {}): boolean =>
   !!kind && wantsPhoto({ ...stop, ref: item.id }, { file: PHOTO_FILE[kind], kind: item.kind });
 
-/** The image a Day page stop shows: its photo where wantsPhoto says, or its logo on any stop (src/shared/photos.ts). */
-export function stopImage(data: ContentBundle | undefined, stop: PhotoStop, ref: IndexedItem): Photo | undefined {
+/**
+ * The image a Day page stop shows: the photo someone gave this stop (`key`: one added in the app, whatever its kind), else its place's photo
+ * where wantsPhoto says, or its logo on any stop (src/shared/photos.ts).
+ */
+export function stopImage(data: ContentBundle | undefined, stop: PhotoStop, ref: IndexedItem | undefined, key?: string): Photo | undefined {
+  const own = imageFor(data, ownStopId(key));
+  if (own) return { ...own, own: true };
+  if (!ref) return undefined;
   const img = imageFor(data, ref.id);
   return img && showsImage(stop, photoItem(ref), img.kind) ? img : undefined;
 }
