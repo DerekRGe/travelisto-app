@@ -23,7 +23,7 @@ Every doc, grouped by reader: `docs/README.md`.
 | Who the app is for and what it must do (Impeccable reads it) | `PRODUCT.md` |
 | How the interface looks: theme roles, type, parts and rules (Impeccable reads it) | `DESIGN.md` |
 | How the browser tests are being made faster, and what was measured | `docs/development/testing.md` |
-| How to contribute, and the fix or feature label | `CONTRIBUTING.md` |
+| How to contribute, the fix or feature label, and how branches, pull requests, review comments and workflows are named | `CONTRIBUTING.md` |
 | Hosting your own copy, start to finish | `docs/hosting/self-hosting.md` |
 | How it was built, with numbers | `docs/how-this-was-built.md` |
 | Every setting the Worker reads (`npm run docs-drift` keeps it whole) | `docs/hosting/configuration.md` |
@@ -42,6 +42,7 @@ Every doc, grouped by reader: `docs/README.md`.
 - Start from `docs/roadmap.md`: the first unfinished item of the current phase. A task is done when its done-when in the roadmap is met and you have shown it: a passing command, a test, or a screenshot. "Looks done" is not evidence.
 - The roadmap holds open tasks only (decided 2026-12-07). Tick a task in place while its batch is open; the batch's pull request moves its ticked tasks, text unchanged, to `docs/roadmap-done/phase-<id>.md`. Look a task number up there when it is not in `docs/roadmap.md`, and do not read those files otherwise.
 - Every pull request gets a `fix` or a `feature` label, put on when it is opened: `gh pr create --label fix` (an unclear case is a feature). The `PR gate` fails without exactly one, and a feature that changes `app/src/` needs a `useSwitch(` in it.
+- Name the branch `fix/short-name` or `feature/short-name`, and title the pull request with a plain sentence of at most 72 characters: no task id, no `feat:`. Fill in the template, "AI used" included, and run `npm run pr:check` before opening it. Pull requests are squashed. The rules, and the shape of the review comment: `CONTRIBUTING.md` -> Names.
 - A doc-only pull request runs only the quick gate (`CONTRIBUTING.md`).
 - Run the checks that touch your change before you push, from `app/`, on the Node version in `app/.nvmrc`: `npm run typecheck`, `npm run lint` and `npx vitest related <files> --run` (check the output has a `Test Files ... passed` line: the command exits 0 when it selects nothing). Judge each check by its exit code.
 - Put a new test in the cheapest layer that can fail for the right reason: unit, then Worker test in workerd, then a browser journey. Aim for about 30 browser journeys in total, not hundreds. Before adding or changing a browser spec, read `app/e2e/CLAUDE.md`.

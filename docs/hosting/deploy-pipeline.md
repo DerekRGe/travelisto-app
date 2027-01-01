@@ -2,7 +2,7 @@
 
 > Hosting your own copy? Start with [self-hosting.md](self-hosting.md): it deploys by hand from your own computer, which is the supported path and needs nothing here. This page is for deploying on every push to `main` with GitHub Actions, for the checks every pull request runs, and for the private copy the maintainer's app deploys from (section 7). The public repository itself deploys nothing.
 
-The pipeline is `.github/workflows/`. Pull requests run a scope check that sorts the changed files into classes (below), then the jobs the classes call for, and always the `PR gate` check, which is the one the `main` ruleset requires. A push to `main` runs Verify and then **Deploy**: D1 migrations, then `wrangler deploy` of the artifact the smoke tests ran against. **Deploy runs only while the repository variable `DEPLOY_ENABLED` is `true`.** Otherwise the run stays green and Deploy is skipped.
+The pipeline is `.github/workflows/`; [CONTRIBUTING.md](../../CONTRIBUTING.md#workflows) lists each workflow's name and when it runs. Pull requests run a scope check that sorts the changed files into classes (below), then the jobs the classes call for, and always the `PR gate` check, which is the one the `main` ruleset requires. A push to `main` runs Verify and then **Deploy**: D1 migrations, then `wrangler deploy` of the artifact the smoke tests ran against. **Deploy runs only while the repository variable `DEPLOY_ENABLED` is `true`.** Otherwise the run stays green and Deploy is skipped.
 
 When a job fails on a timeout or a stalled download, re-run only that job (`gh run rerun <id> --failed`) instead of pushing again. To run the jobs on your own computer instead of GitHub's, see [runners.md](runners.md).
 
@@ -40,15 +40,17 @@ Repository, Settings.
 
 The rules for `main` and the `production` environment are kept as files in `.github/settings/` and applied with a script, so the settings and the docs cannot drift. From `app/`, signed in with `gh` as an administrator of the repository:
 
-- `npm run github:apply` creates or updates the ruleset, the environment's branch policy, the labels in `.github/settings/labels.json` and the approval of outside contributors' runs, then reads everything back.
+- `npm run github:apply` creates or updates the ruleset, how pull requests are merged, the environment's branch policy, the labels in `.github/settings/labels.json` and the approval of outside contributors' runs, then reads everything back.
 - `npm run github:check` only reads (GET) and compares with the files. It exits 1 and prints each mismatch.
 
 What `main-ruleset.json` sets:
 
 - A ruleset on the default branch, enforcement active, **no bypass actors**: nobody pushes to `main` or skips a check.
 - No deleting the branch and no force-push.
-- Changes only by pull request, with zero required approvals, conversations resolved before merge, and stale approvals not dismissed.
+- Changes only by pull request, squashed, with zero required approvals, conversations resolved before merge, and stale approvals not dismissed.
 - Two required statuses, both set by GitHub Actions, with the branch required to be up to date: **`PR gate`** and **`Test review`**.
+
+`repository.json` holds the same rule as the repository's own settings: squash merging is the only kind offered, and the commit takes the pull request's title, with the branch's commit messages (and their `Co-Authored-By:` trailers) below it ([CONTRIBUTING.md](../../CONTRIBUTING.md#merging)).
 
 `PR gate` is the last job of `pull-request.yml`. It runs on every pull request, docs-only ones included, and fails unless the scope was worked out and whatever the scope calls for passed. The Verify jobs are not required themselves because they do not run on a docs-only pull request, and a required check that never reports would block it for good. Rename that job only together with the file.
 
@@ -72,8 +74,8 @@ The Deploy job's condition is `github.ref == 'refs/heads/main' && vars.DEPLOY_EN
 | Check | When it runs | What it runs |
 |---|---|---|
 | **What changed** (`changes`) | Every pull request, on GitHub's runners | The scope check below, and the evidence manifest check when the pull request adds one |
-| **Verify** | Every pull request that is not docs-only, on GitHub's runners | Up to three jobs: **Content, types, lint & unit tests** (`check`, always); **Worker tests (1 of 2)** and **Worker tests (2 of 2)** (`worker-tests`, two runners; the trip database tests ride with half 2; left out when the code that changed is all client-side); **Production build & smoke tests** (`smoke`; left out when no code changed) |
-| **PR gate** | Every pull request, docs-only ones included | Required (section 3). It runs the docs-drift check (`app/scripts/docs-drift.ts`) on every pull request, since a docs-only one runs no unit tests, then the dependency steps below. On GitHub's runners it is the last job and reads the others' results. On a local runner (`CI_RUNNER_MODE` is `local`) it is the only job that runs: it works out the scope and runs the same checks itself, in one checkout, and **What changed** and **Verify** show as skipped |
+| **Verify** | Every pull request that is not docs-only, on GitHub's runners | Up to three jobs: **Content, types, lint & unit tests** (`check`, always); **Worker tests (1)** and **Worker tests (2)** (`worker-tests`, two runners; the trip database tests ride with half 2; left out when the code that changed is all client-side); **Production build & smoke tests** (`smoke`; left out when no code changed) |
+| **PR gate** | Every pull request, docs-only ones included | Required (section 3). It checks the label, the title and "AI used" ([CONTRIBUTING.md](../../CONTRIBUTING.md#names)). It runs the docs-drift check (`app/scripts/docs-drift.ts`) on every pull request, since a docs-only one runs no unit tests, then the dependency steps below. On GitHub's runners it is the last job and reads the others' results. On a local runner (`CI_RUNNER_MODE` is `local`) it is the only job that runs: it works out the scope and runs the same checks itself, in one checkout, and **What changed** and **Verify** show as skipped |
 | **Test review** (a commit status) | Every pull request into `main` | Required (section 3). `test-review.yml` sets it after **Pull request checks**, on GitHub's runners; it calls a model when an approver's label asks, or by itself up to a daily limit ([testing.md](../development/testing.md#the-second-opinion)) |
 
 **Dependency steps (A.4).** Two steps of the gate, after docs-drift, run on every pull request (not on a label change), in both runner modes:
@@ -100,7 +102,7 @@ The evidence check (`npm run evidence`) records the commit and a content identit
 
 ## 5. How a deploy runs
 
-**A merge is not tested twice.** `deploy.yml` starts with the job **Already tested?** (`.github/actions/already-tested`). It answers yes only when the pushed commit is the merge commit of a pull request into `main`, its tree is exactly the tree of that pull request's head commit, and the pull request's checks passed on that head in a run that checked the code (a run for a label change passes without doing so and does not count). Then Verify runs only the build and the smoke tests, and the deploy ships that artifact. Any other answer, an API error included, runs all of Verify. A run by hand ("Run workflow") always runs everything: that is how to test `main` in full. If the **Already tested?** job itself fails (the runner or the checkout, not its answer), the run stops before Verify and nothing deploys: re-run it.
+**A merge is not tested twice.** `deploy.yml` starts with the job **Already tested?** (`.github/actions/already-tested`). It answers yes only when the pushed commit is the one a merged pull request put on `main` (its squash commit), its tree is exactly the tree of that pull request's head commit, and the pull request's checks passed on that head in a run that checked the code (a run for a label change passes without doing so and does not count). Then Verify runs only the build and the smoke tests, and the deploy ships that artifact. Any other answer, an API error included, runs all of Verify. A run by hand ("Run workflow") always runs everything: that is how to test `main` in full. If the **Already tested?** job itself fails (the runner or the checkout, not its answer), the run stops before Verify and nothing deploys: re-run it.
 
 **What does not deploy.** `deploy.yml` ignores a push to `main` that changes only `docs/`, `.claude/`, `app/e2e/` or a root markdown file, because the pull request that carried it already passed its checks and nothing built changed.
 

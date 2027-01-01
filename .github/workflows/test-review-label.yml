@@ -9,7 +9,8 @@
 # Putting the label on before approving that commit's "Pull request checks" needs only the one approval.
 #
 # Always on GitHub's runners, so a fork's pull request never asks for the local one.
-name: Test review label
+name: "Test review: label"
+run-name: "PR #${{ github.event.pull_request.number }} · label ${{ github.event.label.name }}"
 
 on:
   pull_request:

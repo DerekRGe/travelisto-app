@@ -2,7 +2,7 @@
  * The GitHub settings this repository depends on, kept as files and checked against the live repository (H.5).
  *
  *   npm run github:check   read the live settings with `gh api` (GET only), compare with the files, exit 1 on a mismatch
- *   npm run github:apply   create or update the `main` ruleset, the `production` environment's branch policy and required reviewer (A.8), the
+ *   npm run github:apply   create or update the `main` ruleset, how a pull request is merged (.github/settings/repository.json, squash only), the `production` environment's branch policy and required reviewer (A.8), the
  *                          labels in .github/settings/labels.json (`fix` and `feature`, O.12; the test review's two, V.10) and the approval of
  *                          outside contributors' workflow runs in .github/settings/actions.json (O.18), with the rule in the same
  *                          file that a workflow may use an action only by its full commit SHA (H.14a)
@@ -300,6 +300,19 @@ export function applyShaPinning(run: Gh, repo: string, want: ActionsFile): strin
   return [`set "actions must be pinned to a full commit SHA" to ${want.sha_pinning_required}`];
 }
 
+/** How a pull request is merged (.github/settings/repository.json, decided 2027-01-01): squashed, with its title as the commit's. The ruleset allows only that too. */
+export type RepositoryFile = Record<string, boolean | string>;
+export const loadRepository = (): RepositoryFile => JSON.parse(readFileSync(join(settingsDir, "repository.json"), "utf8"));
+export const readRepository = (run: Gh, repo: string): Json => (get(run, `repos/${repo}`) as Json | null) ?? {};
+export const compareRepository = (want: RepositoryFile, live: Json): Row[] =>
+  Object.entries(want).map(([key, value]) => ({ setting: `repository ${key}`, wanted: show(value), live: show(live[key]), ok: live[key] === value }));
+/** One PATCH with only these settings, and none when they are already live. */
+export function applyRepository(run: Gh, repo: string, want: RepositoryFile): string[] {
+  if (compareRepository(want, readRepository(run, repo)).every((r) => r.ok)) return [];
+  run(["api", "-X", "PATCH", `repos/${repo}`, "--input", "-"], want);
+  return ["set pull requests to squash merging only, with the pull request's title"];
+}
+
 const USAGE = "Usage: github-settings.ts --check | --apply [--repo owner/name]";
 
 function main(argv: string[]): number {
@@ -323,11 +336,12 @@ function main(argv: string[]): number {
   const want = loadFiles();
   if (mode === "apply") {
     for (const line of apply(gh, repo, want)) console.log(line);
+    for (const line of applyRepository(gh, repo, loadRepository())) console.log(line);
     for (const line of applyLabels(gh, repo, loadLabels())) console.log(line);
     for (const line of applyActions(gh, repo, loadActions())) console.log(line);
     for (const line of applyShaPinning(gh, repo, loadActions())) console.log(line);
   }
-  const rows = [...compare(want, readLive(gh, repo, want.ruleset.name)), ...compareLabels(loadLabels(), readLabels(gh, repo)), ...compareActions(loadActions(), readActions(gh, repo))];
+  const rows = [...compare(want, readLive(gh, repo, want.ruleset.name)), ...compareRepository(loadRepository(), readRepository(gh, repo)), ...compareLabels(loadLabels(), readLabels(gh, repo)), ...compareActions(loadActions(), readActions(gh, repo))];
   console.log(formatRows(rows));
   const wrong = rows.filter((r) => !r.ok).length;
   const deferred = rows.filter((r) => r.deferred).length;

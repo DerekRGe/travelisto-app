@@ -1,7 +1,7 @@
 # A problem filed by hand. The app's own "Send feedback" makes an issue with the same sections (app/worker/feedback-issue.ts):
 # What happened, Expected, Where, Reporter. Keep the two in step.
-name: Something is wrong
-description: "A problem with the app: something broke, looked wrong or did not do what you expected."
+name: Problem while using the app
+description: "Something broke, looked wrong or did not do what you expected. If you host a copy and know its version, use \"Bug in the app's code\"."
 labels: ["bug"]
 body:
   - type: textarea

@@ -1,7 +1,7 @@
 /**
  * Who wrote a pull request, so its tests are reviewed by another model family (roadmap V.11): the families ticked under
  * "AI used" in its body, the families named by its commits' `Co-Authored-By:` trailers, and what to exclude.
- * Pure, Node's own modules only (none needed). The body and the messages are untrusted: they are scanned a line at a time,
+ * Pure. The ticks are read by pr-kind.ts, whose gate wants one: it runs on its own, so the parser is there and the two cannot differ. The body and the messages are untrusted: they are scanned a line at a time,
  * no expression can backtrack badly, and only the fixed names below ever come out.
  *
  * - A tick counts only under the "AI used" heading, outside HTML comments and fenced code.
@@ -12,92 +12,14 @@
  * - "None" beside a family or an AI tool is a contradiction: the families are excluded anyway, and the comment says so.
  * - Any other co-author is a person.
  */
-export const FAMILIES = ["anthropic", "openai", "google", "xai"] as const;
-export type Family = (typeof FAMILIES)[number];
-export type Declared = Family | "other" | "none" | "unknown";
+import { type Declared, declaredIn, FAMILIES, type Family } from "./pr-kind.ts";
+
 export type Found = Family | "unknown";
 export type Authorship = { declared: Declared[]; found: Found[] };
 export type AuthorInput = { body: string; commits: string[] };
 
 const NAMES: Record<Declared, string> = { anthropic: "Anthropic", openai: "OpenAI", google: "Google", xai: "xAI", other: "other", none: "none", unknown: "unknown" };
-const DECLARED = Object.keys(NAMES) as Declared[];
 export const familyName = (family: string): string => (Object.hasOwn(NAMES, family) ? NAMES[family as Declared] : "another family");
-
-/** Where each run of backticks that opens a code span ends, by where it starts. */
-function codeSpans(line: string): Map<number, number> {
-  const runs = [...line.matchAll(/`+/g)].map((m) => ({ at: m.index, size: m[0].length }));
-  const next = new Map<number, number>();
-  const ends = new Map<number, number>();
-  for (let i = runs.length - 1; i >= 0; i--) {
-    const { at, size } = runs[i];
-    const close = next.get(size);
-    if (close !== undefined) ends.set(at, close + size);
-    next.set(size, at);
-  }
-  return ends;
-}
-
-/** The body's lines as GitHub shows them: without HTML comments and fenced code. */
-function shownLines(body: string): string[] {
-  const shown: string[] = [];
-  let fence = "";
-  let inComment = false;
-  for (const line of body.split("\n")) {
-    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-    if (fence) {
-      if (mark && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = "";
-      continue;
-    }
-    if (mark && !inComment) {
-      fence = mark;
-      continue;
-    }
-    const spans = codeSpans(line);
-    const marks = /<!--|`+/g;
-    let kept = "";
-    let at = 0;
-    while (at < line.length) {
-      if (inComment) {
-        const end = line.indexOf("-->", at);
-        if (end < 0) break;
-        at = end + 3;
-        inComment = false;
-        continue;
-      }
-      marks.lastIndex = at;
-      const found = marks.exec(line);
-      if (!found) {
-        kept += line.slice(at);
-        break;
-      }
-      if (found[0] === "<!--") {
-        kept += line.slice(at, found.index);
-        // `<!-->` is a whole comment.
-        at = found.index + 2;
-        inComment = true;
-      } else {
-        const end = spans.get(found.index) ?? found.index + found[0].length;
-        kept += line.slice(at, end);
-        at = end;
-      }
-    }
-    shown.push(kept);
-  }
-  return shown;
-}
-
-export function declaredIn(body: string): Declared[] {
-  const ticked = new Set<string>();
-  let inSection = false;
-  for (const line of shownLines(body)) {
-    if (/^ {0,3}#{1,6}\s/.test(line)) inSection = /^ {0,3}#{1,6}\s+ai used\b/i.test(line);
-    else if (inSection) {
-      const name = /^ {0,3}[-*+] \[[xX]\] +(anthropic|openai|google|xai|other|none|unknown)\b/i.exec(line)?.[1];
-      if (name) ticked.add(name.toLowerCase());
-    }
-  }
-  return DECLARED.filter((d) => ticked.has(d));
-}
 
 /** Known tools, by the trailer's whole name or whole address. A person who shares a first name has more name than this. */
 const TRAILERS: { is: Found; name: RegExp; address: RegExp }[] = [

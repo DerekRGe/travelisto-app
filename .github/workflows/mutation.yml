@@ -18,8 +18,8 @@
 # checks the rules. As in browser-tests.yml, the job that installs packages can only read, and only the report job, from a
 # fresh checkout with no packages, can write an issue. A run by hand (`gh workflow run mutation.yml --ref <branch>`) measures
 # and changes nothing; add `-f nightly=true` to behave as a night does.
-name: Mutation tests
-run-name: ${{ github.event_name == 'schedule' && 'Nightly mutation tests' || 'Mutation tests (run by hand)' }}
+name: Nightly mutation tests
+run-name: ${{ github.event_name == 'schedule' && 'Nightly mutation tests' || 'Nightly mutation tests, run by hand' }}
 
 on:
   # 18:00 UTC: an hour after the browser suite.
@@ -114,7 +114,7 @@ jobs:
 
   # The only job whose token can write an issue: a fresh checkout, no packages, and the mutate job's result as a file.
   report:
-    name: Tell the issue
+    name: Update the tracking issue
     needs: [mutate]
     # cancelled: a job stopped by its own timeout. !cancelled() still leaves a run a person cancelled alone.
     if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.nightly == true) && (needs.mutate.result == 'failure' || needs.mutate.result == 'cancelled' || (needs.mutate.result == 'success' && needs.mutate.outputs.due == 'true')) }}

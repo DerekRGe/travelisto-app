@@ -3,7 +3,7 @@
 #
 # `tested=true` only when all of these hold; anything else, an API error included, is `tested=false` and the caller
 # runs everything:
-#   1. the commit is the merge commit of a pull request into main;
+#   1. the commit is the one a merged pull request put on main (its squash commit);
 #   2. its tree is the tree of that pull request's head commit (the ruleset requires a branch to be up to date before
 #      it merges, so the merge adds nothing; this is checked here, not assumed);
 #   3. that pull request's own checks (pull-request.yml, whose last job is the required `PR gate`) ended in success
@@ -39,7 +39,7 @@ runs:
         no() { echo "tested=false" >> "$GITHUB_OUTPUT"; echo "Running every check: $1"; exit 0; }
         pulls=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/pulls") || no "the pull request of ${SHA} could not be read."
         pull=$(jq -c --arg sha "$SHA" '[.[] | select(.merge_commit_sha == $sha and .merged_at != null and .base.ref == "main")][0] // empty' <<< "$pulls") || no "the pull request list could not be read."
-        [ -n "$pull" ] || no "${SHA} is not the merge commit of a pull request into main."
+        [ -n "$pull" ] || no "${SHA} is not the commit a merged pull request put on main."
         number=$(jq -r .number <<< "$pull"); head=$(jq -r .head.sha <<< "$pull"); branch=$(jq -r .head.ref <<< "$pull")
         mine=$(gh api "repos/${GITHUB_REPOSITORY}/git/commits/${SHA}" --jq .tree.sha) || no "the tree of ${SHA} could not be read."
         theirs=$(gh api "repos/${GITHUB_REPOSITORY}/git/commits/${head}" --jq .tree.sha) || no "the tree of pull request #${number}'s head could not be read."
