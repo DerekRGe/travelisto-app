@@ -16,6 +16,7 @@ import { DocEditor, type DocKind } from "@/components/planedit/DocEditor";
 import { DraftBar } from "@/components/planedit/DraftBar";
 import { ListView } from "@/components/planedit/ListView";
 import { FirstStep } from "@/components/planedit/FirstStep";
+import { PlacesWithoutPhoto } from "@/components/planedit/PlacesWithoutPhoto";
 import { PeopleNamesCard } from "@/components/planedit/PeopleNamesCard";
 import { RowEditor } from "@/components/planedit/RowEditor";
 import { EmptyState } from "@/components/EmptyState";
@@ -84,6 +85,7 @@ function Hub() {
           </ul>
         </div>
       ))}
+      <PlacesWithoutPhoto />
     </>
   );
 }

@@ -18,13 +18,16 @@ import { Segmented } from "@/components/ui/Segmented";
 import { t } from "@/i18n";
 import { usePlannedOn } from "@/lib/day-plan";
 import { type IndexedItem, useItemIndex } from "@/lib/items";
+import { useStopPhoto } from "@/lib/own-photo";
 import type { NewStopEdit } from "@/lib/stop-edit-writes";
+import { useSwitch } from "@/lib/switches";
 import { type DayBlockSpots, distanceKm, freeGap, type LatLng, nearbyFor } from "@/shared/blocks";
 import { type AddedStopKind, addedStopKey, newStopEditId } from "@/shared/stop-edits";
 import { blockName, shopGroups } from "./blockView";
 import { endFor, HowLong, type Length } from "./HowLong";
 import { StopNameFields } from "./StopFields";
-import { KIND_OF, recommendedFor, type TimedStop, useAddShop, useEditWriter } from "./StopEdits";
+import { StopPhotoField } from "./StopPhotoField";
+import { recommendedFor, stopKindOf, type TimedStop, useAddShop, useEditWriter } from "./StopEdits";
 
 const e = () => t.itinerary.edits;
 const HHMM = /^\d{2}:\d{2}$/;
@@ -76,11 +79,14 @@ export function AddStopDialog({
   const [source, setSource] = useState<Source>("plan");
   const [title, setTitle] = useState("");
   const [zh, setZh] = useState("");
-  const [kind, setKind] = useState<AddedStopKind>("meal");
+  const [kind, setKind] = useState<AddedStopKind>("sight");
   const [time, setTime] = useState(at?.time ?? "");
   const [planLen, setPlanLen] = useState<Length>({ kind: "rec" });
   const [ownLen, setOwnLen] = useState<Length>({ kind: "none" });
   const [note, setNote] = useState("");
+  const inPlace = useSwitch("day-in-place");
+  const addPhoto = useStopPhoto();
+  const [photo, setPhoto] = useState<File>();
   const [group, setGroup] = useState<string>("");
   // the block tab
   const gap = useMemo(() => freeGap(at?.above, at?.below), [at?.above, at?.below]);
@@ -90,7 +96,7 @@ export function AddStopDialog({
   const [picked, setPicked] = useState<string[]>([]);
   const [anchor, setAnchor] = useState<string | undefined>();
   const [cluster, setCluster] = useState<number | null>(null);
-  const dirty = useDirtyForm([source, title, zh, kind, note, group, picked.join(), bStart, bEnd]);
+  const dirty = useDirtyForm([source, title, zh, kind, note, group, photo?.name, picked.join(), bStart, bEnd]);
   const ready = !!title.trim();
 
   const base = () => ({ id: newStopEditId(), date, action: "add" as const, time: time || undefined, stop_group: group || undefined });
@@ -112,7 +118,7 @@ export function AddStopDialog({
       item_id: item.id,
       title: item.name_en.slice(0, 120),
       ...(item.name_local ? { title_local: item.name_local.slice(0, 60) } : {}),
-      kind: KIND_OF[item.kind],
+      kind: stopKindOf(item),
       ...(end ? { end_time: end } : {}),
     };
     send.edit(edit, e().added, changeTime(edit, item.name_en, rec));
@@ -144,7 +150,7 @@ export function AddStopDialog({
     }
     if (source === "plan" || !ready) return;
     const edit: NewStopEdit = { ...base(), note: note.trim() || undefined, title: title.trim(), title_local: zh.trim() || undefined, kind, ...(ownEnd ? { end_time: ownEnd } : {}) };
-    send.edit(edit, e().added, changeTime(edit, title.trim()));
+    addPhoto(edit, photo, send.edit(edit, e().added, changeTime(edit, title.trim())));
     onClose();
   };
 
@@ -244,6 +250,7 @@ export function AddStopDialog({
         {source === "own" && (
           <>
             <StopNameFields title={title} onTitle={setTitle} zh={zh} onZh={setZh} kind={kind} onKind={setKind} />
+            {inPlace && <StopPhotoField value={photo} onChange={setPhoto} />}
             {timeField}
             <HowLong value={ownLen} onChange={setOwnLen} start={time} />
             {whoField}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { IndexedItem } from "@/lib/items";
-import { stopKindOf } from "./AddToDay";
+import { stopKindOf } from "@/components/itinerary/StopEdits";
 import { categoryOf } from "./categories";
 import { dayCities, nearest, nearRows, overlayCandidates, overlayOf, overlayPin } from "./overlay";
 import type { MapPin } from "./types";
@@ -58,7 +58,7 @@ describe("overlays for a day", () => {
   });
 
   it("adds each item as the right kind of stop", () => {
-    expect(["r-soup", "e-garden", "e-show", "s-tea", "p-area"].map((id) => stopKindOf(index.get(id)!))).toEqual(["meal", "sight", "activity", "shopping", "sight"]);
+    expect(["r-soup", "e-garden", "e-show", "s-tea", "p-area", "h-hotel"].map((id) => stopKindOf(index.get(id)!))).toEqual(["meal", "sight", "show", "shopping", "sight", "hotel"]);
   });
 
   it("gives stations and pickups their own categories", () => {

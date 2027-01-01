@@ -1,9 +1,11 @@
 /** The fixture trips' index (fixtures/trips/index.json, roadmap O.16f): every trip folder is listed, each listed trip is a whole plan folder. */
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import Papa from "papaparse";
 import { describe, expect, it } from "vitest";
-import { FIXTURE_ROOT, readTripSettings } from "./content-root";
+import { APP_DIR, FIXTURE_ROOT, readTripSettings } from "./content-root";
 import { FIXTURE_TRIPS, FIXTURE_TRIPS_DIR, fixtureRoot, PRIMARY_FIXTURE, previewHostname, readFixtureTrips } from "./fixture-trips";
 import { readPreviewSamples } from "./preview-content";
 import type { Theme } from "../src/shared/theme";
@@ -49,6 +51,39 @@ describe("the fixture trips", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("each made-up trip's plan", () => {
+  // Its own process: a plan's settings are read once, when the modules load. Only the primary trip's plan is built by the other checks.
+  it.concurrent.each(FIXTURE_TRIPS.map((t) => [t.name, t.root]))("%s is one the app accepts (npm run validate)", async (_name, root) => {
+    const said = await new Promise<string>((resolve) => {
+      execFile(path.join(APP_DIR, "node_modules", ".bin", "tsx"), ["scripts/build-content.ts", "--check"], { cwd: APP_DIR, env: { ...process.env, TRIP_REPO: root } }, (e, out, err) => resolve(e ? `${out}${err}` || e.message : ""));
+    });
+    expect(said).toBe("");
+  }, 60_000);
+});
+
+describe("the prices of a made-up trip", () => {
+  const csv = (root: string, file: string) => Papa.parse<Record<string, string>>(readFileSync(path.join(root, file), "utf8"), { header: true, skipEmptyLines: true }).data;
+  const SIZE: Record<string, number> = { three: 3, four: 4 };
+  for (const t of FIXTURE_TRIPS)
+    it(`${t.name}: a budget line "for three" or "for four" is that many of the price each person pays`, () => {
+      const price = new Map(csv(t.root, "data/experiences.csv").map((x) => [x.id, Number(x.price_local_pp)]));
+      const lines = csv(t.root, "budget/budget.csv").flatMap((l) => {
+        const size = SIZE[/ for (three|four)$/.exec(l.item)?.[1] ?? ""];
+        return size && price.has(l.item_id) ? [[l.item, Number(l.est_local), size * price.get(l.item_id)!]] : [];
+      });
+      expect(lines.filter(([, budget, sum]) => budget !== sum)).toEqual([]);
+    });
+
+  it("calgary-visit: everything is for the four of them, and a canoe's price is shared, not each person's", () => {
+    const { root } = FIXTURE_TRIPS.find((t) => t.name === "calgary-visit")!;
+    const budget = csv(root, "budget/budget.csv");
+    // Each by its item, so a lost or mistyped id cannot take a line out of the sum above.
+    expect(budget.filter((l) => l.category === "experiences" && / for four$/.test(l.item)).map((l) => l.item_id).sort()).toEqual(["bn-gondola", "cg-heritage-village", "dr-tyrrell"]);
+    const canoe = Number(budget.find((l) => l.item_id === "ll-canoe")!.est_local);
+    expect(Number(csv(root, "data/experiences.csv").find((x) => x.id === "ll-canoe")!.price_local_pp)).toBe(Math.round(canoe / 4));
   });
 });
 

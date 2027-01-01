@@ -4,24 +4,23 @@
  * reads an account's credentials and never reaches a deployed resource.
  *
  *   1. writes `.dev.vars` from `.dev.vars.example` when it is missing (never over an existing one)
- *   2. builds the fixture trip's plan with a photo credit added, puts the sample photo in the local R2
+ *   2. copies the fixture trip's plan, puts the fixture trips' photos in the local R2 (scripts/fixture-photos.ts)
  *   3. migrates and seeds the local database
  *   4. starts the dev server, adds the sample idea, booking, journal post and document through the Trip API
  *   5. puts every other fixture trip's plan (fixtures/trips/index.json) into its own trip at `<name>.localhost`, publishes it and adds its samples. A trip that already has
  *      a plan keeps it (and the draft edits in it) unless `reset` is set
  */
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
-import sharp from "sharp";
 import { SEED_PEOPLE } from "../src/test/seed-people";
 import { APP_DIR, FIXTURE_ROOT, readTripSettings } from "./content-root";
+import { photoRowsOf } from "./fixture-photos";
 import { FIXTURE_TRIPS, PRIMARY_FIXTURE, previewHostname } from "./fixture-trips";
 import { readPlanFolder } from "./plan-folder";
 import { PreviewStopped, superviseChild } from "./preview-child";
 import { loopbackFetch, previewSteps, publishPlan, readPreviewSamples, runSteps, samplePdf } from "./preview-content";
-import { DEFAULT_WHERE, ensureDevVars, makePreviewPlan, makePreviewPublic, migrateArgs, PREVIEW_PHOTO, type PreviewWhere, previewEnv, r2PutArgs } from "./preview-setup";
+import { DEFAULT_WHERE, ensureDevVars, makePreviewPlan, makePreviewPublic, migrateArgs, type PreviewWhere, previewEnv } from "./preview-setup";
 
 const bin = (name: string) => path.join(APP_DIR, "node_modules", ".bin", name);
 
@@ -55,19 +54,15 @@ async function waitFor(url: string, signal?: AbortSignal, tries = 120): Promise<
   return false;
 }
 
-/** The sample photo, flat colour, in the three sizes the app asks for, put in the local R2 where the shared catalogue's photos live. */
-async function putSamplePhoto(log: (s: string) => void, env: NodeJS.ProcessEnv, where: PreviewWhere): Promise<void> {
-  const bucket = /"bucket_name":\s*"([^"]+)"/.exec(readFileSync(path.join(APP_DIR, "wrangler.jsonc"), "utf8"))?.[1];
-  if (!bucket) throw new Error("wrangler.jsonc names no R2 bucket");
-  const dir = path.join(APP_DIR, where.work, "img");
-  mkdirSync(dir, { recursive: true });
-  const sizes = { t: [32, 32], m: [64, 48], f: [128, 96] } as const;
-  for (const [size, [width, height]] of Object.entries(sizes)) {
-    const name = `${PREVIEW_PHOTO.file}-${size}.webp`;
-    const file = path.join(dir, name);
-    writeFileSync(file, await sharp({ create: { width, height, channels: 3, background: { r: 96, g: 138, b: 160 } } }).webp({ quality: 60 }).toBuffer());
-    step(log, `photo ${name}`, bin("wrangler"), r2PutArgs(APP_DIR, bucket, name, file, where.state), env);
-  }
+/**
+ * One of the plan's own photos, asked for the way a page asks (the seed and the server could each be right about a different folder, and every
+ * photo would then be missing with nothing said).
+ */
+async function checkPhotoShows(base: string): Promise<void> {
+  const photo = photoRowsOf(PRIMARY_FIXTURE.root)[0];
+  if (!photo) return;
+  const res = await fetch(new URL(`/api/img/${photo.file}-t.webp`, base), { headers: { "x-dev-user": PREVIEW_OWNER } });
+  if (!res.ok || !res.headers.get("content-type")?.startsWith("image/webp")) throw new Error(`The photo of "${photo.id}" was put in the local file store and the preview answers ${res.status} for it: scripts/fixture-photos.ts seeds another folder or bucket than the dev server reads.`);
 }
 
 /** One fixture trip as the preview serves it. */
@@ -116,7 +111,7 @@ export async function bootPreview(opts: {
   const plan = makePreviewPlan(FIXTURE_ROOT, path.join(APP_DIR, where.work, "trip"));
   makePreviewPublic(APP_DIR, where.work);
   const env = previewEnv(process.env, APP_DIR, plan, where);
-  await putSamplePhoto(log, env, where);
+  step(log, "photos of the places", bin("tsx"), ["scripts/fixture-photos.ts", "seed"], env);
   stopped();
   step(log, "database: migrations", bin("wrangler"), migrateArgs(APP_DIR, where.state), env);
   step(log, "database: sample accounts and trip", bin("tsx"), ["scripts/trip-seed.ts"], env);
@@ -137,6 +132,7 @@ export async function bootPreview(opts: {
     const found = readTripSettings(plan);
     const pdf = samplePdf(path.resolve(APP_DIR, ".."));
     try {
+      await checkPhotoShows(base);
       const seeded = await runSteps(base, previewSteps({ day: found.dates.start, languages: found.languages, pdf, samples: readPreviewSamples(PRIMARY_FIXTURE.root) }));
       // Every other fixture trip (roadmap O.16f): its plan through the Trip API, published, then its own samples, each at its own address.
       const trips: PreviewTrip[] = [{ name: PRIMARY_FIXTURE.name, title: found.name, url: base, seeded }];

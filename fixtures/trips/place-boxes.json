@@ -201,8 +201,8 @@
     },
     "lorne": {
       "south": -38.58,
-      "north": -38.5,
-      "west": 143.93,
+      "north": -38.49,
+      "west": 143.9,
       "east": 144.02
     },
     "port-campbell": {
@@ -239,7 +239,7 @@
       "south": 51.36,
       "north": 51.5,
       "west": -112.85,
-      "east": -112.65
+      "east": -112.5
     },
     "mexico-city": {
       "south": 19.2,

@@ -2,6 +2,15 @@
 
 Newest first. Add an entry whenever the maintainer decides something (`/record-decision`), and update every doc it affects in the same commit. Do not rewrite old entries; add a new one that replaces them and say which.
 
+## 2027-01-01 — The made-up trips show real photos
+
+- **The maintainer: the made-up trips carry compressed photos in git, and the local preview puts them where the app reads them.** A review of the app on a made-up trip saw no photos at all, which a real trip does not look like. How they are kept small and safe in a public repository is in `docs/development/fixture-photos.md` (issue #43).
+- **The maintainer: each made-up trip is checked for realistic routes and real names of places, events, restaurants, cities, hotels and transport.**
+
+## 2027-01-01 — A stop someone types in has a kind they choose and a photo
+
+- **The maintainer: a stop, event or hotel someone types in can have a photo, and its icon can be chosen and changed.** An event was always saved as an activity, drawn as a cyclist, and nobody could change it. Goes with issue #43.
+
 ## 2027-01-01 — One way to name branches, pull requests and workflows, and squash only
 
 - **The maintainer: every pull request is squashed into one commit on `main`.** Merge commits and squashes were mixed, so the history read two ways. Replaces, from 2026-12-11, merging with a merge commit. Accepted with it: the commits of each task are seen only on the pull request.

@@ -61,6 +61,8 @@ describe("timer: folding a finished day's stop edits into the day", () => {
     expect(await tick()).toBe(3);
     const stops = await stopsOf(DAY);
     expect(stops.map((s) => s.title)).toEqual(["Belém riverside walk", "Santa Luzia lookout (optional)", "Gelato by the pier"]);
+    // The added stop is known by its edit from now on: its own photo is kept under that (src/shared/stop-edits.ts ownStopId).
+    expect(stops[2]).toMatchObject({ id: add });
     expect(stops[1].notes).toBe("Skip it if it rains. · Closed that day");
     for (const id of [drop, add, note]) expect(await applied(id)).not.toBeNull();
     // The lookout is a place (its key is its item), so dropping the stop before it does not move its "Skipped". Keys by position are in the next test.

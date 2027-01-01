@@ -1,4 +1,4 @@
-/** The local preview's setup steps (roadmap O.1): `.dev.vars` is made when missing and never overwritten; the plan copy carries a photo credit. */
+/** The local preview's setup steps (roadmap O.1): `.dev.vars` is made when missing and never overwritten; the plan is copied, never edited in place. */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -51,11 +51,12 @@ describe("addresses", () => {
 });
 
 describe("makePreviewPlan", () => {
-  it("copies the plan and adds a photo credit, leaving the source alone", () => {
+  it("copies the plan as it is, its photos' records included", () => {
     const into = path.join(tmp(), "trip");
     makePreviewPlan(FIXTURE_ROOT, into);
-    expect(readFileSync(path.join(into, "data", "images.csv"), "utf8")).toContain("lx-belem-walk,4db92b8684d7");
-    expect(() => readFileSync(path.join(FIXTURE_ROOT, "data", "images.csv"))).toThrow();
+    const photos = (root: string) => readFileSync(path.join(root, "data", "images.csv"), "utf8");
+    expect(photos(into)).toBe(photos(FIXTURE_ROOT));
+    expect(photos(into)).toContain("\nlx-belem-walk,");
   });
 
   it("is rebuilt from scratch each time", () => {

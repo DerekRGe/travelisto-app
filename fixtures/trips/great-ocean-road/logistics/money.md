@@ -1,11 +1,11 @@
 ---
 title: Money and payments
-summary: Cards, tolls and parking on the trip.
+summary: Cards and fees on the trip.
 topic: money
 tldr:
   - "Contactless cards work almost everywhere."
-  - "Link the car to a toll account before leaving Melbourne."
-  - "Lookout car parks charge; use a card."
+  - "The way out of Melbourne over the West Gate Bridge has no toll."
+  - "Check for an entry fee when booking the Twelve Apostles."
 ---
 
 # Money and payments

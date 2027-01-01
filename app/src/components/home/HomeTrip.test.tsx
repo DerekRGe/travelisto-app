@@ -127,6 +127,26 @@ describe("HomeTrip by time of day", () => {
     for (const name of ["Directions", "We went to Church of the Good Shepherd", "Paid", "Photo"]) expect(within(c).getByRole("button", { name })).toBeInTheDocument();
   });
 
+  it("with `clear-pages`, Next shows the place's photo beside its name: never a logo, and nothing while it has none (issue 43)", () => {
+    at("2027-02-10T19:30:00Z");
+    const shown = (image: object | undefined, on = true) => {
+      people.value = { ...people.value, viewer: { switches: { "clear-pages": on } } } as PeopleData;
+      Object.assign(data, { images: image ? { "x-church": image } : {} });
+      show();
+      const src = card().querySelector("img")?.getAttribute("src");
+      cleanup();
+      return src;
+    };
+    try {
+      expect(shown({ file: "0123456789ab", credit: "Photo: A. Person" })).toBe("/api/img/0123456789ab-t.webp");
+      expect(shown({ file: "0123456789ab", kind: "logo" })).toBeUndefined();
+      expect(shown(undefined)).toBeUndefined();
+      expect(shown({ file: "0123456789ab" }, false)).toBeUndefined();
+    } finally {
+      Object.assign(data, { images: {} });
+    }
+  });
+
   it("leads with the whole trip's map, then the day's card (decided 2026-12-14)", () => {
     at("2027-02-10T19:30:00Z"); // 08:30
     show();

@@ -113,4 +113,25 @@ describe("the record, and who sees it when", () => {
     expect((await h.call("PUT", `/api/plan/images/${ITEM}`, { data: record(name, h.id("Mum")) }, FOLLOWER)).status).toBe(403);
     expect((await h.call("GET", "/api/state", undefined, ALEX)).json.photo_uploads).toEqual([]);
   });
+
+  it("a stop someone typed into a day has a photo under its own id: shown at once, replaced by another, and published; the followers' plan never names it", async () => {
+    const stop = "se-potluck0001";
+    const put = async (fill: number, who: typeof BLAIR, name: string) => {
+      const file = await sendPhoto(webp(fill), who);
+      const r = await h.call("PUT", `/api/plan/images/${stop}`, { data: { ...record(file, h.id(name)), id: stop } }, who);
+      expect(r.status, r.text).toBeLessThan(300);
+      return file;
+    };
+    await put(1, BLAIR, "Blair");
+    const file = await put(9, ALEX, "Alex");
+    expect((await h.call("GET", "/api/state", undefined, BLAIR)).json.photo_uploads).toMatchObject([{ item_id: stop, photo: { file } }]);
+    const published = await h.call("POST", "/api/plan/publish", { summary: "a photo" }, ALEX);
+    expect(published.status, published.text).toBe(200);
+    const plan = async (name: string) => (await h.files.get(`trips/fixture/plan/v2/${name}.json`))!.text();
+    expect(JSON.parse(await plan("content")).images[stop]).toMatchObject({ file });
+    expect(await plan("family")).not.toContain(file);
+    // Any other id that is no row of the plan still stops a publish.
+    expect((await h.call("PUT", "/api/plan/images/no-such-place", { data: { ...record(file, h.id("Alex")), id: "no-such-place" } }, ALEX)).status).toBeLessThan(300);
+    expect((await h.call("POST", "/api/plan/publish", { summary: "stray" }, ALEX)).status).toBe(422);
+  });
 });

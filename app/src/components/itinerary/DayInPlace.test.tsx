@@ -20,6 +20,9 @@ vi.mock("@/lib/trip", () => ({ useTripDays: () => [{ date: TODAY }, { date: "202
 const index = vi.hoisted(() => ({ value: new Map() as ItemIndexData }));
 vi.mock("@/lib/items", async (orig) => ({ ...(await orig<typeof import("@/lib/items")>()), useItemIndex: () => index.value, useCities: () => [] }) satisfies ItemsMock);
 
+const addPhoto = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/own-photo", () => ({ useStopPhoto: () => addPhoto, useAddPhoto: () => addPhoto }));
+
 import { dayChangeWrite } from "@/lib/stop-edit-writes";
 import { changeWords, DayHistory, DayWordsDialog, historyRows, QuickAddStop } from "./DayInPlace";
 import { ReorderList } from "./ReorderList";
@@ -170,6 +173,61 @@ it("a new stop needs only a name", () => {
   type("What", "Coffee");
   fireEvent.click(button("Add"));
   expect(sent()[0].edits[0]).toEqual({ id: expect.any(String), date: TODAY, action: "add", title: "Coffee", kind: "free" });
+});
+
+describe("a stop someone typed in", () => {
+  const add = { id: "se-typed00001", date: TODAY, action: "add", title: "Potluck", kind: "activity", set_by: "Blair", set_at: "2027-02-11T01:00:00Z" } as StopEdit;
+  const key = `${TODAY}~${add.id}`;
+  const photo = new File(["x"], "table.jpg", { type: "image/jpeg" });
+  const pickPhoto = (label: string) => fireEvent.change(screen.getByLabelText(label), { target: { files: [photo] } });
+  const sheet = (v: StopView) => render(<StopSheet views={[v]} index={0} onIndex={() => {}} date={TODAY} today={TODAY} />, { wrapper: MemoryRouter });
+  beforeEach(() => {
+    addPhoto.mockReset().mockResolvedValue(undefined);
+    // jsdom has no object URLs.
+    Object.assign(URL, { createObjectURL: () => "blob:picked", revokeObjectURL: () => {} });
+    people.value = { ...people.value, state: { checkins: [] }, me: {}, commentsFor: () => [] };
+  });
+
+  it("is added as what people say it is, with a photo kept under its own id", () => {
+    render(<QuickAddStop date={TODAY} onList={() => {}} />);
+    fireEvent.click(button("Add a stop"));
+    expect(screen.getAllByRole("radio").map((r) => r.closest("label")!.textContent)).toEqual(["Sight", "Meal", "Activity", "Event", "Shopping", "Hotel", "Other"]);
+    fireEvent.click(screen.getByRole("radio", { name: "Hotel" }));
+    type("What", "The lodge");
+    pickPhoto("Add a photo");
+    fireEvent.click(button("Add"));
+    const [stop] = sent()[0].edits;
+    expect(stop).toMatchObject({ title: "The lodge", kind: "hotel" });
+    expect(addPhoto).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: stop.id }), photo, expect.any(Promise));
+  });
+
+  it("its kind and its photo are changed in its form, without opening More; a photo alone changes nothing else", () => {
+    const form = (edits: StopEdit[]) => {
+      render(<StopChangeMenu view={view(key, edits)} date={TODAY} />, { wrapper: MemoryRouter });
+      fireEvent.click(button("Edit Potluck"));
+    };
+    form([add]);
+    expect((screen.getByRole("radio", { name: "Activity" }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "Event" }));
+    fireEvent.click(button("Save"));
+    expect(sent()[0].edits).toEqual([expect.objectContaining({ action: "rename", stop_key: key, title: "Potluck", kind: "show" })]);
+    cleanup();
+    write.mockClear();
+    form([add]);
+    pickPhoto("Add a photo");
+    fireEvent.click(button("Save"));
+    expect(write).not.toHaveBeenCalled();
+    expect(addPhoto).toHaveBeenLastCalledWith({ id: add.id }, photo, undefined);
+  });
+
+  it("offers a photo of one's own on its sheet and nothing to ask the assistant for; a stop of the plan with no place offers neither", () => {
+    sheet({ ...view(key, [add]), name: "Potluck" });
+    fireEvent.click(button("Add your own photo"));
+    expect(screen.queryByText("Request a photo")).toBeNull();
+    cleanup();
+    sheet({ ...view(LUNCH), name: "Lunch" });
+    expect(screen.queryByRole("button", { name: /photo/i })).toBeNull();
+  });
 });
 
 describe("Didn't go", () => {
@@ -361,6 +419,12 @@ describe("the day's history", () => {
   it("names every kind of change", () => {
     expect(changeWords(e("x", "1", { action: "move", to_date: "2027-02-12" }), "Lunch")).toContain("Moved Lunch to");
     expect(changeWords(e("x", "1", { action: "people", stop_group: "" }), "Lunch")).toBe("Lunch is for everyone");
+    // A new kind alone is not a new name, whatever the stop was called before it.
+    const key = `${TODAY}~se-add0000001`;
+    const made = e("se-add0000001", "1", { action: "add", title: "Tea" });
+    const named = e("se-b", "2", { stop_key: key, title: "Coffee" });
+    const kind = e("se-c", "3", { stop_key: key, title: "Coffee", kind: "meal" });
+    expect([named, kind].map((x) => changeWords(x, "Coffee", [kind, named, made]))).toEqual(["Renamed a stop to Coffee", "Changed Coffee"]);
   });
 });
 

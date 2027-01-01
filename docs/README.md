@@ -25,6 +25,7 @@ Start with [CONTRIBUTING.md](../CONTRIBUTING.md): setting up, seeing the app wit
 | [PRODUCT.md](../PRODUCT.md) | Who the app is for and what it must do |
 | [DESIGN.md](../DESIGN.md) | How the interface looks: colour roles, type, parts and the rules every trip's look keeps |
 | [Email design](development/email-design.md) | How the engine's emails look and read |
+| [The made-up trips' photos](development/fixture-photos.md) | How the photos in `fixtures/photos/` are added, kept small and kept safe in a public repository |
 | [Trip skills](development/trip-skills.md) | How the `trip-*` agent skills grow, and the rules they keep |
 | [The routine's prompt](development/routine-prompt.md) | The saved prompt of the optional Claude Code routine |
 | [Write usage events](development/write-usage-events.md) | The name each queued write records |

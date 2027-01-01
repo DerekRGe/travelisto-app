@@ -32,6 +32,7 @@ import {
 import { familyPlan, familyProblems } from "../family-plan";
 import { isOptionalTitle, type RuleLeg, STOP_LEG_KINDS, travelStopProblems } from "../stops";
 import { parseSegments } from "../segments";
+import { STOP_EDIT_ID } from "../stop-edits";
 import { stopTimeProblems } from "../blocks";
 import { PRIVATE_FIELDS, splitPlan } from "../plan-split";
 import { tripSettings } from "../trip-settings";
@@ -492,7 +493,8 @@ export function buildPlan(written: PlanSource, opts: BuildOptions): BuildResult 
   // Photos: one row per item id (several ids may share a file).
   const images: ContentBundle["images"] = {};
   for (const { id, creator: _creator, permission: _permission, evidence: _evidence, checked_on: _checked, ...info } of readCsv(errors, source.images, ImageRow)) {
-    if (!allIds.has(id)) errors.push(`data/images.csv: "${id}" is not an id in data/*.csv or research/hotels/options.csv`);
+    // A stop typed into a day has no row: its photo is under the stop's own id.
+    if (!allIds.has(id) && !STOP_EDIT_ID.test(id)) errors.push(`data/images.csv: "${id}" is not an id in data/*.csv or research/hotels/options.csv`);
     else images[id] = info;
   }
 

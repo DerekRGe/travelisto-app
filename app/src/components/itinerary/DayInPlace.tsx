@@ -11,7 +11,6 @@ import clsx from "clsx";
 import { ChevronDown, Plus } from "lucide-react";
 import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
 import { Dialog, DialogCancel, useDirtyForm } from "@/components/Dialog";
-import { Segmented } from "@/components/ui/Segmented";
 import { locale, t } from "@/i18n";
 import { useToday } from "@/lib/clock";
 import { fmtDay } from "@/lib/dates";
@@ -21,11 +20,14 @@ import { usePastDays } from "@/lib/past-days";
 import { usePeople } from "@/lib/people";
 import { api } from "@/lib/people-api";
 import { type DayChange, dayChangeWrite, type NewStopEdit } from "@/lib/stop-edit-writes";
+import { useStopPhoto } from "@/lib/own-photo";
 import { useSwitch } from "@/lib/switches";
 import { useTripDays } from "@/lib/trip";
-import { ADDED_STOP_KINDS, type AddedStopKind, addedStopKey, editableNow, isOptionalStop, keyDate, newStopEditId, notesOf, STOP_TIME, type StopEdit } from "@/shared/stop-edits";
+import { ADDED_STOP_KINDS, type AddedStopKind, addedStopKey, editableNow, isOptionalStop, keepsName, keyDate, newStopEditId, notesOf, ownStopId, STOP_TIME, type StopEdit } from "@/shared/stop-edits";
 import { withoutOptionalMark } from "@/shared/stops";
 import { tripSettings } from "@/shared/trip-settings";
+import { KindPicker } from "./KindPicker";
+import { StopPhotoField } from "./StopPhotoField";
 import type { StopView } from "./Timeline";
 
 const w = () => t.itinerary.inPlace;
@@ -37,7 +39,8 @@ export const useDayInPlace = () => useSwitch("day-in-place");
 /** Send one change (or one Undo) through the write queue: shown at once, kept offline, one Undo in the toast. */
 export function useDayChange() {
   const people = usePeople();
-  return (change: DayChange, toast: string) => void people.write(dayChangeWrite, change, { toast }).catch(() => {});
+  /** Resolves with whether it was taken (or waits on this phone): a refused one has said so itself. */
+  return (change: DayChange, toast: string): Promise<boolean> => people.write(dayChangeWrite, change, { toast }).then(() => true, () => false);
 }
 
 /** Who a stop is for, as account ids (lib/plan-people.ts puts them beside the names); none is everyone. */
@@ -144,12 +147,17 @@ export function EditStopDialog({ view: v, date, onClose, onDrop }: { view: StopV
   const [f, setF] = useState(was);
   const [more, setMore] = useState(false);
   const set = <K extends keyof typeof f>(k: K, value: (typeof f)[K]) => setF((x) => ({ ...x, [k]: value }));
-  const dirty = useDirtyForm([JSON.stringify(f)]);
+  const [photo, setPhoto] = useState<File>();
+  const addPhoto = useStopPhoto();
+  const dirty = useDirtyForm([JSON.stringify(f), photo?.name]);
   const block = !!v.block;
   const typed = !!added && !added.refs && (!added.item_id || !!added.address);
   const travelers = people.roster.filter((r): r is { id: string; name: string } => !!r.id);
   const open = days.map((d) => d.date).filter((d) => d === date || editableNow(d, today, rules.stop_edits, past));
-  const canKind = !v.ref && !block && v.stop.kind !== "transport" && v.stop.kind !== "hotel";
+  // A place from our list says what it is; a typed name, or the pin made from the address typed with it, does not.
+  const ownName = !block && (!v.ref || v.ref.kind === "place");
+  const canKind = ownName && v.stop.kind !== "transport";
+  const own = ownName ? ownStopId(key) : undefined;
   const timeOk = block ? !!f.start && f.end > f.start : !f.end || (!!f.start && f.end > f.start);
   const ok = !!f.name.trim() && timeOk;
 
@@ -172,7 +180,8 @@ export function EditStopDialog({ view: v, date, onClose, onDrop }: { view: StopV
       if (p.movedIn && !p.movedIn.applied_at && keyDate(key) === f.day) undo.push(p.movedIn.id);
       else put({ action: "move", to_date: f.day });
     }
-    if (edits.length || undo.length) change({ edits, undo }, w().stopSaved);
+    const saved = edits.length || undo.length ? change({ edits, undo }, w().stopSaved) : undefined;
+    if (own) addPhoto({ id: own }, photo, saved);
     onClose();
   };
 
@@ -196,6 +205,7 @@ export function EditStopDialog({ view: v, date, onClose, onDrop }: { view: StopV
           {w().name}
           <input className={FIELD} value={f.name} maxLength={120} required autoComplete="off" onChange={(x) => set("name", x.target.value)} />
         </label>
+        {canKind && <KindPicker value={isAddedKind(f.kind) ? f.kind : undefined} onChange={(k) => set("kind", k)} />}
         <div>
           <div className="grid grid-cols-2 gap-3">
             <label className={LABEL}>
@@ -220,6 +230,7 @@ export function EditStopDialog({ view: v, date, onClose, onDrop }: { view: StopV
           <textarea className={clsx(FIELD, "resize-y")} rows={2} value={f.note} maxLength={1000} onChange={(x) => set("note", x.target.value)} />
           <span className="mt-1 block text-meta font-normal text-ink-3">{t.itinerary.edits.noteForUsHint}</span>
         </label>
+        {own && <StopPhotoField value={photo} onChange={setPhoto} current={v.photo} />}
         {!more ? (
           <button type="button" className="btn btn-ghost -ml-4 min-h-11 text-left whitespace-normal" aria-expanded={false} onClick={() => setMore(true)}>
             <ChevronDown size={16} className="shrink-0" aria-hidden /> {travelers.length > 1 ? w().more : w().moreAlone}
@@ -255,12 +266,6 @@ export function EditStopDialog({ view: v, date, onClose, onDrop }: { view: StopV
                   ))}
                 </div>
               </fieldset>
-            )}
-            {canKind && (
-              <div>
-                <p className="mb-1.5 text-sm font-medium text-ink">{t.itinerary.edits.kindLabel}</p>
-                <Segmented<AddedStopKind> label={t.itinerary.edits.kindLabel} value={(isAddedKind(f.kind) ? f.kind : "") as AddedStopKind} onChange={(k) => set("kind", k)} options={ADDED_STOP_KINDS.map((k) => ({ id: k, label: t.itinerary.edits.kinds[k] }))} />
-              </div>
             )}
             {typed && (
               <>
@@ -329,10 +334,14 @@ function QuickAddDialog({ date, time: suggested, onClose, onList }: { date: stri
   const id = useId();
   const [name, setName] = useState("");
   const [time, setTime] = useState(suggested ?? "");
+  const [kind, setKind] = useState<AddedStopKind>("free");
+  const [photo, setPhoto] = useState<File>();
+  const addPhoto = useStopPhoto();
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
     if (!name.trim()) return;
-    change({ edits: [made({ date, action: "add", title: name.trim(), kind: "free", ...(time ? { time } : {}) })] }, t.itinerary.edits.added);
+    const add = made({ date, action: "add", title: name.trim(), kind, ...(time ? { time } : {}) });
+    addPhoto(add, photo, change({ edits: [add] }, t.itinerary.edits.added));
     onClose();
   };
   return (
@@ -340,7 +349,7 @@ function QuickAddDialog({ date, time: suggested, onClose, onList }: { date: stri
       open
       onClose={onClose}
       title={t.itinerary.edits.add}
-      dirty={!!name.trim()}
+      dirty={!!name.trim() || !!photo}
       footer={
         <>
           <DialogCancel />
@@ -350,7 +359,7 @@ function QuickAddDialog({ date, time: suggested, onClose, onList }: { date: stri
         </>
       }
     >
-      <form id={id} onSubmit={submit} className="space-y-3">
+      <form id={id} onSubmit={submit} className="space-y-4">
         <div className="grid grid-cols-[minmax(0,1fr)_8.75rem] gap-3">
           <label className={LABEL}>
             {w().what}
@@ -362,6 +371,8 @@ function QuickAddDialog({ date, time: suggested, onClose, onList }: { date: stri
             <input type="time" className={FIELD} value={time} onChange={(x) => setTime(x.target.value)} />
           </label>
         </div>
+        <KindPicker value={kind} onChange={setKind} />
+        <StopPhotoField value={photo} onChange={setPhoto} />
         <button type="button" className="btn btn-ghost -ml-4 min-h-11" onClick={onList}>
           {w().fromList}
         </button>
@@ -395,7 +406,7 @@ export function historyRows(edits: readonly StopEdit[]): HistoryRow[] {
 const when = (at: string) => zonedDate(Date.parse(at), tripSettings().timeZone, locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 /** One change in words, naming the stop: "Renamed Lunch to Lunch at the market". */
-export function changeWords(e: StopEdit, name: string): string {
+export function changeWords(e: StopEdit, name: string, edits: readonly StopEdit[] = []): string {
   const h = w().did;
   switch (e.action) {
     case "add":
@@ -407,7 +418,7 @@ export function changeWords(e: StopEdit, name: string): string {
     case "retime":
       return e.time ? h.retime(name, e.end_time ? `${e.time}–${e.end_time}` : e.time) : h.noTime(name);
     case "rename":
-      return h.rename(e.title ?? name);
+      return keepsName(e, edits) ? h.changed(e.title ?? name) : h.rename(e.title ?? name);
     case "note":
     case "notes":
       return h.note(name);
@@ -479,13 +490,13 @@ export function DayHistory({ date, nameOf }: { date: string; nameOf: (key: strin
             {list.map(({ edit: e, holds }) => (
               <li key={e.id} className="flex items-center gap-3 py-2.5">
                 <span className="min-w-0 flex-1">
-                  <span className={clsx("block text-copy [overflow-wrap:anywhere]", holds ? "text-ink" : "text-ink-3")}>{changeWords(e, name(e))}</span>
+                  <span className={clsx("block text-copy [overflow-wrap:anywhere]", holds ? "text-ink" : "text-ink-3")}>{changeWords(e, name(e), rows)}</span>
                   <span className="block text-meta text-ink-3">
                     {[w().byAt(e.set_by, when(e.set_at)), e.reverted_at ? w().takenBack(e.reverted_by ?? "") : !holds ? w().overtaken : e.applied_at ? w().inPlan : ""].filter(Boolean).join(" · ")}
                   </span>
                 </span>
                 {holds && !e.applied_at && (
-                  <button type="button" className="btn btn-ghost btn-sm min-h-11 shrink-0" onClick={() => change({ undo: [e.id] }, t.itinerary.edits.undone)} aria-label={`${w().putBack}: ${changeWords(e, name(e))}`}>
+                  <button type="button" className="btn btn-ghost btn-sm min-h-11 shrink-0" onClick={() => change({ undo: [e.id] }, t.itinerary.edits.undone)} aria-label={`${w().putBack}: ${changeWords(e, name(e), rows)}`}>
                     {w().putBack}
                   </button>
                 )}

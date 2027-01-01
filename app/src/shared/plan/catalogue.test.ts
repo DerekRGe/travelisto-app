@@ -8,7 +8,11 @@ import { buildPlan } from "./build";
 import { applyCatalogue, seedCatalogueFromSource, showablePhoto } from "./catalogue";
 import type { PlanSource, Row } from "./source";
 
-const fixture = () => readPlanFolder(FIXTURE_ROOT);
+/** The fixture plan with no photo of its own: these tests are about the catalogue's. */
+const fixture = (): PlanSource => {
+  const source = readPlanFolder(FIXTURE_ROOT);
+  return { ...source, images: { ...source.images, rows: [] } };
+};
 const opts = { generatedAt: "2026-11-27T00:00:00.000Z" };
 
 const PLACE: CatalogPlace = { id: "cp-0a1b2c3d4e", kind: "restaurant", name_en: "Shared Fish Shack", name_local: "Barraca Partilhada", address_local: "9 Pier Road", lat: 38.6, lng: -8.3 };

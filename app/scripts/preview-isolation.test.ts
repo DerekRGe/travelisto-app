@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { contentRoot } from "./content-root";
-import { makePreviewPublic, migrateArgs, PREVIEW_STATE, previewEnv, r2PutArgs } from "./preview-setup";
+import { makePreviewPublic, migrateArgs, PREVIEW_STATE, previewEnv } from "./preview-setup";
 import { seedArgs } from "./trip-seed";
 
 const APP = "/work/app";
@@ -25,12 +25,11 @@ describe("the preview's own state", () => {
     expect(path.join(APP, PREVIEW_STATE)).not.toContain(path.join(".wrangler", "state"));
   });
 
-  it("is where the migrations, the seed and the R2 puts all write", () => {
+  it("is where the migrations, the seed and the photos all write", () => {
     const env = previewEnv({}, APP, "/plan");
     expect(persistedTo(migrateArgs(APP))).toBe(state);
-    expect(persistedTo(r2PutArgs(APP, "bucket", "x-t.webp", "/f"))).toBe(state);
     expect(persistedTo(seedArgs("/seed.sql", env))).toBe(state);
-    expect(env.PREVIEW_STATE_DIR).toBe(state); // the Vite plugin's persistState reads this (vite.config.ts)
+    expect(env.PREVIEW_STATE_DIR).toBe(state); // read by the Vite plugin's persistState (vite.config.ts) and by scripts/fixture-photos.ts
   });
 
   it("is used by the seed only when the preview asks: the ordinary seed keeps the shared state", () => {

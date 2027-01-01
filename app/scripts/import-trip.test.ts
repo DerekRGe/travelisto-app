@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { FIXTURE_ROOT } from "./content-root";
-import { checkFiles, localFile, refusedByEngine } from "./import/files";
+import { readPlanFolder } from "./plan-folder";
+import { checkFiles, imageObjects, localFile, refusedByEngine } from "./import/files";
 import { oldDump } from "./import/test-dump";
 import { parseArgs, run } from "./import-trip";
 
@@ -92,12 +93,15 @@ describe("import-trip --dry-run with a database and files", () => {
 
   it("lists the files the rows name that the folder lacks, and passes when they are all there", async () => {
     const db = dumpFile();
+    const photos = imageObjects(readPlanFolder(FIXTURE_ROOT));
+    expect(photos).not.toHaveLength(0);
     const missing = await cli([FIXTURE_ROOT, "--dry-run", "--settings", SETTINGS, "--database", db, "--out", scratch(), "--files", filesDir(["uploads/item-1/at-1-ticket.pdf"])]);
     expect(missing.code).toBe(1);
     expect(missing.text).toMatch(/tickets: 1 of 1 present/);
     expect(missing.text).toMatch(/journal photos: 0 of 1 present/);
+    expect(missing.text).toContain(`plan photos: 0 of ${photos.length} present`);
     expect(missing.text).toMatch(/journal photos: journal\/j-1\/ph-1/);
-    const all = await cli([FIXTURE_ROOT, "--dry-run", "--settings", SETTINGS, "--database", db, "--out", scratch(), "--files", filesDir(["uploads/item-1/at-1-ticket.pdf", "journal/j-1/ph-1"])]);
+    const all = await cli([FIXTURE_ROOT, "--dry-run", "--settings", SETTINGS, "--database", db, "--out", scratch(), "--files", filesDir(["uploads/item-1/at-1-ticket.pdf", "journal/j-1/ph-1", ...photos])]);
     expect(all.code).toBe(0);
   });
 

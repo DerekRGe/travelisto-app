@@ -6,6 +6,7 @@
  * On the second trip (`localhost`, one journey at a time: e2e/plan-trip-lock.ts) with the fixture plan. The page's clock is set to a trip
  * day; the server keeps real time, so the group rule is set to "any day" for the journey, and it and the switches are put back afterwards.
  */
+import sharp from "sharp";
 import { type BrowserContext, expect, test } from "@playwright/test";
 import { FIXTURE_ROOT } from "../scripts/content-root";
 import { readPlanFolder } from "../scripts/plan-folder";
@@ -131,12 +132,29 @@ test("a title, a planned stop and where they really went yesterday reach a secon
     await page.getByRole("button", { name: "Add a stop" }).click();
     await page.getByRole("button", { name: "Pick from our list" }).click();
     await expect(page.getByRole("dialog").getByRole("option").first()).toBeVisible();
+
+    // A stop of their own: what it is, and a photo, which its card shows the second traveler too.
+    await page.goto(`/itinerary/${YESTERDAY}?edit=1`);
+    await page.getByRole("button", { name: "Add a stop" }).click();
+    const own = page.getByRole("dialog", { name: "Add a stop" });
+    await own.getByLabel("What").fill("Potluck at the pier");
+    await own.getByText("Event", { exact: true }).click();
+    await own.getByLabel("Add a photo").setInputFiles({ name: "pier.png", mimeType: "image/png", buffer: await sharp({ create: { width: 240, height: 160, channels: 3, background: { r: 200, g: 120, b: 40 } } }).png().toBuffer() });
+    await own.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.getByText("Photo added")).toBeVisible();
+    await blair.page.reload();
+    const pier = blair.page.getByRole("button", { name: /Potluck at the pier/ }).locator("img");
+    await expect(pier).toHaveAttribute("src", /^\/api\/img\/[0-9a-f]{12}-t\.webp$/);
+    await pier.scrollIntoViewIfNeeded();
+    await expect.poll(() => pier.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
     await page.goto("/plan/edit/days");
     await expect(page.getByRole("link", { name: /Drive to Sintra/ }).first()).toHaveAttribute("href", `/itinerary/${YESTERDAY}`);
     await page.getByRole("link", { name: /^Details: Drive to Sintra/ }).click();
     await expect(page.getByRole("link", { name: "Open the day" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Stops" })).toHaveCount(0);
   } finally {
+    const { stop_edits = [] } = (await (await api.get("/api/state", { headers: ALEX })).json()) as { stop_edits?: { id: string; action: string; title?: string }[] };
+    for (const e of stop_edits) if (e.action === "add" && e.title === "Potluck at the pier") await api.delete(`/api/plan/images/${e.id}`, { headers: ALEX }).catch(() => undefined);
     await putBack(alex.context).catch(() => undefined);
     await api.put("/api/group-rules", { headers: ALEX, data: { stop_edits: rule } }).catch(() => undefined);
     await setSwitches(alex.context, port, false).catch(() => undefined);

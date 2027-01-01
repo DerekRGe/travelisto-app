@@ -303,6 +303,7 @@ Enforced by: `app/scripts/no-hand-shadows-radii.test.ts` (an arbitrary radius in
 - **Dropdowns** (`select.field`): the app draws the arrow, a 16px grey chevron 12px clear of the edge; a select with its own icon takes `bg-none`.
 - **Charts in the portal** (Admin, Usage): one measure a day as ink columns over 30 days, 2px apart, on a hairline baseline with the peak labelled once; pointing at a day names it and its figure above the columns, and the same figures are a table for a screen reader. A share of a limit is an 8px ink bar on a sunken track.
 - **Choice** (`.choice`): a radio or checkbox in a card, pressed anywhere. Chosen is a sunken card with a doubled ink edge and a 600 label; keyboard focus is a 3px ink outline clear of the card. The two never look alike.
+- **Kind of stop** (`KindPicker`): radios as tiles, at least 72px wide and 64px high, each with the icon the stop will show over its word; chosen as in Choice. For a stop someone typed in, in every form that adds or changes one. An activity's icon is a Ferris wheel, which says no one sport; Other is a map pin.
 
 ### Settings
 
@@ -349,6 +350,7 @@ The one part a trip document adds (roadmap F.5, documented in F.8; `app/src/comp
 - **Weather:** one line of plain words for where we sleep that night ("Partly cloudy, 22° by day, 16° at night"), or before the forecast reaches the day, the usual weather ("Usually about 18° by day"). A day card's chip says "Usually" in words too, never a "~".
 - **Where we sleep:** one answer for every page (`app/src/shared/nights.ts`, roadmap D.2), said in words on a day ("Where we sleep"), never as an unlabelled icon.
 - **Plate:** a place's photo with its credit, which folds away when there is no photo.
+- **The Next card's photo** (switch `clear-pages`): a small square beside the stop's name, 80 px on a phone, so the card's four actions stay on the first screen. Never a wide picture above the name, never a logo, and nothing in its place when the stop has no photo.
 - **Assistant name:** what the assistant wrote is signed "Robotita", which opens a short sheet saying what it is. The sheet is drawn at the end of the page, so the name can sit inside a sentence.
 
 ### One thing at a time (switch `clear-pages`)

@@ -34,6 +34,7 @@ import { DayWeather, WeatherChip } from "@/components/itinerary/Weather";
 import { HeroArt } from "@/components/Motif";
 import { Masthead } from "@/components/home/Masthead";
 import { SectionTitle } from "@/components/PageHeader";
+import { Photo } from "@/components/Photo";
 import { PhotoButton } from "@/components/journal/PhotoButton";
 import { Skeleton } from "@/components/Skeleton";
 import { PaidButton } from "@/components/spend/PaidButton";
@@ -45,6 +46,7 @@ import { useNow, useToday } from "@/lib/clock";
 import { useContent } from "@/lib/content";
 import { fmtDay } from "@/lib/dates";
 import { useCanEditDay, useDayPlan } from "@/lib/day-plan";
+import { stopImage } from "@/lib/images";
 import { cityName, itemHref, useCities, useItemIndex } from "@/lib/items";
 import { useJournalActivity } from "@/lib/journal-social";
 import { othersToday, tripMinutes, nowNext, stopsForMe, type NowNext, type StopParty, type StopState } from "@/lib/now-next";
@@ -194,6 +196,7 @@ function DayHeading({ today }: { today: string }) {
 function NowNextCard({ today, nn, minutesOf }: { today: string; nn: ReturnType<typeof nowNext<Planned>>; minutesOf: (s: Stop) => number | undefined }) {
   const people = usePeople();
   const clear = useSwitch("clear-pages");
+  const { data: content } = useContent();
   const index = useItemIndex();
   const [directions, setDirections] = useState(false);
   const mark = useMarkStop();
@@ -233,25 +236,33 @@ function NowNextCard({ today, nn, minutesOf }: { today: string; nn: ReturnType<t
   const canMark = people.isTraveler && !people.readOnly;
   // A stop carried from yesterday is yesterday's: its marks, its sheet and its link are that day's.
   const date = p.from?.date ?? today;
+  const image = clear ? stopImage(content, p.stop, ref, p.key) : undefined;
+  const photo = image?.kind === "logo" ? undefined : image;
   // The stop as the Day page's sheet sees it, for its "Change…" menu.
   const view: StopView = { key: p.key, plan: p, stop: p.stop, name, ref, outcome: p.outcome };
 
   return (
     <div>
       <section aria-labelledby="home-now-label" className="card p-4 sm:p-5">
-        <p id="home-now-label" className="flex flex-wrap items-baseline gap-x-2 text-meta">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-accent">
-            <span className="size-1.5 rounded-full bg-accent" aria-hidden />
-            {nn.now ? h.now : h.next}
-          </span>{" "}
-          <StopWhen p={p} today={today} leg={leg} />
-        </p>
-        <h2 className="mt-1 font-display text-2xl leading-snug font-medium text-ink text-balance">
-          <Link to={`/itinerary/${date}`} className="hover:text-accent">
-            {name}
-          </Link>
-        </h2>
-        {leg && <p className="mt-0.5 text-sm text-ink-2">{legLine(leg)}</p>}
+        {/* The place itself beside its name, so the actions under it stay on a phone's first screen (issue 43). Its credit is on its sheet. */}
+        <div className="flex items-start gap-3 sm:gap-4">
+          <div className="min-w-0 flex-1">
+            <p id="home-now-label" className="flex flex-wrap items-baseline gap-x-2 text-meta">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-accent">
+                <span className="size-1.5 rounded-full bg-accent" aria-hidden />
+                {nn.now ? h.now : h.next}
+              </span>{" "}
+              <StopWhen p={p} today={today} leg={leg} />
+            </p>
+            <h2 className="mt-1 font-display text-2xl leading-snug font-medium text-ink text-balance">
+              <Link to={`/itinerary/${date}`} className="hover:text-accent">
+                {name}
+              </Link>
+            </h2>
+            {leg && <p className="mt-0.5 text-sm text-ink-2">{legLine(leg)}</p>}
+          </div>
+          {photo && <Photo photo={photo} fallback={null} className="size-20 rounded-xl sm:size-24" />}
+        </div>
         <ChineseCard name={target.name_local} address={target.address_local} />
         {ref && <BookingRefs targetId={ref.id} />}
 

@@ -18,7 +18,9 @@ describe("the importer's catalogue part, on this machine", () => {
     const { entries } = seedCatalogueFromSource(readPlanFolder(FIXTURE_ROOT));
     expect(text).toContain(`Catalogue: ${entries.length} place(s) would be created or matched`);
     expect(text).toMatch(/restaurant 7/);
-    expect(text).toMatch(/0 with a photo that may be shown/);
+    const withPhoto = entries.filter((e) => e.photo).length;
+    expect(withPhoto).toBeGreaterThan(0);
+    expect(text).toContain(`${withPhoto} with a photo that may be shown`);
     expect(entries).not.toHaveLength(0);
     for (const e of entries) expect(text).not.toContain(e.place.name_en);
     expect(text).not.toMatch(/fictional/i);

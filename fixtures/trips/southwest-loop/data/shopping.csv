@@ -1,4 +1,4 @@
 id,status,decided_on,reason,source,suggested_by,lat,lng,name_local,address_local,city,name_en,kind,what,hours,metro,date,url,notes
 mo-outfitter,chosen,2026-11-04,,research/destinations/moab.md,triage,38.5715,-109.5505,,"Main St, Moab",moab,Desert Outfitters,store,"Trail snacks, sun hats and a cooler for the car",08:00-20:00,,2027-10-08,,"An invented outdoor shop; stock the cooler once, for the next few days."
 zi-grocery,chosen,2026-11-04,,research/destinations/zion.md,triage,37.191,-112.9975,,"Zion Park Blvd, Springdale",zion,Springdale Market,store,"Water, fruit and trail lunches",07:00-21:00,,2027-10-12,,An invented grocery.
-dv-store,chosen,2026-11-04,,research/destinations/death-valley.md,triage,36.4565,-116.867,,"Highway 190, Furnace Creek",death-valley,Furnace Creek General Store,store,Water by the case and ice,08:00-18:00,,2027-10-16,,An invented store; the nearest is an hour away.
+dv-store,chosen,2026-11-04,,research/destinations/death-valley.md,triage,36.4565,-116.867,,"Highway 190, Furnace Creek",death-valley,Furnace Creek General Store,store,Water by the case and ice,08:00-18:00,,2027-10-16,,The valley's own store; the next one is a long drive away.

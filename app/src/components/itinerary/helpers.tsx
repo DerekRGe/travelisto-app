@@ -1,10 +1,11 @@
 /** Shared bits for the itinerary and day pages. */
-import { Bike, BedDouble, Binoculars, Car, Coffee, ShoppingBag, Sparkles, Ticket, Utensils, type LucideIcon } from "lucide-react";
+import { BedDouble, Binoculars, Car, Coffee, FerrisWheel, MapPin, ShoppingBag, Sparkles, Ticket, Utensils, type LucideIcon } from "lucide-react";
 import type { ContentBundle, Day, Experience, Restaurant, TransportLeg } from "@/shared/schema";
 type DayStop = Day["stops"][number];
 import type { PeopleApi } from "@/lib/people";
 import { citySlug, isBooked, isDecided } from "@/lib/items";
 import { t } from "@/i18n";
+import type { AddedStopKind } from "@/shared/stop-edits";
 
 export const STOP_ICON: Record<NonNullable<DayStop["kind"]>, LucideIcon> = {
   sight: Binoculars,
@@ -13,10 +14,13 @@ export const STOP_ICON: Record<NonNullable<DayStop["kind"]>, LucideIcon> = {
   hotel: BedDouble,
   shopping: ShoppingBag,
   show: Ticket,
-  activity: Bike,
+  // Anything there is to do: a class, a ride, a boat. Nothing that says one sport.
+  activity: FerrisWheel,
   free: Coffee,
 };
 export const stopIcon = (k?: DayStop["kind"]) => (k && STOP_ICON[k]) || Sparkles;
+/** A kind as a typed-in stop shows it: "free" is free time in the plan, and "Other" on a stop someone named. */
+export const addedKindIcon = (k: AddedStopKind): LucideIcon => (k === "free" ? MapPin : STOP_ICON[k]);
 
 export interface BookItem {
   id: string;

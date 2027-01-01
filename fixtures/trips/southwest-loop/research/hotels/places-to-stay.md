@@ -20,5 +20,5 @@ _The places to stay are invented. Each is also on the Hotels page._
 | 2 nights in Bryce Canyon | Hoodoo Pines Lodge | none |
 | 2 nights in Zion | Cottonwood Inn | Canyon Cabin (rejected) |
 | 2 nights in Las Vegas | Mojave Palms Hotel | none |
-| 2 nights in Death Valley | Salt Flat Ranch Inn | none |
+| 2 nights in Death Valley | Salt Flat Inn | none |
 | 1 night in Pasadena | Rosewood Motor Lodge | none |
