@@ -212,5 +212,12 @@ describe("the routes that read together", () => {
       expect(await me()).toEqual({ name: "Alex", lang: "es-MX", welcome: true });
       expect(await degraded()).toEqual(["account_prefs"]);
     });
+
+    it("answers with no language, not an error, for someone who chose one only on their account when that cannot be read", async () => {
+      await h.tripDb.prepare("DELETE FROM user_prefs").run();
+      h.failD1(/SELECT lang FROM account_prefs/);
+      expect(await me()).toEqual({ name: "Alex", lang: null, welcome: true });
+      expect(await degraded()).toEqual(["account_prefs"]);
+    });
   });
 });

@@ -225,6 +225,26 @@ describe("deleting", () => {
     expect(await keys(`trips/${t.id}/`)).toEqual([]);
     expect(await h.db.prepare("SELECT id FROM trips WHERE id=?").bind(t.id).first()).toBeNull();
   });
+
+  it("removes the second copies of the trip's files and backups too, and no other trip's", async () => {
+    const t = await seeded();
+    const mine = [`trips/${t.id}/uploads/a@1`, `backups/${t.id}/2026-01-01.sql.gz@1`];
+    const other = `trips/${t.id}-2/uploads/a@1`;
+    for (const k of [...mine, other]) await h.copies.put(k, "x");
+    await h.db.prepare("INSERT INTO file_copy_runs (owner, checked_on) VALUES (?,'2026-01-01')").bind(t.id).run();
+    await h.db.prepare("INSERT INTO file_copy_gone (copy_key, owner, gone_at) VALUES (?,?,'t')").bind(mine[0], t.id).run();
+    h.env.FILES_COPY = h.copies;
+    try {
+      await archiveSettled(t.id);
+      expect((await admin("POST", `/trips/${t.id}/delete`, { confirm_name: "Gone Trip" })).json).toMatchObject({ stage: "done" });
+      for (const k of mine) expect(await h.copies.head(k), k).toBeNull();
+      expect(await h.copies.head(other)).not.toBeNull();
+      for (const table of ["file_copy_runs", "file_copy_gone"]) expect(await h.db.prepare(`SELECT owner FROM ${table} WHERE owner=?`).bind(t.id).first(), table).toBeNull();
+    } finally {
+      h.env.FILES_COPY = undefined;
+      await h.copies.delete(other);
+    }
+  });
 });
 
 /**
@@ -730,6 +750,34 @@ describe("the deletion fence (Q.2)", () => {
     } finally {
       h.env.BACKUPS = "off";
     }
+  });
+
+  it("files put back from their second copies while the trip is deleted are refused, and none is left", async () => {
+    const t = await seeded();
+    const key = `trips/${t.id}/uploads/lost`;
+    const copy = `${key}@${"0".repeat(32)}`;
+    const others = [`trips/${t.id}-2/a@${"0".repeat(32)}`, `backups/${t.id}-2/2026-01-01.sql.gz@${"0".repeat(32)}`];
+    for (const k of [copy, `trips/${t.id}/uploads/fails@${"1".repeat(32)}`, ...others]) await h.copies.put(k, "x");
+    // Another file of the same few cannot be read: the restore fails, and must still wait for the one on its way.
+    h.env.FILES_COPY = new Proxy(h.copies, { get: (b, p) => (p === "get" ? async (k: string) => (k.includes("/fails@") ? Promise.reject(new Error("injected")) : b.get(k)) : Reflect.get(b, p)) });
+    await archived(t);
+    const puts = holdPuts(/uploads\/lost$/);
+    let running: ReturnType<typeof h.call> | undefined;
+    try {
+      running = h.call("POST", `/api/admin/trips/${t.id}/file-copies/restore`, { since: "2020-01-01", confirm: t.id }, { as: ADMIN });
+      const put = await puts.nth(0);
+      expect((await del(t)).json.stage).toBe("done");
+      put.release();
+      expect((await running).json.code).toBe("trip_deleting");
+    } finally {
+      puts.restore();
+      await Promise.allSettled([running]);
+      h.env.FILES_COPY = undefined;
+    }
+    expect(await keys(`trips/${t.id}/`)).toEqual([]);
+    expect(await h.copies.head(copy)).toBeNull();
+    for (const k of others) expect(await h.copies.head(k), k).not.toBeNull();
+    await h.copies.delete(others);
   });
 
   it("Q.17 R-d: an invitation to a trip whose delete is open cannot be accepted; one to an archived trip still can, without writing its database", async () => {

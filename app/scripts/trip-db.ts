@@ -16,6 +16,9 @@
  *   backups <id>                       the daily backups held in R2
  *   backup-now <id>                    write today's backup now
  *   backup-get <id> --date YYYY-MM-DD --out <dir>   download one (a .sql.gz)
+ *   files-copies <id>                  the second copy of the trip's files: when it was checked, and what it holds
+ *   files-restore <id> --since YYYY-MM-DD [--confirm <id>]   put back files that went missing since that day (without --confirm: only count)
+ *   files-release <id> --confirm <id>  the missing files were meant to go: stop holding their old copies
  *   backup-all --out <dir>             export every trip in the index into <dir>
  *
  *   --url <base>   the Worker to ask: any trip's address, e.g. https://trip.example.org. Default http://localhost:5173
@@ -34,9 +37,9 @@ import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 
 export const DEFAULT_URL = "http://localhost:5173";
-const COMMANDS = ["trips", "version", "stats", "export", "import", "query", "bookmark", "restore", "backups", "backup-now", "backup-get", "backup-all"] as const;
+const COMMANDS = ["trips", "version", "stats", "export", "import", "query", "bookmark", "restore", "backups", "backup-now", "backup-get", "backup-all", "files-copies", "files-restore", "files-release"] as const;
 export type Command = (typeof COMMANDS)[number];
-const NEEDS_TRIP: Command[] = ["version", "stats", "export", "import", "query", "bookmark", "restore", "backups", "backup-now", "backup-get"];
+const NEEDS_TRIP: Command[] = ["version", "stats", "export", "import", "query", "bookmark", "restore", "backups", "backup-now", "backup-get", "files-copies", "files-restore", "files-release"];
 
 export interface Args {
   command: Command;
@@ -50,11 +53,12 @@ export interface Args {
   bookmark?: string;
   confirm?: string;
   date?: string;
+  since?: string;
   as?: string;
   force: boolean;
 }
 
-const VALUE_FLAGS = new Set(["url", "out", "file", "sql", "sql-file", "time", "bookmark", "confirm", "date", "as"]);
+const VALUE_FLAGS = new Set(["url", "out", "file", "sql", "sql-file", "time", "bookmark", "confirm", "date", "since", "as"]);
 
 export function parseArgs(argv: string[]): Args {
   const flags = new Map<string, string | true>();
@@ -79,12 +83,14 @@ export function parseArgs(argv: string[]): Args {
   if (NEEDS_TRIP.includes(cmd) && !tripId) throw new Error(`${cmd} needs a trip id (trip-db trips lists them)`);
   if (!NEEDS_TRIP.includes(cmd) && tripId) throw new Error(`${cmd} takes no trip id`);
   const s = (k: string) => (typeof flags.get(k) === "string" ? (flags.get(k) as string) : undefined);
-  const args: Args = { command: cmd, tripId, url: (s("url") ?? DEFAULT_URL).replace(/\/+$/, ""), out: s("out"), file: s("file"), sql: s("sql"), sqlFile: s("sql-file"), time: s("time"), bookmark: s("bookmark"), confirm: s("confirm"), date: s("date"), as: s("as"), force: flags.get("force") === true };
+  const args: Args = { command: cmd, tripId, url: (s("url") ?? DEFAULT_URL).replace(/\/+$/, ""), out: s("out"), file: s("file"), sql: s("sql"), sqlFile: s("sql-file"), time: s("time"), bookmark: s("bookmark"), confirm: s("confirm"), date: s("date"), since: s("since"), as: s("as"), force: flags.get("force") === true };
   if (["export", "backup-get", "backup-all"].includes(cmd) && !args.out) throw new Error(`${cmd} needs --out <directory> (outside the repository: an export holds personal data)`);
   if (cmd === "import" && !args.file) throw new Error("import needs --file <path to an export>");
   if (cmd === "query" && !args.sql && !args.sqlFile) throw new Error('query needs --sql "<statement>" or --sql-file <path>');
   if (cmd === "restore" && !args.bookmark && !args.time) throw new Error("restore needs --bookmark <b> or --time <ISO time>, and --confirm <tripId>");
   if (cmd === "backup-get" && !args.date) throw new Error("backup-get needs --date YYYY-MM-DD");
+  if (cmd === "files-restore" && !args.since) throw new Error("files-restore needs --since YYYY-MM-DD, the day the files went missing");
+  if (cmd === "files-release" && args.confirm !== args.tripId) throw new Error(`files-release removes old copies for good. Repeat the id to confirm: --confirm ${args.tripId}`);
   if (args.as && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(args.url)) throw new Error("--as is for local development only (a http://localhost address)");
   return args;
 }
@@ -258,6 +264,40 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
     case "backup-now": {
       const r = await (await call("POST", trip("/backups"))).json();
       deps.out(`Backed up ${(r as { rows: number }).rows} rows (${(r as { bytes: number }).bytes} bytes compressed) as ${(r as { date: string }).date}.`);
+      return 0;
+    }
+    case "files-copies": {
+      type Held = { checked_on: string | null; files: number; bytes: number; old: number; held: boolean };
+      const s = (await getJson(trip("/file-copies"))) as Held & { shared: Held };
+      const line = (who: string, x: Held) => deps.out(`${who}: ${x.checked_on ? `last checked ${x.checked_on}, ${x.files} files copied (${x.bytes} bytes), and ${x.old} copies of files deleted or replaced since` : "not checked in full yet"}${x.held ? " (MANY MISSING)" : ""}`);
+      line("This trip", s);
+      line("Shared by every trip", s.shared);
+      if (s.held || s.shared.held) deps.out("Many files are missing, so no old copy is being removed. If that was a mistake: files-restore. If they were meant to go: files-release.");
+      return 0;
+    }
+    case "files-restore": {
+      type Restored = { missing: number; bytes: number; restored: number; lost: number; left: number };
+      if (args.confirm === undefined) {
+        const r = (await postJson(trip("/file-copies/restore"), { since: args.since })) as Restored;
+        deps.out(`${r.missing} files (${r.bytes} bytes) went missing since ${args.since}.${r.missing ? ` To put them back, add --confirm ${args.tripId}` : ""}`);
+        return 0;
+      }
+      let done = 0;
+      let lost = 0;
+      for (;;) {
+        const r = (await postJson(trip("/file-copies/restore"), { since: args.since, confirm: args.confirm })) as Restored;
+        done += r.restored;
+        lost += r.lost;
+        if (!r.left) break;
+        deps.out(`${done} put back, ${r.left} to go`);
+      }
+      deps.out(`${done} files put back. No file that was there was touched.`);
+      if (lost) deps.out(`${lost} could not be: their copy was gone too.`);
+      return lost ? 1 : 0;
+    }
+    case "files-release": {
+      const r = (await postJson(trip("/file-copies/release"), { confirm: args.confirm })) as { removed: number };
+      deps.out(`${r.removed} old copies removed. The rest go 30 days after their file did.`);
       return 0;
     }
     case "backup-get": {

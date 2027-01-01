@@ -21,6 +21,8 @@ export const TABLE_HOMES = {
   log_lines: "shared", // platform logs (warn/error lines kept 90 days)
   log_rollup: "shared", // daily log counts, before they were kept per trip (migration 0075); read-only history
   log_rollup_trip: "shared", // daily log counts per trip (empty trip_id: the platform's own)
+  file_copy_runs: "shared", // the second copy of each trip's files: when it was last checked (worker/file-copies.ts)
+  file_copy_gone: "shared", // copies whose file is gone, kept 30 days from then
   api_rate_limits: "shared", // per-minute request counters (platform abuse limit)
   link_previews: "shared", // cache of what a web page's title and picture are, each row named by its trip and address (worker/link-preview.ts)
   // The place and photo catalogue (migration 0064, roadmap 3.5): public facts and permitted photos, stored once for every trip. A trip links with `catalog_id`.

@@ -62,7 +62,12 @@
     { "tag": "v2-routine-waker", "new_sqlite_classes": ["RoutineWaker"] }
   ],
   // Tickets and booking files. Private: no public or r2.dev access; served only by the worker to travelers.
-  "r2_buckets": [{ "binding": "FILES", "bucket_name": "my-trips-files" }],
+  // FILES_COPY: a second bucket with a daily copy of every file and backup, and of deleted ones for 30 days (worker/file-copies.ts). Optional; it
+  // must exist before a deploy that names it. Private too.
+  "r2_buckets": [
+    { "binding": "FILES", "bucket_name": "my-trips-files" },
+    { "binding": "FILES_COPY", "bucket_name": "my-trips-files-copy" }
+  ],
   // Workers AI: translates comments and ideas when someone taps "Traducir" / "Translate" (free daily allocation).
   // remote: false keeps local dev and tests offline (no Cloudflare login); there the endpoint says translation is unavailable.
   "ai": { "binding": "AI", "remote": false },

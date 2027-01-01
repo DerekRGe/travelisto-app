@@ -134,7 +134,7 @@ describe("npm run setup, from nothing", () => {
 
     const w = fake.world;
     expect(w.dbs.map((x) => x.name)).toEqual(["travelisto-db"]);
-    expect([...w.buckets]).toEqual(["travelisto-files"]);
+    expect([...w.buckets]).toEqual(["travelisto-files", "travelisto-files-copy"]);
     expect(w.migrations).toBe(1);
     expect(w.deploys).toBe(1);
     expect(w.owners).toEqual(["pat@example.com"]);
@@ -163,7 +163,7 @@ describe("npm run setup, from nothing", () => {
     const config = unstable_readConfig({ config: join(dir, "wrangler.deploy.jsonc") });
     expect(config.name).toBe("travelisto");
     expect(config.d1_databases[0]).toMatchObject({ binding: "DB", database_name: "travelisto-db", database_id: w.dbs[0].uuid });
-    expect(config.r2_buckets[0]).toMatchObject({ binding: "FILES", bucket_name: "travelisto-files" });
+    expect(config.r2_buckets).toEqual([{ binding: "FILES", bucket_name: "travelisto-files" }, { binding: "FILES_COPY", bucket_name: "travelisto-files-copy" }]);
     expect(config.vars).toMatchObject({ COOKIE_DOMAIN: "example.com", PORTAL_HOST: "trips.example.com", SIGN_IN_FROM: "Travelisto <signin@mail.example.com>", PHOTO_RULE: "open", D1_QUERY_LIMIT: "1000" });
     expect(config.placement).toMatchObject({ region: "aws:us-east-1" });
 
@@ -272,7 +272,7 @@ describe("npm run setup, from nothing", () => {
     const { d, out } = deps(fake, dir, {});
     expect(await setup(["--yes"], d)).toBe(0);
     expect(fake.world.dbs).toHaveLength(1);
-    expect(fake.world.buckets.size).toBe(1);
+    expect(fake.world.buckets.size).toBe(2);
     expect(fake.world.deploys).toBe(1);
     expect(fake.world.owners).toHaveLength(1);
     expect(fake.world.secrets).toEqual(before.secrets);
@@ -739,6 +739,15 @@ describe("the files it edits", () => {
       expect(read.name).toBe("w");
       expect(read.d1_databases[0]).toMatchObject({ binding: "DB", database_name: "w-db" });
     }
+  });
+
+  it("leaves a configuration from before the second bucket without one", () => {
+    const example = readFileSync(join(APP_DIR, "wrangler.example.jsonc"), "utf8");
+    const before = example.replace(/,\s*\{ "binding": "FILES_COPY"[^}]*\}/, "");
+    expect(before).not.toBe(example);
+    const c = { workerName: "w", dbName: "w-db", dbId: "x", bucketName: "w-files", region: "r", vars: {} };
+    expect(renderConfig(before, c)).not.toContain("w-files-copy");
+    expect(renderConfig(example, c)).toContain('"w-files-copy"');
   });
 
   it("refuses a configuration that is not valid JSONC instead of editing it", () => {

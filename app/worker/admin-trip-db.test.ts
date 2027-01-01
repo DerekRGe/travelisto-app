@@ -50,6 +50,8 @@ const ROUTES: [string, string, unknown?][] = [
   ["GET", `/trips/${T}/backups`],
   ["GET", `/trips/${T}/backups/2026-01-01`],
   ["POST", `/trips/${T}/backups`],
+  ["POST", `/trips/${T}/file-copies/restore`, { since: "2026-01-01" }],
+  ["POST", `/trips/${T}/file-copies/release`, { confirm: T }],
   ["PUT", `/trips/${T}/files/uploads/item-1/t.pdf`],
   ["GET", `/trips/${T}/files`],
   ["GET", `/trips/${T}/settings`],

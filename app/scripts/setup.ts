@@ -11,7 +11,7 @@
  *   3. answers    the few answers it cannot guess: the portal's hostname, the sign-in email sender, the first owner, the photo rule,
  *                 and which assistant is used, if any. Kept (no secrets) in the git-ignored .setup/state.json for the next run
  *   4. config     writes the git-ignored wrangler.deploy.jsonc from wrangler.example.jsonc (or updates the one there)
- *   5. resources  the D1 database and the R2 bucket, named from a prefix; an existing one of that name is reused
+ *   5. resources  the D1 database and the two R2 buckets, named from a prefix; an existing one of that name is reused
  *   6. migrate    `npm run db:migrate:remote` with WRANGLER_CONFIG (applies only what is new); its long tables are shown only when it fails
  *   7. deploy     `npm run deploy` with WRANGLER_CONFIG; skipped when this commit and this configuration are already deployed and
  *                 the Worker is still on Cloudflare (`wrangler deployments list`)
@@ -24,7 +24,7 @@
  *  10. next       prints what it cannot do: the Custom Domain, the Resend domain check, and where to sign in
  *
  * Flags (each has an environment variable, and each answer can come from the --config JSON file under the name in brackets):
- *   --prefix <name>          [prefix]       SETUP_PREFIX        names the Worker, `<prefix>-db` and `<prefix>-files` (default travelisto)
+ *   --prefix <name>          [prefix]       SETUP_PREFIX        names the Worker, `<prefix>-db`, `<prefix>-files` and `<prefix>-files-copy` (default travelisto)
  *   --location <hint>        [location]     SETUP_LOCATION      weur|eeur|enam|wnam|apac|oc: where the database lives (default enam)
  *   --portal-host <host>     [portalHost]   SETUP_PORTAL_HOST   the portal's hostname, e.g. trips.example.com
  *   --cookie-domain <domain> [cookieDomain] SETUP_COOKIE_DOMAIN default: the portal's hostname without its first label
@@ -335,6 +335,9 @@ export function renderConfig(base: string, c: { workerName: string; dbName: stri
   setExisting(["d1_databases", db, "database_name"], c.dbName, '"database_name"');
   setExisting(["d1_databases", db, "database_id"], c.dbId, '"database_id"');
   setExisting(["r2_buckets", entry("r2_buckets", "FILES"), "bucket_name"], c.bucketName, '"bucket_name"');
+  // A configuration from before the second bucket has no entry for it, and stays without one: its owner adds it when they want it.
+  const copy = (findNodeAtLocation(parseConfig(out), ["r2_buckets"])?.children ?? []).findIndex((n) => findNodeAtLocation(n, ["binding"])?.value === "FILES_COPY");
+  if (copy >= 0) setExisting(["r2_buckets", copy, "bucket_name"], `${c.bucketName}-copy`, '"bucket_name"');
   setExisting(["placement", "region"], c.region, '"placement.region"');
   if (findNodeAtLocation(parseConfig(out), ["vars"])?.type !== "object") throw missing('"vars"');
   for (const [key, value] of Object.entries(c.vars)) set(["vars", key], value);
@@ -630,14 +633,18 @@ export function stepResources(c: Ctx): void {
     saveState(c);
     stepConfig(c);
   }
-  if (cf(c, ["r2", "bucket", "info", n.bucketName]).status === 0) c.deps.io.log(`  bucket: ${n.bucketName} exists, reused`);
-  else {
-    const made = cf(c, ["r2", "bucket", "create", n.bucketName, "--location", c.answers.location]);
+  const hasCopy = /"FILES_COPY"/.test(readFileSync(join(c.deps.appDir, c.configFile), "utf8"));
+  for (const bucket of [n.bucketName, ...(hasCopy ? [`${n.bucketName}-copy`] : [])]) {
+    if (cf(c, ["r2", "bucket", "info", bucket]).status === 0) {
+      c.deps.io.log(`  bucket: ${bucket} exists, reused`);
+      continue;
+    }
+    const made = cf(c, ["r2", "bucket", "create", bucket, "--location", c.answers.location]);
     if (made.status !== 0)
       throw new SetupError(
-        `Creating the bucket ${n.bucketName} failed: ${made.stderr.trim().slice(0, 400)}\nR2 has to be switched on for the account once (Cloudflare dashboard, R2: it asks for a payment method; a small copy stays in the free amounts). Then run setup again.`,
+        `Creating the bucket ${bucket} failed: ${made.stderr.trim().slice(0, 400)}\nR2 has to be switched on for the account once (Cloudflare dashboard, R2: it asks for a payment method; a small copy stays in the free amounts). Then run setup again.`,
       );
-    c.deps.io.log(`  bucket: ${n.bucketName} created`);
+    c.deps.io.log(`  bucket: ${bucket} created`);
   }
 }
 

@@ -9,6 +9,7 @@ import type { BlankSchema } from "hono/types";
 import { accountLang, ensureRoster } from "./accounts";
 import { assetGate } from "./assets";
 import { backupTick } from "./backup";
+import { fileCopyTick } from "./file-copies";
 import { drainPendingDeletes } from "./attachments";
 import { identityOf, } from "./auth";
 import { langOfRequest } from "./auth-instance";
@@ -219,6 +220,7 @@ async function tick(raw: Env) {
     // Feedback and routine reports with no GitHub issue yet (none set up, or GitHub was down): a few each tick (worker/github-issues.ts).
     await cronStep("feedback", () => retryIssues(env));
     await backupTick(env).catch((e) => log.error("backup.failed", e, {})); // once a day per trip, one trip per tick (worker/backup.ts); logs its own lines, nothing when no trip is due
+    await fileCopyTick(env).catch((e) => log.error("backup.files_failed", e, {})); // once a day per trip: new files to the second bucket (worker/file-copies.ts)
     // A delete that stopped midway carries on, and exports kept their 30 days are removed (worker/trip-life.ts).
     await deletionTick(env).catch((e) => log.error("trip.delete_failed", e, {}));
     // The usage dashboard (roadmap U.5d): one trip's storage a tick, once a day each, and this isolate's waiting request counts.
