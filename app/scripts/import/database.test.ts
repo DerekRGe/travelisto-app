@@ -44,20 +44,38 @@ describe("convertDump: an older app's database becomes a file the import route t
     expect(JSON.parse(ex.shares_by_id as string)).toEqual({ "u-alex": 30, "u-blair": 20 });
     expect(JSON.parse(rowsOf(conv.file, "booking_reports")[0].traveler_ids as string)).toEqual(["u-alex", "u-blair"]);
     expect(rowsOf(conv.file, "journal_posts")[0].author_id).toBe("u-alex"); // matched by its address
-    expect(rowsOf(conv.file, "push_subscriptions")[0].user_id).toBe("u-alex");
-    expect(conv.people.placeholders).toContain("Dana");
+    expect(conv.people.placeholders).toEqual(["Dana"]); // only who the file still holds: not the address whose language moved to a follower's record
   });
 
   it("keeps every row: source and imported counts agree, and each skipped table says why", () => {
     const by = Object.fromEntries(conv.rows.map((r) => [r.table, r]));
     expect(conv.rows.filter((x) => x.imported !== null)).not.toHaveLength(0);
-    for (const r of conv.rows.filter((x) => x.imported !== null)) expect(r.imported, r.table).toBe(r.source);
+    const explained = ["user_prefs", "fx_days"]; // the two below: a count that differs for a stated reason
+    for (const r of conv.rows.filter((x) => x.imported !== null && !explained.includes(x.table))) expect(r.imported, r.table).toBe(r.source);
     expect(by.votes).toMatchObject({ source: 3, imported: 3 });
     expect(by.link_previews).toMatchObject({ source: 1, imported: null });
     expect(by.link_previews.note).toMatch(/shared database/);
     expect(by.d1_migrations.imported).toBeNull();
     expect(by._cf_KV.imported).toBeNull();
     expect(rowCountTable(conv.rows)[0]).toMatch(/^table\s+source\s+imported\s+note/);
+  });
+
+  it("leaves every notification choice, device and waiting message behind, and says so", () => {
+    for (const table of ["push_subscriptions", "notify_prefs", "notify_pending", "notify_journal_pending"]) {
+      expect(conv.rows.find((r) => r.table === table), table).toMatchObject({ source: 1, imported: null, note: expect.stringMatching(/left behind on purpose/) });
+      expect(rowsOf(conv.file, table), table).toEqual([]);
+      expect(conv.written[table], table).toBeUndefined();
+    }
+  });
+
+  it("explains a follower's language that moved onto their record, and keeps it there", () => {
+    expect(conv.rows.find((r) => r.table === "user_prefs")).toMatchObject({ source: 1, imported: 0, note: expect.stringMatching(/1 row\(s\) moved onto the follower records/) });
+    expect(rowsOf(conv.file, "family_members")[0]).toMatchObject({ invitee_email: "dana@example.test", invitee_lang: "es-MX" });
+  });
+
+  it("explains the day rates a later migration makes from the old table", () => {
+    expect(conv.rows.find((r) => r.table === "fx_days")).toMatchObject({ source: 0, imported: 1, note: expect.stringMatching(/made from fx_rates/) });
+    expect(rowsOf(conv.file, "fx_days")).toHaveLength(1);
   });
 
   it("carries the keys the rows name, for the files check", () => {
@@ -109,6 +127,16 @@ describe("what makes the import refuse", () => {
     const migrations = [...tripMigrations(), { name: "9999_loses_rows.sql", sql: "DELETE FROM votes WHERE value = 1;" }];
     const conv = convertDump({ dump: oldDump(), tripId: "t1", migrations });
     expect(conv.problems.join("\n")).toMatch(/votes: 3 rows in the dump, 1 after conversion/);
+  });
+
+  it("a language that no follower record could take", () => {
+    const conv = convertDump({ dump: `${oldDump()}INSERT INTO user_prefs (email,lang,updated_at) VALUES ('casey@example.test','es-MX','2026-11-03T00:00:00Z');\n`, tripId: "t1", roster: ROSTER });
+    expect(conv.problems).toEqual([expect.stringMatching(/user_prefs: 2 rows in the dump, 0 after conversion \(1 explained/)]);
+  });
+
+  it("rows in a table a migration fills, when they are not one for each old row", () => {
+    const migrations = [...tripMigrations(), { name: "9999_extra_rate.sql", sql: "INSERT INTO fx_days VALUES ('2027-02-11','2027-02-11','{}','test','2026-11-03T00:00:00Z');" }];
+    expect(convertDump({ dump: oldDump(), tripId: "t1", roster: ROSTER, migrations }).problems).toEqual([expect.stringMatching(/fx_days holds 2 rows/)]);
   });
 
   it("a file that is not a D1 export", () => {

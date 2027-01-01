@@ -25,7 +25,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { homeOf } from "../../worker/table-homes";
-import { type ConvertReport, peopleBackfill, type RosterEntry } from "../../worker/trip-db/people";
+import { type ConvertReport, GHOST_PREFIX, isGhost, peopleBackfill, peopleIn, type RosterEntry } from "../../worker/trip-db/people";
 import { FORMAT, headerText, oneLine, quoteIdent, SECTION_DATA, SECTION_INDEXES, SECTION_TABLES } from "../../worker/trip-db/sql-dump";
 import { APP_DIR } from "../content-root";
 import { nodeStorage } from "./node-storage";
@@ -68,6 +68,15 @@ export const DB_COLUMN_RENAMES: readonly DbColumnRename[] = [
 
 /** Tables that are D1's or SQLite's own, never data. */
 const BOOKKEEPING = (t: string) => t === "d1_migrations" || t.startsWith("_cf_") || t.startsWith("sqlite_") || t.startsWith("_trip_");
+
+/**
+ * Tables left behind on purpose: who is told what, on which device, and what was waiting to be sent. They belong to the old address, and with
+ * them the timer could push or email people who were never told that the trip moved. Nobody has opted in until they turn notifications on here.
+ */
+const LEFT_BEHIND = new Set(["push_subscriptions", "notify_prefs", "notify_pending", "notify_journal_pending"]);
+
+/** Tables a later migration fills from an older table, one row for each of its rows: table -> the table it reads. */
+const FILLED_FROM: Readonly<Record<string, string>> = { fx_days: "fx_rates" }; // 0085_fx_days.sql
 
 export interface TableRow {
   table: string;
@@ -174,6 +183,11 @@ export function convertDump(opts: ConvertOptions): DatabaseConversion {
   const mergedByTable: Record<string, number> = {};
   for (const [k, n] of Object.entries(people.merged)) mergedByTable[k.split(".")[0]] = (mergedByTable[k.split(".")[0]] ?? 0) + n;
 
+  // Left behind before the placeholders are counted: the ones to assign are the ones the file holds, not every name seen on the way
+  // (a follower's address in `user_prefs` ends on their record, and a device's owner is not carried).
+  for (const t of LEFT_BEHIND) if (userTables(src).includes(t)) src.exec(`DELETE FROM ${quoteIdent(t)}`);
+  people.placeholders = [...peopleIn(nodeStorage(src).sql)].filter(isGhost).map((id) => id.slice(GHOST_PREFIX.length));
+
   // 6. the count check
   const finalTables = userTables(src);
   const rows: TableRow[] = [];
@@ -188,6 +202,10 @@ export function convertDump(opts: ConvertOptions): DatabaseConversion {
       rows.push({ table: t, source: n, imported: null, note: "lives in the shared database here (worker/table-homes.ts), not in a trip's: not carried" });
       continue;
     }
+    if (LEFT_BEHIND.has(t)) {
+      rows.push({ table: t, source: n, imported: null, note: "left behind on purpose: nobody is notified because of an import; people turn notifications on again" });
+      continue;
+    }
     if (!finalTables.includes(t)) {
       rows.push({ table: t, source: n, imported: null, note: n ? "not a table of this engine: NOT carried" : "not a table of this engine; it holds no rows" });
       if (n) problems.push(`table ${t} (${n} rows) is not a table of this engine and its rows are not carried`);
@@ -195,16 +213,22 @@ export function convertDump(opts: ConvertOptions): DatabaseConversion {
     }
     const now = count(src, t);
     const merged = mergedByTable[t] ?? 0;
+    const moved = people.moved[t] ?? 0;
     written[t] = now;
-    const note = merged ? `${merged} row(s) merged by the people conversion (two spellings of one person made a duplicate)` : "";
-    rows.push({ table: t, source: n, imported: now, note });
-    if (n - merged !== now) problems.push(`table ${t}: ${n} rows in the dump, ${now} after conversion (${merged} explained by the people conversion): not explained`);
+    const notes = [
+      merged ? `${merged} row(s) merged by the people conversion (two spellings of one person made a duplicate)` : "",
+      moved ? `${moved} row(s) moved onto the follower records (the language of someone with no account yet)` : "",
+    ];
+    rows.push({ table: t, source: n, imported: now, note: notes.filter(Boolean).join("; ") });
+    if (n - merged - moved !== now) problems.push(`table ${t}: ${n} rows in the dump, ${now} after conversion (${merged + moved} explained by the people conversion): not explained`);
   }
-  // Tables the later migrations made (the plan's, the people ledger): they start empty. A row there would be a surprise.
+  // Tables the later migrations made (the plan's, the people ledger): they start empty, but for the ones a migration fills. Any other row is a surprise.
   for (const t of finalTables) {
     if (BOOKKEEPING(t) || tables.includes(t) || homeOf(t) === "shared") continue;
     const n = count(src, t);
-    if (n) problems.push(`table ${t} holds ${n} rows after the engine's migrations ran over the dump; it should start empty`);
+    const from = FILLED_FROM[t];
+    if (n && from && n === count(src, from)) rows.push({ table: t, source: 0, imported: n, note: `made from ${from} by the engine's migrations, one row for each of its rows` });
+    else if (n) problems.push(`table ${t} holds ${n} rows after the engine's migrations ran over the dump; it should start empty`);
     written[t] = n;
   }
 

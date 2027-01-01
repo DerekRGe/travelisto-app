@@ -183,6 +183,8 @@ export interface ConvertReport {
   changed: Record<string, number>;
   /** Rows dropped because converting them made a duplicate of a row that was already there (two spellings of one person). */
   merged: Record<string, number>;
+  /** Rows whose value now lives on another table's row, per table (a follower's language, kept on their record until they have an account). */
+  moved: Record<string, number>;
   /** Placeholders made, by name. */
   placeholders: string[];
 }
@@ -281,7 +283,11 @@ function settleFollowerRecords(sql: Sql, roster: readonly RosterEntry[], report:
       const email = g.u.slice(GHOST_PREFIX.length).toLowerCase();
       const id = byEmail.get(email);
       if (id) sql.exec("INSERT OR IGNORE INTO user_prefs (user_id,lang,updated_at) VALUES (?,?,?)", id, g.lang, g.at);
-      else sql.exec("UPDATE family_members SET invitee_lang=COALESCE(invitee_lang,?) WHERE invitee_email=?", g.lang, email);
+      else {
+        // Only a record that is there can hold it: with none, the choice goes, and the importer's count check says so.
+        if (sql.exec("SELECT 1 FROM family_members WHERE invitee_email=? LIMIT 1", email).toArray().length) report.moved.user_prefs = (report.moved.user_prefs ?? 0) + 1;
+        sql.exec("UPDATE family_members SET invitee_lang=COALESCE(invitee_lang,?) WHERE invitee_email=?", g.lang, email);
+      }
       sql.exec("DELETE FROM user_prefs WHERE user_id=?", g.u);
       bump("user_prefs.user_id");
     }
@@ -360,7 +366,7 @@ export function settleEmptyGroups(storage: StorageLike, applied: ReadonlySet<str
 export function peopleBackfill(storage: StorageLike, roster: readonly RosterEntry[], applied: ReadonlySet<string>, opts: { all?: boolean; groups?: readonly PeopleGroup[]; columns?: readonly PeopleColumn[] } = {}): ConvertReport {
   const sql = storage.sql;
   const cols = opts.columns ?? PEOPLE_COLUMNS;
-  const report: ConvertReport = { changed: {}, merged: {}, placeholders: [] };
+  const report: ConvertReport = { changed: {}, merged: {}, moved: {}, placeholders: [] };
   const resolve = makeResolver(roster);
   const seen = new Set<string>();
   const map = (v: string) => {
@@ -390,7 +396,7 @@ export function peopleBackfill(storage: StorageLike, roster: readonly RosterEntr
  */
 export function reassignPerson(storage: StorageLike, from: string, to: string, columns: readonly PeopleColumn[] = PEOPLE_COLUMNS): ConvertReport {
   const sql = storage.sql;
-  const report: ConvertReport = { changed: {}, merged: {}, placeholders: [] };
+  const report: ConvertReport = { changed: {}, merged: {}, moved: {}, placeholders: [] };
   storage.transactionSync(() => {
     for (const c of columns) convertColumn(sql, { ...c, keep: [...(c.keep ?? [])] }, (v) => (v === from ? to : v), report);
   });

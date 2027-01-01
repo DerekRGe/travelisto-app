@@ -35,6 +35,10 @@
  *                         temporary folder; never inside a git repository: the file holds personal data)
  *   --as <email>          local development only (a http://localhost address): sign in as this address
  *
+ * Nobody is notified because of an import: notification choices, devices and waiting messages are left behind (scripts/import/database.ts
+ * LEFT_BEHIND), and people turn notifications on again. The engine takes 120 changes a minute, so a trip with hundreds of photos waits
+ * for it now and then.
+ *
  * Order of a real import: database first (it needs a trip database that has never held data, and the plan's own tables count as
  * data), then the plan, then the files. Exit code: 0 all checks passed; 1 something did not check out (the summary says what);
  * 2 usage or a request that failed.
@@ -149,7 +153,7 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
 
   // ---- where the engine is, and which trip ----
   const address = (/^https?:\/\//.test(args.trip) ? args.trip : (args.url ?? deps.env.TRIP_API_URL ?? "http://localhost:5173")).replace(/\/+$/, "");
-  const api: ApiConfig = { base: address, env: deps.env, fetch: deps.fetch, as: args.as };
+  const api: ApiConfig = { base: address, env: deps.env, fetch: deps.fetch, as: args.as, say: deps.out };
   let tripId = /^https?:\/\//.test(args.trip) ? "" : args.trip;
   const needsEngine = !args.dryRun;
   if (needsEngine && !tripId) {

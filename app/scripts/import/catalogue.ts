@@ -20,7 +20,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { MAX_SEED_ENTRIES, type SeedEntry } from "../../src/shared/catalogue";
 import type { SeedSkip } from "../../src/shared/plan/catalogue";
 import { ITEM_COLLECTIONS, ITEM_KIND, type ItemCollection, type PlanSource, type Row } from "../../src/shared/plan/source";
-import { type ApiConfig, ApiError, headersFor } from "./api";
+import { type ApiConfig, ApiError, headersFor, send } from "./api";
 import { localFile } from "./files";
 
 const SIZES = ["t", "m", "f"] as const;
@@ -87,7 +87,7 @@ export function linkSource(source: PlanSource, ids: Readonly<Record<string, stri
 const base = "/api/triage/catalogue";
 
 async function call(cfg: ApiConfig, method: string, path: string, body?: BodyInit, extra: Record<string, string> = {}): Promise<Response> {
-  const res = await cfg.fetch(cfg.base + path, { method, headers: { ...headersFor(cfg, "plan"), ...extra }, body });
+  const res = await send(cfg, path, { method, headers: { ...headersFor(cfg, "plan"), ...extra }, body });
   if (!res.ok) {
     const text = await res.text();
     let message = text.slice(0, 300);

@@ -38,10 +38,13 @@ export interface ExportPage {
 
 const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
-/** The tables holding trip data, in creation order (parents before children), without SQLite's and our own bookkeeping. */
+/**
+ * The tables holding trip data, in creation order (parents before children), without SQLite's and our own bookkeeping. The local simulator
+ * keeps a table of its own in every object (`__miniflare_do_name`, one row), so without leaving it out no local trip would ever count as empty.
+ */
 export function dataTables(sql: SqlStorage): { name: string; withoutRowid: boolean }[] {
   return sql
-    .exec(`SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND name NOT LIKE '\\_trip\\_%' ESCAPE '\\' AND name <> '${MIGRATIONS_TABLE}' ORDER BY rowid`)
+    .exec(`SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND name NOT LIKE '\\_trip\\_%' ESCAPE '\\' AND name NOT LIKE '\\_\\_miniflare\\_%' ESCAPE '\\' AND name <> '${MIGRATIONS_TABLE}' ORDER BY rowid`)
     .toArray()
     .map((r) => ({ name: r.name as string, withoutRowid: /without\s+rowid/i.test(String(r.sql)) }));
 }

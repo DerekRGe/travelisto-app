@@ -21,6 +21,9 @@ export interface ApiConfig {
   fetch: typeof fetch;
   /** Local development only: sign in as this address. */
   as?: string;
+  /** How a wait is made (a test passes its own), and where it is said. */
+  sleep?: (ms: number) => Promise<void>;
+  say?: (line: string) => void;
 }
 
 export class ApiError extends Error {
@@ -47,8 +50,27 @@ export function headersFor(cfg: ApiConfig, kind: "admin" | "plan"): Record<strin
   return h;
 }
 
+const WAITS = 10;
+const LONGEST_WAIT_S = 120;
+
+/**
+ * One request, and again when the engine says "too many changes" (429): it allows 120 changes a minute (worker/ratelimit.ts) and a trip has
+ * hundreds of photos. Waits as long as `Retry-After` says; a longer wait than two minutes is not that limit, so the answer is handed back.
+ */
+export async function send(cfg: ApiConfig, path: string, init: RequestInit): Promise<Response> {
+  const sleep = cfg.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  for (let tries = 0; ; tries++) {
+    const res = await cfg.fetch(cfg.base + path, init);
+    const seconds = Number(res.headers.get("retry-after") ?? 60);
+    if (res.status !== 429 || tries >= WAITS || !(seconds <= LONGEST_WAIT_S)) return res;
+    await res.body?.cancel();
+    cfg.say?.(`  the engine's limit of changes a minute is reached; going on in ${seconds} s`);
+    await sleep(seconds * 1000);
+  }
+}
+
 async function call(cfg: ApiConfig, kind: "admin" | "plan", method: string, path: string, body?: BodyInit, extra: Record<string, string> = {}): Promise<Response> {
-  const res = await cfg.fetch(cfg.base + path, { method, headers: { ...headersFor(cfg, kind), ...extra }, body });
+  const res = await send(cfg, path, { method, headers: { ...headersFor(cfg, kind), ...extra }, body });
   if (!res.ok) {
     const text = await res.text();
     let message = text.slice(0, 300);
