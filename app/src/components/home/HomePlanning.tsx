@@ -347,7 +347,7 @@ function VotesNeeded() {
 }
 
 // ------------------------------------------------------------------ masthead and hero
-/** Title and countdown. Side by side on a phone; the countdown goes under the dates where large text leaves no room beside them (roadmap D.19). */
+/** Title and countdown, while the trip is planned: once it is over Home is HomeAfter, with a word of its own. Side by side on a phone; the countdown goes under the dates where large text leaves no room beside them (roadmap D.19). */
 function TripHeading() {
   const cd = countdown(useToday());
   return (

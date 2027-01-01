@@ -11,6 +11,10 @@ vi.mock("@/lib/use-recap", () => ({ useRecap: () => recap.value }));
 vi.mock("@/lib/journal-social", () => ({ useJournalActivity: () => ({ newPosts: 0, reactions: 2, replies: 1, total: 3 }) }));
 vi.mock("@/lib/phase", () => ({ usePhase: () => ({ mode: "after", end: "2026-11-21" }) }));
 vi.mock("@/lib/trip", () => ({ useToday: () => "2026-11-28" }));
+vi.mock("@/lib/switches", async (orig) => {
+  const real = await orig<typeof import("@/lib/switches")>();
+  return { ...real, useSwitch: (name: Parameters<typeof real.useSwitch>[0]) => real.useSwitch(name) || name === "page-words" };
+});
 const CITIES: CitiesData = [
   { slug: "lisbon", name_en: "Lisbon", name_local: "\u5317\u4eac", order: 1, status: "chosen", lat: 39.9, lng: 116.4, arrive: "2026-11-16", depart: "2026-11-18", nights: 2, stays: [{ city: "lisbon", checkIn: "2026-11-16", checkOut: "2026-11-18", nights: 2 }] },
   { slug: "lagos", name_en: "Lagos", name_local: "\u897f\u5b89", order: 2, status: "chosen", lat: 34.3, lng: 108.9 },
@@ -29,6 +33,7 @@ vi.mock("@/components/home/Family", () => ({ FamilyRequests: () => <section aria
 vi.mock("@/components/journal/PhotoButton", () => ({ PhotoButton: ({ date }: { date: string }) => <button type="button">add-{date}</button> }));
 
 import { HomeAfter } from "./HomeAfter";
+import { installFixtureSettings } from "@/test/trip-settings";
 import type { CitiesData, ItemsMock } from "@/test/typed-mocks";
 
 const day = (date: string, city = "lisbon") => ({ date, city, title: date, stops: [] });
@@ -69,6 +74,13 @@ describe("HomeAfter: the route we travelled", () => {
     expect(within(map).getByRole("heading", { level: 1, name: "Home again" })).toBeInTheDocument();
     expect(map).toHaveTextContent("16–19 Nov 2026 · 4 days · 2 cities");
     expect(map.compareDocumentPosition(screen.getByRole("region", { name: "Your balance" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it("puts the trip's own word for Home after the trip before the title, not the one for Home before it", () => {
+    installFixtureSettings({ localScript: { lang: "ja", driverPhrase: "x", pageWords: { home: "旅先", "home-after": "ただいま" } } });
+    settle.value = { ...base, transfers: [] };
+    show();
+    expect(screen.getByRole("heading", { level: 1, name: "Home again" }).textContent).toBe("ただいまHome again");
+    installFixtureSettings();
   });
   it("puts the Keepsake before the money: the balance follows it (S-F21)", () => {
     settle.value = { ...base, transfers: [{ from: "Alex", to: "Casey", amount: 420 }] };
