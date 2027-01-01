@@ -227,7 +227,8 @@ export function convertDump(opts: ConvertOptions): DatabaseConversion {
     if (BOOKKEEPING(t) || tables.includes(t) || homeOf(t) === "shared") continue;
     const n = count(src, t);
     const from = FILLED_FROM[t];
-    if (n && from && n === count(src, from)) rows.push({ table: t, source: 0, imported: n, note: `made from ${from} by the engine's migrations, one row for each of its rows` });
+    if (from && count(src, from) !== n) problems.push(`table ${t} holds ${n} rows, and ${from}, which the engine's migrations make it from, ${count(src, from)}`);
+    else if (n && from) rows.push({ table: t, source: 0, imported: n, note: `made from ${from} by the engine's migrations, one row for each of its rows` });
     else if (n) problems.push(`table ${t} holds ${n} rows after the engine's migrations ran over the dump; it should start empty`);
     written[t] = n;
   }

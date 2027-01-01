@@ -5,25 +5,30 @@ import { ApiError, imagePut } from "./api";
 function engine(answers: (() => Response)[]) {
   const waits: number[] = [];
   const said: string[] = [];
+  const sent: unknown[] = [];
   let asked = 0;
   const cfg = {
     base: "http://localhost:1",
     env: { TRIAGE_TOKEN: "t" },
-    fetch: (async () => answers[Math.min(asked++, answers.length - 1)]()) as typeof fetch,
+    fetch: (async (url: string, init: RequestInit) => {
+      sent.push([init.method, url, [...(init.body as Uint8Array)], (init.headers as Record<string, string>).authorization]);
+      return answers[Math.min(asked++, answers.length - 1)]();
+    }) as unknown as typeof fetch,
     sleep: async (ms: number) => void waits.push(ms),
     say: (line: string) => void said.push(line),
   };
-  return { cfg, waits, said, asked: () => asked };
+  return { cfg, waits, said, sent, asked: () => asked };
 }
 const busy = (after?: string) => () => new Response(JSON.stringify({ error: "Too many changes; try again in a minute" }), { status: 429, headers: after ? { "retry-after": after } : {} });
-const put = (cfg: Parameters<typeof imagePut>[0]) => imagePut(cfg, "0123456789ab-t.webp", new Uint8Array([1]));
+const put = (cfg: Parameters<typeof imagePut>[0]) => imagePut(cfg, "0123456789ab-t.webp", new Uint8Array([1, 2]));
 
 describe("the importer and the engine's limit of changes a minute", () => {
   it("waits as long as the engine says, then sends the same file again", async () => {
     const e = engine([busy("7"), busy(), () => new Response("{}")]);
     expect((await put(e.cfg)).status).toBe(200);
     expect(e.waits).toEqual([7000, 60_000]); // a minute when the engine does not say
-    expect(e.asked()).toBe(3);
+    const one = ["PUT", "http://localhost:1/api/triage/images/0123456789ab-t.webp", [1, 2], "Bearer t"];
+    expect(e.sent).toEqual([one, one, one]); // the same request, file and all
     expect(e.said).toHaveLength(2);
   });
 

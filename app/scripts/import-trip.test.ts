@@ -78,7 +78,7 @@ describe("import-trip --dry-run with a database and files", () => {
     expect(text).toMatch(/Database: dump at 0048_booking_due_on\.sql/);
     expect(text).toMatch(/votes\s+3\s+3/);
     expect(text).toMatch(/link_previews\s+1\s+-\s+lives in the shared database/);
-    expect(text).toMatch(/\d+ name\(s\) matched no one in the roster/);
+    expect(text).toMatch(/people: 3 placeholder\(s\) in the converted data/); // Alex, Blair and Dana: no roster was given
   });
 
   it("fails when the database has a difference nothing explains", async () => {

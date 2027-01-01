@@ -284,9 +284,10 @@ function settleFollowerRecords(sql: Sql, roster: readonly RosterEntry[], report:
       const id = byEmail.get(email);
       if (id) sql.exec("INSERT OR IGNORE INTO user_prefs (user_id,lang,updated_at) VALUES (?,?,?)", id, g.lang, g.at);
       else {
+        // Their own choice, so it replaces the one they were invited with (as it does for someone with an account, step 2).
         // Only a record that is there can hold it: with none, the choice goes, and the importer's count check says so.
         if (sql.exec("SELECT 1 FROM family_members WHERE invitee_email=? LIMIT 1", email).toArray().length) report.moved.user_prefs = (report.moved.user_prefs ?? 0) + 1;
-        sql.exec("UPDATE family_members SET invitee_lang=COALESCE(invitee_lang,?) WHERE invitee_email=?", g.lang, email);
+        sql.exec("UPDATE family_members SET invitee_lang=? WHERE invitee_email=?", g.lang, email);
       }
       sql.exec("DELETE FROM user_prefs WHERE user_id=?", g.u);
       bump("user_prefs.user_id");

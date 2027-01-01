@@ -51,7 +51,7 @@ import { formatCounts, type PlanCounts } from "../src/shared/plan/build";
 import { seedCatalogueFromSource } from "../src/shared/plan/catalogue";
 import { photoRuleOf } from "../src/shared/photo-rule";
 import { installTripSettings, parseTripSettings } from "../src/shared/trip-settings";
-import { type ApiConfig, ApiError, draftIsEmpty, getSettings, listTrips, planCheck, planPublish, planPut, tripStats } from "./import/api";
+import { type ApiConfig, ApiError, draftGeneration, draftIsEmpty, getSettings, listTrips, planCheck, planPublish, planPut, tripStats } from "./import/api";
 import { type DatabaseConversion, convertDump, rowCountTable } from "./import/database";
 import { describeSeed, linkDraft, linkSource, seedCatalogue, summarise } from "./import/catalogue";
 import { peopleSummary } from "./import/people";
@@ -133,6 +133,8 @@ export interface Deps {
   fetch: typeof fetch;
   out: (line: string) => void;
   now: () => Date;
+  /** How a wait for the engine's change limit is made (a test passes its own). */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 const show = (deps: Deps, title: string, items: readonly string[], max = 40) => {
@@ -153,7 +155,7 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
 
   // ---- where the engine is, and which trip ----
   const address = (/^https?:\/\//.test(args.trip) ? args.trip : (args.url ?? deps.env.TRIP_API_URL ?? "http://localhost:5173")).replace(/\/+$/, "");
-  const api: ApiConfig = { base: address, env: deps.env, fetch: deps.fetch, as: args.as, say: deps.out };
+  const api: ApiConfig = { base: address, env: deps.env, fetch: deps.fetch, as: args.as, sleep: deps.sleep, say: deps.out };
   let tripId = /^https?:\/\//.test(args.trip) ? "" : args.trip;
   const needsEngine = !args.dryRun;
   if (needsEngine && !tripId) {
@@ -196,7 +198,7 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
     db = convertDump({ dump: readFileSync(path.resolve(args.database), "utf8"), tripId: tripId || "trip", roster, now: deps.now() });
     deps.out(`Database: dump at ${db.level}, ${db.replayed} later migration(s) replayed, column set ${db.columnSet}${db.renamed.length ? ` (${db.renamed.length} column(s) renamed)` : ""}`);
     for (const l of rowCountTable(db.rows)) deps.out(`  ${l}`);
-    deps.out(`  people: ${db.people.placeholders.length} name(s) matched no one in the roster and became placeholders; ${Object.values(db.people.changed).reduce((a, b) => a + b, 0)} value(s) converted`);
+    deps.out(`  people: ${db.people.placeholders.length} placeholder(s) in the converted data (people no account matches); ${Object.values(db.people.changed).reduce((a, b) => a + b, 0)} value(s) converted`);
     show(deps, "Database problems", db.problems);
     if (want("database") && db.problems.length) failures.push(`the database has ${db.problems.length} problem(s)`);
   }
@@ -257,6 +259,8 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
   }
 
   if (want("plan")) {
+    // Read before the check: an edit made from here on (the catalogue's photos take minutes) refuses the upload instead of being replaced by it.
+    const generation = await draftGeneration(api);
     const before = await planCheck(api);
     if (!draftIsEmpty(before) && !args.replace) {
       deps.out("The trip's draft plan is not empty. Nothing was uploaded. Re-run with --replace to replace it.");
@@ -270,7 +274,7 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
       toUpload = linkSource(plan.source, catalogue.ids).source;
     }
     deps.out("Uploading the plan ...");
-    await planPut(api, toUpload);
+    await planPut(api, toUpload, generation);
     const after = await planCheck(api);
     deps.out(`  the engine's check: ${after.ok ? "ok" : "NOT ok"}; ${formatCounts(after.counts)}`);
     show(deps, "Engine errors", after.errors);

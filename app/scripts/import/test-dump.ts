@@ -31,7 +31,7 @@ const SEED = [
   "INSERT INTO notify_pending (email,kind,dedupe,title,body,url,created_at) VALUES ('alex@example.test','booking','d-1','A title','A body','/','" + T + "')",
   "INSERT INTO notify_journal_pending (post_id,author,trip_date,created_at) VALUES ('j-1','Alex','2027-02-10','" + T + "')",
   "INSERT INTO user_prefs (email,lang,updated_at) VALUES ('dana@example.test','es-MX','" + T + "')",
-  "INSERT INTO fx_rates (date,rate_date,aud,usd,cad,source,fetched_at) VALUES ('2027-02-10','2027-02-10',1,1,1,'test','" + T + "')",
+  "INSERT INTO fx_rates (date,rate_date,aud,usd,cad,source,fetched_at) VALUES ('2027-02-10','2027-02-10',4.5,7,5.25,'test','" + T + "')",
   "INSERT INTO link_previews (url,ok,fetched_at) VALUES ('https://example.test/',1,'" + T + "')",
   "INSERT INTO meta (key,value,updated_at) VALUES ('k','v','" + T + "')",
   "INSERT INTO stop_edits (id,date,action,set_by,set_at,title_local) VALUES ('se-1','2027-02-10','add','Blair','" + T + "','x')",

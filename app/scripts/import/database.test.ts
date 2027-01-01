@@ -73,9 +73,16 @@ describe("convertDump: an older app's database becomes a file the import route t
     expect(rowsOf(conv.file, "family_members")[0]).toMatchObject({ invitee_email: "dana@example.test", invitee_lang: "es-MX" });
   });
 
+  it("keeps the language a follower chose themselves over the one they were invited with", () => {
+    const preset = [...tripMigrations(), { name: "9999_invited_in.sql", sql: "UPDATE family_members SET invitee_lang='en';" }];
+    expect(rowsOf(convertDump({ dump: oldDump(), tripId: "t1", roster: ROSTER, migrations: preset }).file, "family_members")[0].invitee_lang).toBe("es-MX");
+  });
+
   it("explains the day rates a later migration makes from the old table", () => {
     expect(conv.rows.find((r) => r.table === "fx_days")).toMatchObject({ source: 0, imported: 1, note: expect.stringMatching(/made from fx_rates/) });
-    expect(rowsOf(conv.file, "fx_days")).toHaveLength(1);
+    const [day] = rowsOf(conv.file, "fx_days");
+    expect(day.date).toBe("2027-02-10");
+    expect(JSON.parse(day.rates as string)).toEqual({ AUD: 4.5, USD: 7, CAD: 5.25 });
   });
 
   it("carries the keys the rows name, for the files check", () => {
@@ -136,7 +143,9 @@ describe("what makes the import refuse", () => {
 
   it("rows in a table a migration fills, when they are not one for each old row", () => {
     const migrations = [...tripMigrations(), { name: "9999_extra_rate.sql", sql: "INSERT INTO fx_days VALUES ('2027-02-11','2027-02-11','{}','test','2026-11-03T00:00:00Z');" }];
-    expect(convertDump({ dump: oldDump(), tripId: "t1", roster: ROSTER, migrations }).problems).toEqual([expect.stringMatching(/fx_days holds 2 rows/)]);
+    expect(convertDump({ dump: oldDump(), tripId: "t1", roster: ROSTER, migrations }).problems).toEqual([expect.stringMatching(/fx_days holds 2 rows, and fx_rates.*, 1$/)]);
+    const lost = [...tripMigrations(), { name: "9999_no_rates.sql", sql: "DELETE FROM fx_days;" }];
+    expect(convertDump({ dump: oldDump(), tripId: "t1", roster: ROSTER, migrations: lost }).problems).toEqual([expect.stringMatching(/fx_days holds 0 rows/)]);
   });
 
   it("a file that is not a D1 export", () => {

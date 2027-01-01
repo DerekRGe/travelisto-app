@@ -104,7 +104,9 @@ export interface PlanCheck {
 /** The plan routes (worker/plan/routes.ts) answer a signed-in owner at `/api/plan` and the triage token at `/api/triage/plan`: the same handlers. */
 const planBase = (cfg: ApiConfig) => (cfg.as ? "/api/plan" : "/api/triage/plan");
 export const planCheck = async (cfg: ApiConfig) => json<PlanCheck>(await call(cfg, "plan", "POST", `${planBase(cfg)}/check`));
-export const planPut = async (cfg: ApiConfig, source: PlanSource) => json<{ ok?: boolean }>(await call(cfg, "plan", "PUT", `${planBase(cfg)}/source`, JSON.stringify(source), { "content-type": "application/json" }));
+/** What the draft is at now: sent back with the upload, which is then refused (409) if anyone changed the draft in between. */
+export const draftGeneration = async (cfg: ApiConfig) => (await json<{ generation: string }>(await call(cfg, "plan", "GET", `${planBase(cfg)}/draft`))).generation;
+export const planPut = async (cfg: ApiConfig, source: PlanSource, generation: string) => json<{ ok?: boolean }>(await call(cfg, "plan", "PUT", `${planBase(cfg)}/source`, JSON.stringify({ ...source, generation }), { "content-type": "application/json" }));
 export const planPublish = async (cfg: ApiConfig) => json<{ version?: number }>(await call(cfg, "plan", "POST", `${planBase(cfg)}/publish`, "{}", { "content-type": "application/json" }));
 
 /** Is the trip's draft plan empty? (Every count of the check is zero.) */
