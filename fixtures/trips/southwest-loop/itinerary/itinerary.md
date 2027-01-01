@@ -26,7 +26,7 @@ A loop by hire car from Los Angeles through the desert parks and back, a differe
 | Wed 13 Oct | A walk to the pools by shuttle and a long rest in the afternoon. | Cottonwood Inn |
 | Thu 14 Oct | A short desert drive and the clock goes back an hour. | Mojave Palms Hotel |
 | Fri 15 Oct | A morning drive through the red cliffs, then a day by the pool. | Mojave Palms Hotel |
-| Sat 16 Oct | A desert drive and an evening on the badlands. | Salt Flat Ranch Inn |
-| Sun 17 Oct | An early walk on the salt flat and an evening on the dunes. | Salt Flat Ranch Inn |
+| Sat 16 Oct | A desert drive and an evening on the badlands. | Salt Flat Inn |
+| Sun 17 Oct | An early walk on the salt flat and an evening on the dunes. | Salt Flat Inn |
 | Mon 18 Oct | A long drive over the mountains and a last evening walk. | Rosewood Motor Lodge |
 | Tue 19 Oct | Return the car at the rental centre and fly home to Toronto. | Home to Toronto |

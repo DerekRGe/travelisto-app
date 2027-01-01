@@ -10,4 +10,4 @@ tldr:
 
 # Getting around
 
-We drive our own car from Melbourne and back, so there are no flights or hire bookings. The drives are separate rows on the Transport page. Fuel, tolls and parking are lines in the budget.
+We drive our own car from Melbourne and back, so there are no flights or hire bookings. The drives are separate rows on the Transport page. Fuel is a line in the budget.

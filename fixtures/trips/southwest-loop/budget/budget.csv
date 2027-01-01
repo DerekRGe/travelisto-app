@@ -10,12 +10,12 @@ hotels,Moab 2 nights: Red Cliff Motel,Moab,2027-10-08,350,,,,planned,Made-up est
 hotels,Bryce Canyon 2 nights: Hoodoo Pines Lodge,Bryce Canyon,2027-10-10,390,,,,planned,Made-up estimate for two rooms.,br-hoodoo-pines-lodge
 hotels,Zion 2 nights: Cottonwood Inn,Zion,2027-10-12,460,,,,planned,Made-up estimate for two rooms.,zi-cottonwood-inn
 hotels,Las Vegas 2 nights: Mojave Palms Hotel,Las Vegas,2027-10-14,260,,,,planned,Made-up estimate for two rooms.,lv-mojave-palms-hotel
-hotels,Death Valley 2 nights: Salt Flat Ranch Inn,Death Valley,2027-10-16,520,,,,planned,Made-up estimate for two rooms.,dv-salt-flat-ranch-inn
+hotels,Death Valley 2 nights: Salt Flat Inn,Death Valley,2027-10-16,520,,,,planned,Made-up estimate for two rooms.,dv-salt-flat-ranch-inn
 hotels,Pasadena 1 night: Rosewood Motor Lodge,Pasadena,2027-10-18,165,,,,planned,Made-up estimate for two rooms.,pa-rosewood-motor-lodge
-experiences,Slot canyon tour for the group,Page,2027-10-07,285,,,,planned,Made-up estimate.,pg-antelope-tour
+experiences,Antelope Canyon tour for the group,Page,2027-10-07,285,,,,planned,Made-up estimate.,pg-antelope-tour
 experiences,Monument Valley guided drive for the group,Monument Valley,2027-10-07,255,,,,planned,Made-up estimate.,mv-valley-drive
 experiences,"Monument Valley tribal park entry, $8 each",Monument Valley,2027-10-07,24,,,,planned,Made-up estimate.,
-experiences,Annual national parks pass,Grand Canyon,2027-10-04,80,,,,planned,One pass covers every national park on the loop.,
+experiences,Annual national parks pass,Grand Canyon,2027-10-04,250,,,,planned,The pass for visitors from abroad; one covers all three in every national park on the loop.,
 transport,"Fuel for about 1,900 miles",,,520,,,,planned,About 25 miles to the gallon.,
 transport,Parking and resort fees in Las Vegas,Las Vegas,2027-10-14,140,,,,planned,Two nights.,
 food,Daily food and snacks for three,,,2800,,,,idea,Lumped line with no item.,

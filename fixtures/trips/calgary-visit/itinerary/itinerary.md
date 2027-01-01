@@ -20,6 +20,6 @@ Two visitors, one from Mexico City and one from Sydney, stay with their hosts in
 | Thu 22 Jul | Drive to Banff, gondola, dinner | Bow Valley Lodge |
 | Fri 23 Jul | Lake Louise canoe, home | The hosts' home |
 | Sat 24 Jul | Farmers market | The hosts' home |
-| Sun 25 Jul | Heritage village | The hosts' home |
+| Sun 25 Jul | Heritage Park | The hosts' home |
 | Mon 26 Jul | Farewell barbecue | The hosts' home |
 | Tue 27 Jul | The visitors fly home | Home again |

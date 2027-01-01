@@ -4,7 +4,7 @@ topic: packing
 tldr:
   - "Layers: warm days, cold mountain nights."
   - "Sun hat and sunscreen: the sun is strong at altitude."
-  - "Walking shoes for the lake and the heritage village."
+  - "Walking shoes for the lake and Heritage Park."
 ---
 
 # Packing List
