@@ -3,7 +3,8 @@
  *
  * Safety (the address is chosen by the caller): https on the default port only; a public-looking host name only
  * (no IP literal, no single-label or internal names, never this app's own host); redirects followed by hand, a few
- * hops, every hop checked again; 3 seconds in all; HTML only; at most MAX_BYTES read. The answer is cached in D1.
+ * hops, every hop checked again; 3 seconds in all; HTML only; at most MAX_BYTES read. The answer is cached in D1, for this trip alone: a
+ * page's title can be private to whoever holds its address, so what one trip looked up never answers another.
  *
  * The page's picture (og:image) is fetched the same careful way and kept in R2, so the app shows it from its own
  * address: `image` in the answer is `/api/link-preview/img/<hash>`, never the site's own address. A picture that
@@ -13,8 +14,9 @@ import { z } from "zod";
 import { withinRateLimit } from "./ratelimit";
 import type { App } from "./env";
 import { err, parse } from "./http";
+import { currentTripId } from "./trip-context";
 import { log } from "./log";
-import { type FileStore, hasFiles, sharedFiles } from "./files";
+import { type FileStore, hasFiles, sharedFiles, tripFiles } from "./files";
 
 export interface LinkPreview {
   ok: boolean;
@@ -30,6 +32,8 @@ const MAX_BYTES = 256 * 1024;
 const MAX_DECLARED = 2 * 1024 * 1024;
 const OK_TTL = 24 * 60 * 60_000;
 const MISS_TTL = 10 * 60_000;
+/** A cached answer nobody asked for again is dropped after this long, when the next one is kept. */
+const KEPT_MS = 7 * OK_TTL;
 const PER_MINUTE = 30;
 const MAX_IMAGE_BYTES = 1_500_000;
 const IMAGE_TYPES = /^image\/(jpeg|png|webp|gif|avif)\b/i; // never SVG: it can carry script
@@ -269,9 +273,11 @@ export function registerLinkPreviewRoutes(app: App) {
     const url = safeUrl(/^https?:\/\//i.test(d.url) ? d.url : `https://${d.url}`, own);
     if (!url) return err(c, 400, "That link can't be previewed");
     const key = url.toString();
+    // The row's name is the trip and the address (an address as written here never holds a space).
+    const cached = `${currentTripId()} ${key}`;
     const now = Date.now();
     const hit = await c.env.DB.prepare("SELECT ok,title,description,image,site,fetched_at FROM link_previews WHERE url=?")
-      .bind(key)
+      .bind(cached)
       .first<{ ok: number; title: string | null; description: string | null; image: string | null; site: string | null; fetched_at: number }>();
     if (hit && now - hit.fetched_at < (hit.ok ? OK_TTL : MISS_TTL)) {
       // A row cached before pictures were kept here holds the site's own address: never hand that to the phone.
@@ -280,13 +286,14 @@ export function registerLinkPreviewRoutes(app: App) {
     }
     const p = await fetchPreview(key, own);
     // The picture is served from here, never from the site (privacy, and the page's image policy allows only 'self').
-    p.image = p.ok ? await storeImage(hasFiles(c.env) ? sharedFiles(c.env) : undefined, p.image, own) : undefined;
-    await c.env.DB.prepare(
-      `INSERT INTO link_previews (url,ok,title,description,image,site,fetched_at) VALUES (?,?,?,?,?,?,?)
-       ON CONFLICT(url) DO UPDATE SET ok=excluded.ok, title=excluded.title, description=excluded.description, image=excluded.image, site=excluded.site, fetched_at=excluded.fetched_at`,
-    )
-      .bind(key, p.ok ? 1 : 0, p.title ?? null, p.description ?? null, p.image ?? null, p.site ?? null, now)
-      .run();
+    p.image = p.ok ? await storeImage(hasFiles(c.env) ? tripFiles(c.env) : undefined, p.image, own) : undefined;
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO link_previews (url,ok,title,description,image,site,fetched_at) VALUES (?,?,?,?,?,?,?)
+         ON CONFLICT(url) DO UPDATE SET ok=excluded.ok, title=excluded.title, description=excluded.description, image=excluded.image, site=excluded.site, fetched_at=excluded.fetched_at`,
+      ).bind(cached, p.ok ? 1 : 0, p.title ?? null, p.description ?? null, p.image ?? null, p.site ?? null, now),
+      c.env.DB.prepare("DELETE FROM link_previews WHERE fetched_at<?").bind(now - KEPT_MS),
+    ]);
     return c.json(p);
   });
 
@@ -294,7 +301,8 @@ export function registerLinkPreviewRoutes(app: App) {
   app.get("/link-preview/img/:hash", async (c) => {
     const hash = c.req.param("hash");
     if (c.get("role") !== "traveler" || !IMG_HASH.test(hash) || !hasFiles(c.env)) return err(c, 404, "Not found");
-    const obj = await sharedFiles(c.env).get(`link-preview/${hash}`);
+    // Ideas saved before 2027-01-01 name pictures kept for the whole engine; nothing is added there any more.
+    const obj = (await tripFiles(c.env).get(`link-preview/${hash}`)) ?? (await sharedFiles(c.env).get(`link-preview/${hash}`));
     const type = obj?.httpMetadata?.contentType ?? "";
     if (!obj || !IMAGE_TYPES.test(type)) return err(c, 404, "Not found");
     return new Response(obj.body, {

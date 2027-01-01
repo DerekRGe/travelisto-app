@@ -25,8 +25,8 @@ const msg = (over: Partial<NotifyMessage> = {}): NotifyMessage => ({
   ...over,
 });
 
-async function subscribe(as: string, device: string) {
-  const keys = await browserKeys();
+async function subscribe(as: string, device: string, known?: Awaited<ReturnType<typeof browserKeys>>) {
+  const keys = known ?? (await browserKeys());
   const endpoint = `https://fcm.googleapis.com/fcm/send/${device}`;
   devices.set(endpoint, keys);
   const res = await h.call("PUT", "/api/notify/subscription", { endpoint, keys: { p256dh: keys.p256dh, auth: keys.authB64 }, label: "Phone" }, { as });
@@ -155,8 +155,22 @@ describe("settings routes", () => {
 
   it("a device registered again by another account belongs to them alone (R3)", async () => {
     const endpoint = await subscribe("blair@example.com", "shared-phone");
-    await subscribe("casey@example.com", "shared-phone");
+    await subscribe("casey@example.com", "shared-phone", devices.get(endpoint)); // the browser keeps its keys with its endpoint
     expect((await h.tripDb.prepare("SELECT user_id FROM push_subscriptions WHERE endpoint=?").bind(endpoint).all()).results).toEqual([{ user_id: h.id("Casey") }]);
+  });
+
+  it("someone who knows another person's endpoint, but not the keys that device made, cannot take it", async () => {
+    const endpoint = await subscribe("blair@example.com", "blair-phone");
+    const mine = devices.get(endpoint)!;
+    const other = await browserKeys();
+    const row = () => h.tripDb.prepare("SELECT user_id, p256dh, auth, label FROM push_subscriptions WHERE endpoint=?").bind(endpoint).first();
+    const before = await row();
+    for (const keys of [{ p256dh: other.p256dh, auth: other.authB64 }, { p256dh: mine.p256dh, auth: other.authB64 }, { p256dh: other.p256dh, auth: mine.authB64 }])
+      expect((await h.call("PUT", "/api/notify/subscription", { endpoint, keys, label: "Taken" }, { as: "casey@example.com" })).status).toBe(409);
+    expect(await row()).toEqual(before);
+    // The owner of the device may still change its keys.
+    expect((await h.call("PUT", "/api/notify/subscription", { endpoint, keys: { p256dh: other.p256dh, auth: other.authB64 } }, { as: "blair@example.com" })).status).toBe(200);
+    expect(await row()).toMatchObject({ user_id: h.id("Blair"), p256dh: other.p256dh });
   });
 
   it("removes only your own device", async () => {

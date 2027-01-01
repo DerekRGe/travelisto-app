@@ -72,11 +72,25 @@ async function summaryFor(c: Ctx) {
   return c.json(await usageSummary(tripData(), from, to));
 }
 
-/** The daily cron: drop events older than the retention. */
+/** What an assistant's run wrote is kept this long: as the platform's own log lines. */
+export const RUN_WRITES_DAYS = 90;
+/** A sent notification's line is what stops it being sent twice, so it is kept far longer than any trigger looks back. */
+export const NOTIFY_LOG_DAYS = 365;
+
+/**
+ * The cron: drop events, run writes and notification lines older than their retention. An approval's lines stay: a proposal may be open
+ * for as long as people leave it, and its trigger has no look-back of its own (worker/notify-triggers.ts), so they would be told again.
+ */
 export async function purgeOldEvents(env: Env, t = Date.now()): Promise<number> {
-  const cutoff = new Date(t - RETENTION_DAYS * 86_400_000).toISOString();
+  const before = (days: number) => new Date(t - days * 86_400_000).toISOString();
+  const db = tripData();
   try {
-    const done = await tripData().batch([tripData().prepare("DELETE FROM usage_events WHERE at<?").bind(cutoff), tripData().prepare("DELETE FROM change_events WHERE at<?").bind(cutoff)]);
+    const done = await db.batch([
+      db.prepare("DELETE FROM usage_events WHERE at<?").bind(before(RETENTION_DAYS)),
+      db.prepare("DELETE FROM change_events WHERE at<?").bind(before(RETENTION_DAYS)),
+      db.prepare("DELETE FROM run_writes WHERE at<?").bind(before(RUN_WRITES_DAYS)),
+      db.prepare("DELETE FROM notify_log WHERE created_at<? AND kind<>'approval'").bind(before(NOTIFY_LOG_DAYS)),
+    ]);
     return done.reduce((n, r) => n + (r.meta.changes ?? 0), 0);
   } catch (e) {
     log.error("db.write_failed", e, { part: "event_purge" });

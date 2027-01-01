@@ -133,9 +133,10 @@ describe("the routes that read together", () => {
   });
 
   it.each([
-    ["plan_changes", "explore_added", "explore_added"],
-    ["proposal_outcomes", "proposals", "proposals"],
-  ])("/api/state without %s empties %s, says so in the log, and still gives the publish time", async (table, field, part) => {
+    // Both parts read the change log: an option or a photo added by hand is one of its lines.
+    ["plan_changes", "explore_added", ["explore_added", "photo_uploads"]],
+    ["proposal_outcomes", "proposals", ["proposals"]],
+  ])("/api/state without %s empties %s, says so in the log, and still gives the publish time", async (table, field, parts) => {
     const publishedAt = "2027-01-01T00:00:00.000Z";
     await h.tripDb.prepare("INSERT INTO plan_versions (version,published_at,published_by_id,files) VALUES (1,?,'seed-alex','{}')").bind(publishedAt).run();
     await without(table, async () => {
@@ -144,7 +145,7 @@ describe("the routes that read together", () => {
       expect(r.json[field]).toEqual([]);
       expect(r.json.plan_published_at).toBe(publishedAt);
     });
-    expect(await degraded()).toContain(part);
+    expect((await degraded()).sort()).toEqual(parts);
   });
 
   it("/api/state fails when the assistant's status cannot be read: never 'no run, never synced'", async () => {
@@ -179,19 +180,37 @@ describe("the routes that read together", () => {
     await without("expenses", async () => expect((await h.call("GET", "/api/state", undefined, ALEX)).status).toBe(500));
   });
 
-  it.each(["user_prefs", "user_seen"])("/api/me still says who is signed in when %s cannot be read, and says so in the log", async (table) => {
-    await without(table, async () => {
-      const r = await h.call("GET", "/api/me", undefined, ALEX);
-      expect(r.json).toMatchObject({ name: "Alex", lang: null });
-      expect(r.json.welcome_seen).toBeUndefined();
-      expect(r.json.group_rules).toBeDefined();
+  describe("/api/me, for someone with a language here, another on their account, and the welcome seen", () => {
+    beforeEach(async () => {
+      const id = h.id("Alex");
+      await h.tripDb.prepare("INSERT INTO user_prefs (user_id,lang,updated_at) VALUES (?,'es-MX','t')").bind(id).run();
+      await h.tripDb.prepare("INSERT INTO user_seen (user_id,what,seen_at) VALUES (?,'family-welcome','t')").bind(id).run();
+      await h.db.prepare("INSERT OR REPLACE INTO account_prefs (user_id,lang,updated_at) VALUES (?,'en','t')").bind(id).run();
     });
-    expect(await degraded()).toEqual([table]);
-  });
+    const me = async () => {
+      const r = await h.call("GET", "/api/me", undefined, ALEX);
+      expect(r.status, r.text).toBe(200);
+      expect(r.json.group_rules).toBeDefined();
+      return { name: r.json.name, lang: r.json.lang, welcome: r.json.welcome_seen };
+    };
 
-  it("/api/me still says who is signed in when the language kept on their account cannot be read, and says so in the log", async () => {
-    h.failD1(/SELECT lang FROM account_prefs/);
-    expect((await h.call("GET", "/api/me", undefined, ALEX)).json).toMatchObject({ name: "Alex", lang: null });
-    expect(await degraded()).toEqual(["account_prefs"]);
+    it("says all of it when everything can be read", async () => {
+      expect(await me()).toEqual({ name: "Alex", lang: "es-MX", welcome: true });
+      expect(await degraded()).toEqual([]);
+    });
+
+    it.each([
+      ["user_prefs", { name: "Alex", lang: "en", welcome: true }],
+      ["user_seen", { name: "Alex", lang: "es-MX", welcome: undefined }],
+    ])("loses only what %s holds when it cannot be read, and says so in the log", async (table, left) => {
+      await without(table, async () => expect(await me()).toEqual(left));
+      expect(await degraded()).toEqual([table]);
+    });
+
+    it("keeps the choice made here when the one on the account cannot be read, and says so in the log", async () => {
+      h.failD1(/SELECT lang FROM account_prefs/);
+      expect(await me()).toEqual({ name: "Alex", lang: "es-MX", welcome: true });
+      expect(await degraded()).toEqual(["account_prefs"]);
+    });
   });
 });
