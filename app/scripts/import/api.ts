@@ -21,6 +21,9 @@ export interface ApiConfig {
   fetch: typeof fetch;
   /** Local development only: sign in as this address. */
   as?: string;
+  /** How a wait is made (a test passes its own), and where it is said. */
+  sleep?: (ms: number) => Promise<void>;
+  say?: (line: string) => void;
 }
 
 export class ApiError extends Error {
@@ -47,8 +50,27 @@ export function headersFor(cfg: ApiConfig, kind: "admin" | "plan"): Record<strin
   return h;
 }
 
+const WAITS = 10;
+const LONGEST_WAIT_S = 120;
+
+/**
+ * One request, and again when the engine says "too many changes" (429): it allows 120 changes a minute (worker/ratelimit.ts) and a trip has
+ * hundreds of photos. Waits as long as `Retry-After` says; a longer wait than two minutes is not that limit, so the answer is handed back.
+ */
+export async function send(cfg: ApiConfig, path: string, init: RequestInit): Promise<Response> {
+  const sleep = cfg.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  for (let tries = 0; ; tries++) {
+    const res = await cfg.fetch(cfg.base + path, init);
+    const seconds = Number(res.headers.get("retry-after") ?? 60);
+    if (res.status !== 429 || tries >= WAITS || !(seconds <= LONGEST_WAIT_S)) return res;
+    await res.body?.cancel();
+    cfg.say?.(`  the engine's limit of changes a minute is reached; going on in ${seconds} s`);
+    await sleep(seconds * 1000);
+  }
+}
+
 async function call(cfg: ApiConfig, kind: "admin" | "plan", method: string, path: string, body?: BodyInit, extra: Record<string, string> = {}): Promise<Response> {
-  const res = await cfg.fetch(cfg.base + path, { method, headers: { ...headersFor(cfg, kind), ...extra }, body });
+  const res = await send(cfg, path, { method, headers: { ...headersFor(cfg, kind), ...extra }, body });
   if (!res.ok) {
     const text = await res.text();
     let message = text.slice(0, 300);
@@ -82,7 +104,9 @@ export interface PlanCheck {
 /** The plan routes (worker/plan/routes.ts) answer a signed-in owner at `/api/plan` and the triage token at `/api/triage/plan`: the same handlers. */
 const planBase = (cfg: ApiConfig) => (cfg.as ? "/api/plan" : "/api/triage/plan");
 export const planCheck = async (cfg: ApiConfig) => json<PlanCheck>(await call(cfg, "plan", "POST", `${planBase(cfg)}/check`));
-export const planPut = async (cfg: ApiConfig, source: PlanSource) => json<{ ok?: boolean }>(await call(cfg, "plan", "PUT", `${planBase(cfg)}/source`, JSON.stringify(source), { "content-type": "application/json" }));
+/** What the draft is at now: sent back with the upload, which is then refused (409) if anyone changed the draft in between. */
+export const draftGeneration = async (cfg: ApiConfig) => (await json<{ generation: string }>(await call(cfg, "plan", "GET", `${planBase(cfg)}/draft`))).generation;
+export const planPut = async (cfg: ApiConfig, source: PlanSource, generation: string) => json<{ ok?: boolean }>(await call(cfg, "plan", "PUT", `${planBase(cfg)}/source`, JSON.stringify({ ...source, generation }), { "content-type": "application/json" }));
 export const planPublish = async (cfg: ApiConfig) => json<{ version?: number }>(await call(cfg, "plan", "POST", `${planBase(cfg)}/publish`, "{}", { "content-type": "application/json" }));
 
 /** Is the trip's draft plan empty? (Every count of the check is zero.) */

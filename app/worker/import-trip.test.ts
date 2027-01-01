@@ -36,9 +36,16 @@ afterAll(async () => {
 
 
 let tamperStats = false;
+/** Requests the engine answers with its change limit once, and what happens while the importer waits. */
+let busyOnce: RegExp | null = null;
+let whileWaiting: () => Promise<void> = async () => {};
 const world = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input));
   const req = new Request(`http://${TRIP.host}${url.pathname}${url.search}`, { ...(init as RequestInit), headers: { "cf-connecting-ip": "203.0.113.7", ...((init?.headers as Record<string, string>) ?? {}) } });
+  if (busyOnce?.test(`${req.method} ${url.pathname}`)) {
+    busyOnce = null;
+    return new Response(JSON.stringify({ error: "Too many changes; try again in a minute" }), { status: 429, headers: { "retry-after": "60" } });
+  }
   const res = await worker.fetch(req, h.env, { waitUntil() {}, passThroughOnException() {}, props: {} } as unknown as ExecutionContext);
   if (tamperStats && url.pathname.endsWith("/db/stats")) {
     const body = (await res.json()) as { tables: Record<string, number> };
@@ -50,7 +57,7 @@ const world = (async (input: RequestInfo | URL, init?: RequestInit) => {
 
 async function cli(argv: string[]) {
   const lines: string[] = [];
-  const code = await run(argv, { env: { TRIP_ADMIN_TOKEN: ADMIN_TOKEN, TRIAGE_TOKEN }, fetch: world, out: (l) => lines.push(l), now: () => new Date("2026-12-25T00:00:00Z") });
+  const code = await run(argv, { env: { TRIP_ADMIN_TOKEN: ADMIN_TOKEN, TRIAGE_TOKEN }, fetch: world, sleep: () => whileWaiting(), out: (l) => lines.push(l), now: () => new Date("2026-12-25T00:00:00Z") });
   return { code, text: lines.join("\n") };
 }
 
@@ -79,6 +86,8 @@ const base = (extra: string[]) => [FIXTURE_ROOT, "--trip", TRIP.id, "--url", "ht
 beforeEach(async () => {
   await h.reset();
   tamperStats = false;
+  busyOnce = null;
+  whileWaiting = async () => {};
   // `reset` empties the sample trip; the imported trip's own database is replaced too.
   const keys = (await h.files.list({ prefix: "trips/" })).objects.map((o) => o.key);
   if (keys.length) await h.files.delete(keys);
@@ -123,6 +132,25 @@ describe("import-trip against the Worker", () => {
 
     const replaced = await cli(base(["--only", "plan", "--replace"]));
     expect(replaced.code, replaced.text).toBe(0);
+  });
+
+  it("goes on after the engine's change limit, in the catalogue and the plan, and never over an edit made during the wait", async () => {
+    for (const limited of [/POST .*\/catalogue\/seed$/, /PUT .*\/plan\/source$/]) {
+      busyOnce = limited;
+      const ok = await cli(base(["--only", "plan,catalogue", "--replace"]));
+      expect(ok.code, ok.text).toBe(0);
+      expect(ok.text).toMatch(/limit of changes a minute is reached; going on in 60 s/);
+    }
+    const headers = { authorization: `Bearer ${TRIAGE_TOKEN}`, "content-type": "application/json" };
+    busyOnce = /PUT .*\/plan\/source$/;
+    whileWaiting = async () => {
+      const { source } = (await (await world("http://localhost/api/triage/plan/draft", { headers })).json()) as { source: { items: { restaurants: { rows: Record<string, string>[] } } } };
+      const row = source.items.restaurants.rows[0];
+      const edit = await world(`http://localhost/api/triage/plan/items/${row.id}`, { method: "PUT", headers, body: JSON.stringify({ kind: "restaurant", data: { ...row, name_en: "Edited during the wait" } }) });
+      expect(edit.status, await edit.clone().text()).toBe(200);
+    };
+    await expect(cli(base(["--only", "plan", "--replace"]))).rejects.toThrow(/plan\/source -> 409/);
+    expect((await h.tripDbFor(TRIP.id).prepare("SELECT COUNT(*) AS n FROM plan_items WHERE data LIKE '%Edited during the wait%'").first<{ n: number }>())?.n).toBe(1);
   });
 
   it("puts tickets and journal photos through the admin file route under their old keys, resumably, and lists every key back", async () => {

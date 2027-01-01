@@ -28,7 +28,7 @@ describe("dayIsOver / startMinutes / wrapUpName", () => {
     expect(startMinutes("09:31-10:30")).toBe(571);
   });
   it("puts the name alone on the first line and the raw note on a second", () => {
-    expect(wrapUpName("Terracotta Warriors \u5175\u9a6c\u4fd1 (booked: entry 09:31-10:30)")).toEqual({ name: "Terracotta Warriors", note: "entry 09:31-10:30" });
+    expect(wrapUpName("Clay Soldiers \u9676\u4fd1 (booked: entry 09:31-10:30)")).toEqual({ name: "Clay Soldiers", note: "entry 09:31-10:30" });
   });
 });
 

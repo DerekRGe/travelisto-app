@@ -1,7 +1,7 @@
 /**
  * Item photos (data/images.csv → the bundle's `images`; bytes in R2, served by the worker).
  *
- *   const img = useImage("bj-mutianyu");   // { thumb, medium, full, credit, license, source_url } | undefined
+ *   const img = useImage("hill-walk");   // { thumb, medium, full, credit, license, source_url } | undefined
  *   photoUrls(data)                        // every itinerary photo, for "Save for offline"
  *   stopImage(data, stop, ref)             // what a Day page stop shows: its photo, or its logo (kind: "logo")
  */

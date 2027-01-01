@@ -6,7 +6,7 @@
  * Shared by the Day page (src/pages/DayPage.tsx) and the photo tool (scripts/images.ts).
  *
  *   wantsPhoto({ kind: "transport", ref: "tr-bj-xa-hsr" }, { file: "transport" })   // false
- *   wantsPhoto({ kind: "sight", ref: "bj-mutianyu" }, { file: "experiences", kind: "sight" })   // true
+ *   wantsPhoto({ kind: "sight", ref: "hill-walk" }, { file: "experiences", kind: "sight" })   // true
  */
 export interface PhotoStop {
   kind?: string;

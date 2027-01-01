@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { IndexedItem } from "@/lib/items";
 import { dayMap } from "./dayPins";
 
-const item = (id: string, lat?: number, lng?: number) => ({ id, lat, lng, name_local: "\u5929\u575b", kind: "place", href: `/places#${id}` }) as unknown as IndexedItem;
+const item = (id: string, lat?: number, lng?: number) => ({ id, lat, lng, name_local: "\u5c71\u5bfa", kind: "place", href: `/places#${id}` }) as unknown as IndexedItem;
 
 describe("dayMap pins", () => {
   it("points each pin at its item so the map card finds the address", () => {
     const index = new Map([["pl-temple", item("pl-temple", 39.88, 116.41)], ["pl-nocoord", item("pl-nocoord")]]);
     const { pins, lines } = dayMap(
       [
-        { title: "Temple of Heaven", time: "09:00", ref: "pl-temple" },
+        { title: "Hill Temple", time: "09:00", ref: "pl-temple" },
         { title: "Lunch" },
         { title: "No coordinates", ref: "pl-nocoord" },
         { title: "Unknown", ref: "missing" },
@@ -17,7 +17,7 @@ describe("dayMap pins", () => {
       index,
     );
     expect(pins).toHaveLength(1);
-    expect(pins[0]).toMatchObject({ id: "stop-0", itemId: "pl-temple", number: 1, labelLocal: "\u5929\u575b" });
+    expect(pins[0]).toMatchObject({ id: "stop-0", itemId: "pl-temple", number: 1, labelLocal: "\u5c71\u5bfa" });
     expect(lines).toEqual([]);
   });
 });

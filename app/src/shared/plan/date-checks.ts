@@ -360,7 +360,7 @@ export function itemDateFindings(text: string, anchors: Anchor[]): Mismatch[] {
   };
 
   for (const [i, h] of names.entries()) {
-    // Date-first style ("11-24 Disney", "11-19 Westfield Muslim Quarter · 11-20 …"): the date just before
+    // Date-first style ("11-24 Disney", "11-19 Westfield Old Quarter · 11-20 …"): the date just before
     // the name is its date, and the next date belongs to the next item.
     const before = [...dates]
       .reverse()

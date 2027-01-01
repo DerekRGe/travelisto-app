@@ -129,7 +129,7 @@ export class AdminOps {
     try {
       const tables: Record<string, number> = {};
       for (const t of this.#exportTables()) tables[t.name] = Number(this.#sql.exec(`SELECT COUNT(*) AS n FROM ${quoteIdent(t.name)}`).one().n);
-      const creates = (this.#sql.exec(`SELECT sql FROM sqlite_master WHERE type='table' AND sql IS NOT NULL AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND name <> '${IMPORT_TABLE}' ORDER BY rowid`).toArray() as { sql: string }[]).map((r) => `${r.sql};\n`);
+      const creates = (this.#sql.exec(`SELECT sql FROM sqlite_master WHERE type='table' AND sql IS NOT NULL AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND name NOT LIKE '\\_\\_miniflare\\_%' ESCAPE '\\' AND name <> '${IMPORT_TABLE}' ORDER BY rowid`).toArray() as { sql: string }[]).map((r) => `${r.sql};\n`);
       const names = this.migrationNames();
       const head =
         headerText({ format: FORMAT, tripId: this.name() ?? "", exportedAt: new Date().toISOString(), migrations: names, tables }, "snapshot; writes to this trip were held while it was exported") +
@@ -191,7 +191,7 @@ export class AdminOps {
   /** The end of the file (indexes, triggers, views, COMMIT, footer), and release of the write hold. */
   exportEnd(token: string): { tail: string; rows: number } {
     const h = this.#live(token);
-    const defs = (this.#sql.exec(`SELECT sql FROM sqlite_master WHERE type IN ('index','trigger','view') AND sql IS NOT NULL AND tbl_name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND tbl_name NOT LIKE '\\_cf\\_%' ESCAPE '\\' ORDER BY rowid`).toArray() as { sql: string }[]).map((r) => `${r.sql};\n`);
+    const defs = (this.#sql.exec(`SELECT sql FROM sqlite_master WHERE type IN ('index','trigger','view') AND sql IS NOT NULL AND tbl_name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND tbl_name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND tbl_name NOT LIKE '\\_\\_miniflare\\_%' ESCAPE '\\' ORDER BY rowid`).toArray() as { sql: string }[]).map((r) => `${r.sql};\n`);
     const rows = h.rows;
     this.#drop(h);
     return { tail: `${SECTION_INDEXES}\n${defs.join("")}COMMIT;\n-- end: rows=${rows}\n`, rows };

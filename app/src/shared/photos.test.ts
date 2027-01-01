@@ -3,17 +3,17 @@ import { showsImage, wantsLogo, wantsPhoto } from "./photos";
 
 describe("wantsPhoto", () => {
   it("gives sights, food, shows, shops and areas a photo", () => {
-    expect(wantsPhoto({ kind: "sight", ref: "bj-mutianyu" }, { file: "experiences", kind: "sight" })).toBe(true);
+    expect(wantsPhoto({ kind: "sight", ref: "hill-walk" }, { file: "experiences", kind: "sight" })).toBe(true);
     expect(wantsPhoto({ kind: "meal", ref: "bj-kings-joy" }, { file: "restaurants" })).toBe(true);
     expect(wantsPhoto({ kind: "shopping", ref: "sh-pop-mart" }, { file: "shopping", kind: "store" })).toBe(true);
-    expect(wantsPhoto({ kind: "free", ref: "pl-houhai" }, { file: "places", kind: "area" })).toBe(true);
+    expect(wantsPhoto({ kind: "free", ref: "pl-lakeside" }, { file: "places", kind: "area" })).toBe(true);
     expect(wantsPhoto({ kind: "activity", ref: "cq-yangtze-cable-car" }, { file: "experiences", kind: "activity" })).toBe(true);
   });
   it("leaves getting there as an icon row", () => {
     expect(wantsPhoto({ kind: "transport", ref: "tr-bj-xa-hsr" }, { file: "transport", kind: "hsr" })).toBe(false);
     expect(wantsPhoto({ kind: "transport", ref: "pl-pek" }, { file: "places", kind: "airport" })).toBe(false);
     expect(wantsPhoto({ kind: "sight", ref: "pl-x" }, { file: "places", kind: "station" })).toBe(false);
-    expect(wantsPhoto({ kind: "activity", ref: "bj-mutianyu-driver" }, { file: "experiences", kind: "driver" })).toBe(false);
+    expect(wantsPhoto({ kind: "activity", ref: "hill-walk-driver" }, { file: "experiences", kind: "driver" })).toBe(false);
     expect(wantsPhoto({ kind: "hotel", ref: "bj-peking-yard" }, { file: "hotels" })).toBe(false);
     expect(wantsPhoto({ kind: "meal" }, undefined)).toBe(false);
   });
@@ -33,6 +33,6 @@ describe("logos", () => {
     expect(wantsLogo({ kind: "transport", ref: "tr-pvg-mel-cx367" }, { file: "transport", kind: "flight" })).toBe(true);
     expect(wantsLogo({ kind: "transport", ref: "tr-bj-xa-hsr" }, { file: "transport", kind: "hsr" })).toBe(true);
     expect(wantsLogo({ kind: "transport", ref: "tr-sh-taxi" }, { file: "transport", kind: "taxi" })).toBe(false);
-    expect(wantsLogo({ kind: "sight", ref: "bj-mutianyu" }, { file: "experiences", kind: "sight" })).toBe(false);
+    expect(wantsLogo({ kind: "sight", ref: "hill-walk" }, { file: "experiences", kind: "sight" })).toBe(false);
   });
 });
