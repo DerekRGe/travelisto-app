@@ -8,7 +8,7 @@ const index = new Map([
   entry("duck", "restaurant", "1949 Duck", "chosen", "\u5168\u9e2d\u5b63"),
   entry("duck2", "restaurant", "Duck de Chine", "suggested"),
   entry("gone", "restaurant", "Duck Gone", "rejected"),
-  entry("hotel", "hotel", "Eastern House"),
+  entry("hotel", "hotel", "Garden House"),
   entry("g367", "transport", "G367 Lisbon → Lagos"),
   entry("metro", "transport", "Metro L2"),
   entry("dest-bj", "destination", "Lisbon"),

@@ -6,7 +6,7 @@ import type { PlanEvent } from "@/lib/family-time";
 import { LastHeard } from "./LastHeard";
 
 const ev = (key: string, title: string): PlanEvent => ({ at: Date.parse("2026-11-13T01:00:00Z"), zone: "Pacific/Apia", day: "2026-11-13", title, key, who: ["Alex"] });
-const events = [ev("k1", "Terracotta Warriors"), ev("k2", "Big Wild Goose Pagoda")];
+const events = [ev("k1", "Clay Soldiers"), ev("k2", "Tall Pagoda")];
 const now = Date.parse("2026-11-13T09:00:00Z");
 
 it("a later skip doesn't replace the last real news", () => {
@@ -18,8 +18,8 @@ it("a later skip doesn't replace the last real news", () => {
     ],
   };
   render(<LastHeard presence={presence} posts={[]} events={events} now={now} />);
-  expect(screen.getByText("Went to Terracotta Warriors")).toBeTruthy();
-  expect(screen.queryByText(/Big Wild Goose|Skipped|Didn't go/)).toBeNull();
+  expect(screen.getByText("Went to Clay Soldiers")).toBeTruthy();
+  expect(screen.queryByText(/Tall Pagoda|Skipped|Didn't go/)).toBeNull();
 });
 
 it("with only a skip, there's no news yet", () => {

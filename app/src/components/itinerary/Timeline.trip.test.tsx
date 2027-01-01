@@ -29,9 +29,9 @@ import type { ItemsMock, PeopleData, PeopleMock } from "@/test/typed-mocks";
 inFarEastZone();
 
 type Stop = Day["stops"][number];
-const temple: IndexedItem = { id: "x-temple", kind: "experience", name_en: "Temple of Heaven", name_local: "\u5929\u575b", lat: 39.88, lng: 116.41, href: "/experiences#x-temple", item: { id: "x-temple", address_local: "\u5317\u4eac\u5e02\u4e1c\u57ce\u533a\u5929\u575b\u4e1c\u91cc\u75321\u53f7", notes: "A huge park." } as never };
+const temple: IndexedItem = { id: "x-temple", kind: "experience", name_en: "Hill Temple", name_local: "\u5c71\u5bfa", lat: 39.88, lng: 116.41, href: "/experiences#x-temple", item: { id: "x-temple", address_local: "\u5317\u4eac\u5e02\u4e1c\u57ce\u533a\u5c71\u5bfa\u4e1c\u91cc\u75321\u53f7", notes: "A huge park." } as never };
 const stops: Stop[] = [
-  { time: "09:00", title: "Temple of Heaven", kind: "sight", ref: "x-temple" },
+  { time: "09:00", title: "Hill Temple", kind: "sight", ref: "x-temple" },
   { time: "12:00", title: "Lunch", kind: "meal" },
 ];
 const views = (outcomes: Record<string, StopOutcomeState> = {}, date = TODAY): StopView[] =>
@@ -179,7 +179,7 @@ describe("Went on the card", () => {
     expect(screen.queryByRole("button", { name: /^More for/ })).toBeNull();
     cleanup();
     sheet();
-    fireEvent.click(screen.getByRole("button", { name: "Change Temple of Heaven" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change Hill Temple" }));
     fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Skip" }));
     expect(setStopOutcome).toHaveBeenCalledWith(`${TODAY}~x-temple`, "skipped", expect.anything());
   });
@@ -215,7 +215,7 @@ describe("the stop sheet", () => {
   it("on the trip: local-script card, time, the four actions, Change…, then comments and the place's background folded away", () => {
     sheet();
     expect(document.querySelector("[data-layout]")).toHaveAttribute("data-layout", "trip");
-    expect(order(/^\u5929\u575b$/, /^09:00$/, /^Directions$/, /^Went$/, /^Paid$/, /^Photo$/, /Change…/, /^Comments$/, /^About this place$/)).toBe(true);
+    expect(order(/^\u5c71\u5bfa$/, /^09:00$/, /^Directions$/, /^Went$/, /^Paid$/, /^Photo$/, /Change…/, /^Comments$/, /^About this place$/)).toBe(true);
     // Four tiles and one Change…: no "We're here", Skip, Drop or Comments buttons in the action area.
     for (const name of [/^We're here/, /^Skip/, /^Drop/]) expect(screen.queryByRole("button", { name })).toBeNull();
     expect(screen.getByText("Comments").closest("details")).not.toHaveAttribute("open");
@@ -229,7 +229,7 @@ describe("the stop sheet", () => {
     // Past the last trip day nothing is editable straight away, so the sheet keeps the planning layout.
     sheet("2027-02-15");
     expect(document.querySelector("[data-layout]")).toHaveAttribute("data-layout", "planning");
-    expect(order(/^Directions$/, /^A huge park\.$/, /^\u5929\u575b$/)).toBe(true);
+    expect(order(/^Directions$/, /^A huge park\.$/, /^\u5c71\u5bfa$/)).toBe(true);
     expect(screen.queryByText("About this place")).toBeNull();
   });
 

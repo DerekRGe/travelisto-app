@@ -4,10 +4,10 @@ import { dayScopeMap, fmtDistance, herePin, toNext, watchLocation } from "./map-
 import { planDay, type StopEdit } from "@/shared/stop-edits";
 
 const item = (id: string, lat: number, lng: number, name_local?: string): IndexedItem => ({ id, kind: "experience", name_en: id, name_local, lat, lng, href: `/experiences#${id}`, item: { id } as never });
-const index = new Map([item("temple", 39.882, 116.406, "\u5929\u575b"), item("duck", 39.9, 116.41), item("museum", 39.905, 116.39)].map((x) => [x.id, x]));
+const index = new Map([item("temple", 39.882, 116.406, "\u5c71\u5bfa"), item("duck", 39.9, 116.41), item("museum", 39.905, 116.39)].map((x) => [x.id, x]));
 const D = "2026-11-13";
 const stops = [
-  { time: "09:00", title: "Temple of Heaven \u5929\u575b", ref: "temple" },
+  { time: "09:00", title: "Hill Temple \u5c71\u5bfa", ref: "temple" },
   { time: "11:00", title: "Coffee somewhere" },
   { time: "12:30", title: "Duck lunch", ref: "duck" },
   { time: "15:00", title: "Museum", ref: "museum" },
@@ -18,12 +18,12 @@ describe("dayScopeMap", () => {
     const { pins } = dayScopeMap(stops, index, { id: "h-1", name_en: "Hotel", lat: 39.91, lng: 116.42 }, "/hotels#h-1");
     // The coffee stop has no place: no pin, but it keeps its number, so Duck is 3.
     expect(pins.map((p) => [p.id, p.number ?? null, p.label])).toEqual([
-      ["stop-0", 1, "Temple of Heaven"],
+      ["stop-0", 1, "Hill Temple"],
       ["stop-2", 3, "Duck lunch"],
       ["stop-3", 4, "Museum"],
       ["h-1", null, "Hotel"],
     ]);
-    expect(pins[0].labelLocal).toBe("\u5929\u575b");
+    expect(pins[0].labelLocal).toBe("\u5c71\u5bfa");
   });
 
   it("follows today's edits: a dropped stop leaves and the numbers close up", () => {
@@ -31,7 +31,7 @@ describe("dayScopeMap", () => {
     const shown = planDay(D, () => stops, { edits: [drop] }).stops.map((p) => p.stop);
     const { pins } = dayScopeMap(shown, index);
     expect(pins.map((p) => [p.label, p.number])).toEqual([
-      ["Temple of Heaven", 1],
+      ["Hill Temple", 1],
       ["Museum", 3],
     ]);
   });

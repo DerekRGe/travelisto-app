@@ -85,10 +85,18 @@ describe("export and import in the real engine", () => {
   it("refuses to import over data, and a cut-off file leaves nothing behind", async () => {
     const dump = await (await call(A, "GET", "/db/export")).text();
     expect((await call(A, "POST", "/db/import", dump)).status).toBe(409);
+    // The local simulator keeps a table of its own in every object (`__miniflare_do_name`): not data, so C still counts as empty.
+    const inC = <T>(f: (sql: SqlStorage) => T) => runInDurableObject(env.TRIP_DB.get(env.TRIP_DB.idFromName(C)), (_, state) => f(state.storage.sql));
+    await inC((sql) => {
+      sql.exec("CREATE TABLE IF NOT EXISTS __miniflare_do_name (id INTEGER PRIMARY KEY, name TEXT)");
+      sql.exec("INSERT OR REPLACE INTO __miniflare_do_name (id,name) VALUES (1,'x')");
+    });
     const cut = await call(C, "POST", "/db/import", dump.slice(0, Math.floor(dump.length / 2)));
     expect(cut.status).toBe(400);
     expect((await tripAdmin(env, C).stats()).rows).toBe(0);
     expect((await call(C, "POST", "/db/import", dump)).status).toBe(200); // and a whole one still goes in
+    expect(await inC((sql) => sql.exec("SELECT COUNT(*) AS n FROM __miniflare_do_name").one().n)).toBe(1); // left alone
+    expect(await (await call(C, "GET", "/db/export")).text()).not.toContain("__miniflare");
   });
 
   it("exports and imports a database of about 20 MB: many pages, each bounded, all rows back", async () => {

@@ -63,10 +63,10 @@ describe("nowNext", () => {
     const split: Stop[] = [
       { time: "08:00", title: "Flight to Lagos", group: "Alex and Blair" },
       { time: "09:00", title: "Train to Faraway", group: "Casey" },
-      { time: "14:00", title: "Terracotta Army", group: "Alex and Blair" },
+      { time: "14:00", title: "Clay Soldiers", group: "Alex and Blair" },
     ];
     expect(titles(nowNext(plan(split), { minutes: at("08:30"), me: "Casey" }))).toMatchObject({ next: "Train to Faraway", then: undefined });
-    expect(titles(nowNext(plan(split), { minutes: at("08:30"), me: "Blair" }))).toMatchObject({ now: "Flight to Lagos", next: "Terracotta Army" });
+    expect(titles(nowNext(plan(split), { minutes: at("08:30"), me: "Blair" }))).toMatchObject({ now: "Flight to Lagos", next: "Clay Soldiers" });
     // A traveler in no group: none of them is theirs; every group is shown apart.
     expect(stopsForMe(plan(split), "Somebody")).toHaveLength(0);
     expect(othersToday(plan(split), "Somebody")).toHaveLength(2);

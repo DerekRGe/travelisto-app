@@ -48,6 +48,7 @@ const ROUTES: [string, string, unknown?][] = [
   ["GET", `/trips/${T}/db/bookmark`],
   ["POST", `/trips/${T}/db/restore-to-bookmark`, { confirm: T, bookmark: "x" }],
   ["GET", `/trips/${T}/backups`],
+  ["GET", `/trips/${T}/file-copies`],
   ["GET", `/trips/${T}/backups/2026-01-01`],
   ["POST", `/trips/${T}/backups`],
   ["POST", `/trips/${T}/file-copies/restore`, { since: "2026-01-01" }],
