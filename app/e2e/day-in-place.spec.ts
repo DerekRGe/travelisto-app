@@ -143,15 +143,18 @@ test("a title, a planned stop and where they really went yesterday reach a secon
     await own.getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByText("Photo added")).toBeVisible();
     await blair.page.reload();
-    await expect(blair.page.getByRole("button", { name: /Potluck at the pier/ }).locator("img")).toHaveAttribute("src", /^\/api\/img\/[0-9a-f]{12}-t\.webp$/);
+    const pier = blair.page.getByRole("button", { name: /Potluck at the pier/ }).locator("img");
+    await expect(pier).toHaveAttribute("src", /^\/api\/img\/[0-9a-f]{12}-t\.webp$/);
+    await pier.scrollIntoViewIfNeeded();
+    await expect.poll(() => pier.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
     await page.goto("/plan/edit/days");
     await expect(page.getByRole("link", { name: /Drive to Sintra/ }).first()).toHaveAttribute("href", `/itinerary/${YESTERDAY}`);
     await page.getByRole("link", { name: /^Details: Drive to Sintra/ }).click();
     await expect(page.getByRole("link", { name: "Open the day" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Stops" })).toHaveCount(0);
   } finally {
-    const { stop_edits = [] } = (await (await api.get("/api/state", { headers: ALEX })).json()) as { stop_edits?: { id: string; action: string }[] };
-    for (const e of stop_edits) if (e.action === "add") await api.delete(`/api/plan/images/${e.id}`, { headers: ALEX }).catch(() => undefined);
+    const { stop_edits = [] } = (await (await api.get("/api/state", { headers: ALEX })).json()) as { stop_edits?: { id: string; action: string; title?: string }[] };
+    for (const e of stop_edits) if (e.action === "add" && e.title === "Potluck at the pier") await api.delete(`/api/plan/images/${e.id}`, { headers: ALEX }).catch(() => undefined);
     await putBack(alex.context).catch(() => undefined);
     await api.put("/api/group-rules", { headers: ALEX, data: { stop_edits: rule } }).catch(() => undefined);
     await setSwitches(alex.context, port, false).catch(() => undefined);

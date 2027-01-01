@@ -271,6 +271,7 @@ export const itinerary = {
       move: (name: string, day: string) => `Moved ${name} to ${day}`,
       retime: (name: string, time: string) => `New time for ${name}: ${time}`,
       noTime: (name: string) => `Took the time off ${name}`,
+      changed: (name: string) => `Changed ${name}`,
       rename: (name: string) => `Renamed a stop to ${name}`,
       note: (name: string) => `Changed the note on ${name}`,
       travel: (name: string) => `Changed how you get to ${name}`,

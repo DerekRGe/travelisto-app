@@ -35,7 +35,7 @@ import { type NewStopEdit, stopEditRevertWrite, stopEditWrite } from "@/lib/stop
 import { type AreaSpot, type DayBlockSpots, placeShop } from "@/shared/blocks";
 import { durationMinutes } from "@/shared/duration";
 import type { Shop } from "@/shared/schema";
-import { type AddedStopKind, addDays, addedStopKey, editableNow, isOptionalStop, keyDate, lastChange, moveTargets, newStopEditId, type StopEdit } from "@/shared/stop-edits";
+import { type AddedStopKind, addDays, addedStopKey, editableNow, isOptionalStop, keyDate, keepsName, lastChange, moveTargets, newStopEditId, type StopEdit } from "@/shared/stop-edits";
 import { endFor, HowLong, initialLength, type Length } from "./HowLong";
 import { StopNameFields } from "./StopFields";
 import { EditStopDialog, useDayInPlace } from "./DayInPlace";
@@ -53,7 +53,8 @@ const dayWord = (date: string, today: string) => (date === today ? e().today : d
 function useEditWriter() {
   const people = usePeople();
   return {
-    edit: (edit: NewStopEdit, toast: string, also?: { label: string; onClick: () => void }) => void people.write(stopEditWrite, { edit }, { toast, ...(also ? { toastAlso: also } : {}) }).catch(() => {}),
+    /** Resolves with whether the change was taken (or waits on this phone): a refused one has said so itself. */
+    edit: (edit: NewStopEdit, toast: string, also?: { label: string; onClick: () => void }): Promise<boolean> => people.write(stopEditWrite, { edit }, { toast, ...(also ? { toastAlso: also } : {}) }).then(() => true, () => false),
     revert: (id: string) => void people.write(stopEditRevertWrite, { id }, { toast: e().undone }).catch(() => {}),
   };
 }
@@ -149,12 +150,13 @@ function undoable(v: StopView): StopEdit | undefined {
  */
 export function EditedLine({ view: v, className }: { view: StopView; className?: string }) {
   const today = useToday();
+  const people = usePeople();
   const p = v.plan;
   const last = p && lastChange(p);
   const added = p?.added && !p.added.applied_at ? p.added : undefined;
   if (!last && !added) return null;
   const review = [p?.added, p?.movedIn].find((x) => x?.review_changeset)?.review_changeset;
-  const later = last && last.action !== "add" ? lastText(last, p!, today) : undefined;
+  const later = last && last.action !== "add" ? lastText(last, p!, today, [...(p!.added ? [p!.added] : []), ...(people.stopEdits ?? [])]) : undefined;
   if (added)
     return (
       <span className={clsx("block text-meta text-ink-2", className)}>
@@ -175,10 +177,8 @@ export function EditedLine({ view: v, className }: { view: StopView; className?:
 }
 
 /** The words for one change, as EditedLine shows it. */
-function lastText(last: NonNullable<ReturnType<typeof lastChange>>, p: NonNullable<StopView["plan"]>, today: string): string {
+function lastText(last: NonNullable<ReturnType<typeof lastChange>>, p: NonNullable<StopView["plan"]>, today: string, edits: readonly StopEdit[]): string {
   const who = last.edit.set_by;
-  // A new kind or address under the name it was added with is not a new name.
-  const sameName = !!p.added && last.edit.title === p.added.title && (last.edit.title_local || "") === (p.added.title_local ?? "");
   return last.action === "drop"
       ? e().droppedBy(who)
       : last.action === "add"
@@ -191,7 +191,7 @@ function lastText(last: NonNullable<ReturnType<typeof lastChange>>, p: NonNullab
             ? last.edit.optional
               ? e().optionalBy(who)
               : e().notOptionalBy(who)
-            : last.action === "rename" && !sameName
+            : last.action === "rename" && !keepsName(last.edit, edits)
               ? e().renamedBy(who)
               : e().changedBy(who);
 }

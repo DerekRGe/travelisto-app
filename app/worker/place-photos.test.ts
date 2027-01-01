@@ -114,7 +114,7 @@ describe("the record, and who sees it when", () => {
     expect((await h.call("GET", "/api/state", undefined, ALEX)).json.photo_uploads).toEqual([]);
   });
 
-  it("a stop someone typed into a day has a photo under its own id: shown at once, replaced by another, and published; followers never get it", async () => {
+  it("a stop someone typed into a day has a photo under its own id: shown at once, replaced by another, and published; the followers' plan never names it", async () => {
     const stop = "se-potluck0001";
     const put = async (fill: number, who: typeof BLAIR, name: string) => {
       const file = await sendPhoto(webp(fill), who);

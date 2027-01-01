@@ -80,7 +80,8 @@ describe("the prices of a made-up trip", () => {
   it("calgary-visit: everything is for the four of them, and a canoe's price is shared, not each person's", () => {
     const { root } = FIXTURE_TRIPS.find((t) => t.name === "calgary-visit")!;
     const budget = csv(root, "budget/budget.csv");
-    expect(budget.filter((l) => l.category === "experiences" && / for four$/.test(l.item))).toHaveLength(3);
+    // Each by its item, so a lost or mistyped id cannot take a line out of the sum above.
+    expect(budget.filter((l) => l.category === "experiences" && / for four$/.test(l.item)).map((l) => l.item_id).sort()).toEqual(["bn-gondola", "cg-heritage-village", "dr-tyrrell"]);
     const canoe = Number(budget.find((l) => l.item_id === "ll-canoe")!.est_local);
     expect(Number(csv(root, "data/experiences.csv").find((x) => x.id === "ll-canoe")!.price_local_pp)).toBe(Math.round(canoe / 4));
   });

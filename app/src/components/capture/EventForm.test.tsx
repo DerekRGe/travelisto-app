@@ -142,7 +142,7 @@ describe("Event on a day", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add to the day" }));
     const [edit] = m.edit.mock.calls[0] as [{ id: string; kind: string }];
     expect(edit.kind).toBe("meal");
-    expect(m.photo).toHaveBeenCalledExactlyOnceWith({ id: edit.id }, photo);
+    expect(m.photo).toHaveBeenCalledExactlyOnceWith({ id: edit.id }, photo, undefined);
   });
 
   it("needs a name, a start, and an end after the start", () => {

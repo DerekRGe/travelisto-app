@@ -61,7 +61,7 @@ async function waitFor(url: string, signal?: AbortSignal, tries = 120): Promise<
 async function checkPhotoShows(base: string): Promise<void> {
   const photo = photoRowsOf(PRIMARY_FIXTURE.root)[0];
   if (!photo) return;
-  const res = await fetch(new URL(`/api/img/${photo.file}-t.webp`, base));
+  const res = await fetch(new URL(`/api/img/${photo.file}-t.webp`, base), { headers: { "x-dev-user": PREVIEW_OWNER } });
   if (!res.ok || !res.headers.get("content-type")?.startsWith("image/webp")) throw new Error(`The photo of "${photo.id}" was put in the local file store and the preview answers ${res.status} for it: scripts/fixture-photos.ts seeds another folder or bucket than the dev server reads.`);
 }
 

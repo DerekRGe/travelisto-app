@@ -421,7 +421,7 @@ export function planDay<S extends EditableStop>(
         // "(optional)" in the old title marked it optional: a new name without the word keeps it so.
         if (isOptionalTitle(stop.title) && !isOptionalTitle(title)) stop.optional = true;
         stop.title = title;
-        if (name.kind && stop.kind !== "transport" && !(stop.kind === "hotel" && stop.ref)) stop.kind = name.kind;
+        if (name.kind && stop.kind !== "transport") stop.kind = name.kind;
       }
       if (who) {
         put("group", who.stop_group);
@@ -684,6 +684,15 @@ export function lastChange<S>(p: PlannedStop<S>): { action: StopEditAction; edit
   ];
   const hit = all.filter((x): x is [StopEditAction, StopEdit] => !!x[1]).sort((a, b) => (a[1].set_at < b[1].set_at ? 1 : -1))[0];
   return hit && { action: hit[0], edit: hit[1] };
+}
+
+/** Whether this rename left the name as it was (a new kind or address only): the name before it is its stop's latest rename before, else what it was added as. False where neither is known. */
+export function keepsName(e: StopEdit, edits: readonly StopEdit[]): boolean {
+  const older = (x: StopEdit) => x.id !== e.id && !x.reverted_at && x.set_at <= e.set_at && (x.action === "rename" ? x.stop_key === e.stop_key : x.action === "add" && addedStopKey(x) === e.stop_key);
+  const had = edits.filter(older).sort((a, b) => Number(a.action === "rename") - Number(b.action === "rename") || (a.set_at < b.set_at ? -1 : 1)).at(-1);
+  const add = edits.find((x) => x.action === "add" && addedStopKey(x) === e.stop_key);
+  const local = (x?: StopEdit) => x?.title_local ?? add?.title_local ?? "";
+  return !!had && had.title === e.title && local(had) === local(e);
 }
 
 /**

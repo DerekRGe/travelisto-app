@@ -248,6 +248,7 @@ export const itinerary: typeof en = {
       move: (name, day) => `${name} pasó a ${day}`,
       retime: (name, time) => `Nueva hora para ${name}: ${time}`,
       noTime: (name) => `${name} quedó sin hora`,
+      changed: (name) => `Cambió ${name}`,
       rename: (name) => `Una parada ahora se llama ${name}`,
       note: (name) => `Cambió la nota de ${name}`,
       travel: (name) => `Cambió cómo llegar a ${name}`,

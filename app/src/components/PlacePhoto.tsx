@@ -6,9 +6,8 @@ import type { Photo as PhotoInfo } from "@/lib/images";
 import { noAssistant } from "@/lib/assistant";
 import { usePeople } from "@/lib/people";
 import { cancelPhotoRequestWrite, requestPhotoWrite, tempPhotoRequest } from "@/lib/photo-request-writes";
-import { useAddPhoto } from "@/lib/own-photo";
+import { photoAdded, useAddPhoto } from "@/lib/own-photo";
 import { PhotoUnreadable } from "@/lib/place-photo-upload";
-import { toast } from "@/lib/toast";
 import { cleanPhotoReason, openPhotoRequest, PHOTO_REQUEST_REASON_MAX, PHOTO_REQUEST_TIMED_OUT_NOTE, photoRequestAnswer } from "@/shared/photo-requests";
 import { Dialog, DialogCancel } from "./Dialog";
 import { hasCredit, Photo, PhotoCredit } from "./Photo";
@@ -105,8 +104,7 @@ export function PlacePhoto({
     setUploading(true);
     setUploadError(null);
     try {
-      await addPhoto(about.itemId, picked);
-      toast.success(w.uploaded);
+      photoAdded(await addPhoto(about.itemId, picked));
       close();
     } catch (e) {
       setUploadError(e instanceof PhotoUnreadable ? w.unreadable : w.uploadFailed);

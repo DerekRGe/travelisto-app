@@ -23,7 +23,7 @@ import { type DayChange, dayChangeWrite, type NewStopEdit } from "@/lib/stop-edi
 import { useStopPhoto } from "@/lib/own-photo";
 import { useSwitch } from "@/lib/switches";
 import { useTripDays } from "@/lib/trip";
-import { ADDED_STOP_KINDS, type AddedStopKind, addedStopKey, editableNow, isOptionalStop, keyDate, newStopEditId, notesOf, ownStopId, STOP_TIME, type StopEdit } from "@/shared/stop-edits";
+import { ADDED_STOP_KINDS, type AddedStopKind, addedStopKey, editableNow, isOptionalStop, keepsName, keyDate, newStopEditId, notesOf, ownStopId, STOP_TIME, type StopEdit } from "@/shared/stop-edits";
 import { withoutOptionalMark } from "@/shared/stops";
 import { tripSettings } from "@/shared/trip-settings";
 import { KindPicker } from "./KindPicker";
@@ -39,7 +39,8 @@ export const useDayInPlace = () => useSwitch("day-in-place");
 /** Send one change (or one Undo) through the write queue: shown at once, kept offline, one Undo in the toast. */
 export function useDayChange() {
   const people = usePeople();
-  return (change: DayChange, toast: string) => void people.write(dayChangeWrite, change, { toast }).catch(() => {});
+  /** Resolves with whether it was taken (or waits on this phone): a refused one has said so itself. */
+  return (change: DayChange, toast: string): Promise<boolean> => people.write(dayChangeWrite, change, { toast }).then(() => true, () => false);
 }
 
 /** Who a stop is for, as account ids (lib/plan-people.ts puts them beside the names); none is everyone. */
@@ -179,8 +180,8 @@ export function EditStopDialog({ view: v, date, onClose, onDrop }: { view: StopV
       if (p.movedIn && !p.movedIn.applied_at && keyDate(key) === f.day) undo.push(p.movedIn.id);
       else put({ action: "move", to_date: f.day });
     }
-    if (edits.length || undo.length) change({ edits, undo }, w().stopSaved);
-    if (own) addPhoto({ id: own }, photo);
+    const saved = edits.length || undo.length ? change({ edits, undo }, w().stopSaved) : undefined;
+    if (own) addPhoto({ id: own }, photo, saved);
     onClose();
   };
 
@@ -340,8 +341,7 @@ function QuickAddDialog({ date, time: suggested, onClose, onList }: { date: stri
     ev.preventDefault();
     if (!name.trim()) return;
     const add = made({ date, action: "add", title: name.trim(), kind, ...(time ? { time } : {}) });
-    change({ edits: [add] }, t.itinerary.edits.added);
-    addPhoto(add, photo);
+    addPhoto(add, photo, change({ edits: [add] }, t.itinerary.edits.added));
     onClose();
   };
   return (
@@ -406,7 +406,7 @@ export function historyRows(edits: readonly StopEdit[]): HistoryRow[] {
 const when = (at: string) => zonedDate(Date.parse(at), tripSettings().timeZone, locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 /** One change in words, naming the stop: "Renamed Lunch to Lunch at the market". */
-export function changeWords(e: StopEdit, name: string): string {
+export function changeWords(e: StopEdit, name: string, edits: readonly StopEdit[] = []): string {
   const h = w().did;
   switch (e.action) {
     case "add":
@@ -418,7 +418,7 @@ export function changeWords(e: StopEdit, name: string): string {
     case "retime":
       return e.time ? h.retime(name, e.end_time ? `${e.time}–${e.end_time}` : e.time) : h.noTime(name);
     case "rename":
-      return h.rename(e.title ?? name);
+      return keepsName(e, edits) ? h.changed(e.title ?? name) : h.rename(e.title ?? name);
     case "note":
     case "notes":
       return h.note(name);
@@ -490,13 +490,13 @@ export function DayHistory({ date, nameOf }: { date: string; nameOf: (key: strin
             {list.map(({ edit: e, holds }) => (
               <li key={e.id} className="flex items-center gap-3 py-2.5">
                 <span className="min-w-0 flex-1">
-                  <span className={clsx("block text-copy [overflow-wrap:anywhere]", holds ? "text-ink" : "text-ink-3")}>{changeWords(e, name(e))}</span>
+                  <span className={clsx("block text-copy [overflow-wrap:anywhere]", holds ? "text-ink" : "text-ink-3")}>{changeWords(e, name(e), rows)}</span>
                   <span className="block text-meta text-ink-3">
                     {[w().byAt(e.set_by, when(e.set_at)), e.reverted_at ? w().takenBack(e.reverted_by ?? "") : !holds ? w().overtaken : e.applied_at ? w().inPlan : ""].filter(Boolean).join(" · ")}
                   </span>
                 </span>
                 {holds && !e.applied_at && (
-                  <button type="button" className="btn btn-ghost btn-sm min-h-11 shrink-0" onClick={() => change({ undo: [e.id] }, t.itinerary.edits.undone)} aria-label={`${w().putBack}: ${changeWords(e, name(e))}`}>
+                  <button type="button" className="btn btn-ghost btn-sm min-h-11 shrink-0" onClick={() => change({ undo: [e.id] }, t.itinerary.edits.undone)} aria-label={`${w().putBack}: ${changeWords(e, name(e), rows)}`}>
                     {w().putBack}
                   </button>
                 )}

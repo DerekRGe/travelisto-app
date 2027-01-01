@@ -475,16 +475,16 @@ describe("dates and times", () => {
 });
 
 describe("what kind of stop it is, and its own id", () => {
-  it("an added stop can become a hotel and stop being one; a hotel of the plan stays one", () => {
+  it("an added stop can become a hotel and stop being one; with the pin of its address too", () => {
     const a = edit({ action: "add", title: "The lodge", kind: "hotel" });
     const key = `${D1}~${a.id}`;
     const kindOf = (stop_key: string, stops: typeof stopsOf, edits: StopEdit[]) => planDay(D1, stops, { edits }).stops.find((s) => s.key === stop_key)!.stop.kind;
     const now = edit({ action: "rename", stop_key: key, title: "The lodge", kind: "meal" });
     expect(kindOf(key, stopsOf, [a])).toBe("hotel");
     expect(kindOf(key, stopsOf, [a, now])).toBe("meal");
-    // In its day's file by now: it has its id, and still no place of our list.
+    // In its day's file by now, without and with the place made from its address.
     expect(kindOf(key, () => [{ id: a.id, title: "The lodge", kind: "hotel" }], [now])).toBe("meal");
-    expect(kindOf(`${D1}~ht-inn`, () => [{ title: "Inn", kind: "hotel", ref: "ht-inn" }], [{ ...now, stop_key: `${D1}~ht-inn` }])).toBe("hotel");
+    expect(kindOf(key, () => [{ id: a.id, title: "The lodge", kind: "hotel", ref: "pl-event-1" }], [now])).toBe("meal");
     expect([ownStopId(key), ownStopId(`${D1}~n1`), ownStopId(undefined)]).toEqual([a.id, undefined, undefined]);
   });
 });

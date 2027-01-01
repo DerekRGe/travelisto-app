@@ -83,7 +83,7 @@ export function EventForm({ onDone }: { onDone: () => void }) {
     if (!ready) return;
     const name = title.trim();
     const id = newStopEditId();
-    send.edit(
+    const saved = send.edit(
       {
         id,
         date,
@@ -98,7 +98,7 @@ export function EventForm({ onDone }: { onDone: () => void }) {
       w.added(fmtDay(date)),
       { label: w.openDay, onClick: () => navigate(`/itinerary/${date}`) },
     );
-    addPhoto({ id }, photo);
+    addPhoto({ id }, photo, saved);
     onDone();
   };
 

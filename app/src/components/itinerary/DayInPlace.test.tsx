@@ -198,7 +198,7 @@ describe("a stop someone typed in", () => {
     fireEvent.click(button("Add"));
     const [stop] = sent()[0].edits;
     expect(stop).toMatchObject({ title: "The lodge", kind: "hotel" });
-    expect(addPhoto).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: stop.id }), photo);
+    expect(addPhoto).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: stop.id }), photo, expect.any(Promise));
   });
 
   it("its kind and its photo are changed in its form, without opening More; a photo alone changes nothing else", () => {
@@ -217,7 +217,7 @@ describe("a stop someone typed in", () => {
     pickPhoto("Add a photo");
     fireEvent.click(button("Save"));
     expect(write).not.toHaveBeenCalled();
-    expect(addPhoto).toHaveBeenLastCalledWith({ id: add.id }, photo);
+    expect(addPhoto).toHaveBeenLastCalledWith({ id: add.id }, photo, undefined);
   });
 
   it("offers a photo of one's own on its sheet and nothing to ask the assistant for; a stop of the plan with no place offers neither", () => {
@@ -419,6 +419,12 @@ describe("the day's history", () => {
   it("names every kind of change", () => {
     expect(changeWords(e("x", "1", { action: "move", to_date: "2027-02-12" }), "Lunch")).toContain("Moved Lunch to");
     expect(changeWords(e("x", "1", { action: "people", stop_group: "" }), "Lunch")).toBe("Lunch is for everyone");
+    // A new kind alone is not a new name, whatever the stop was called before it.
+    const key = `${TODAY}~se-add0000001`;
+    const made = e("se-add0000001", "1", { action: "add", title: "Tea" });
+    const named = e("se-b", "2", { stop_key: key, title: "Coffee" });
+    const kind = e("se-c", "3", { stop_key: key, title: "Coffee", kind: "meal" });
+    expect([named, kind].map((x) => changeWords(x, "Coffee", [kind, named, made]))).toEqual(["Renamed a stop to Coffee", "Changed Coffee"]);
   });
 });
 

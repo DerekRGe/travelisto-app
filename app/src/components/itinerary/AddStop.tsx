@@ -150,8 +150,7 @@ export function AddStopDialog({
     }
     if (source === "plan" || !ready) return;
     const edit: NewStopEdit = { ...base(), note: note.trim() || undefined, title: title.trim(), title_local: zh.trim() || undefined, kind, ...(ownEnd ? { end_time: ownEnd } : {}) };
-    send.edit(edit, e().added, changeTime(edit, title.trim()));
-    addPhoto(edit, photo);
+    addPhoto(edit, photo, send.edit(edit, e().added, changeTime(edit, title.trim())));
     onClose();
   };
 
