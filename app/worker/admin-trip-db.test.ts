@@ -118,8 +118,11 @@ describe("who may call", () => {
     }
     expect((await api("GET", `/trips/${T}/db/export`)).headers.get("cache-control")).toBe("no-store");
   });
-  it("leaves the traveler routes as they were: a traveler is still refused an admin path and admin has no traveler role", async () => {
+  it("gives a platform admin no way into a trip they are not a member of", async () => {
     expect((await h.call("GET", "/api/state", undefined, { as: ADMIN() })).status).toBe(200);
+    await h.db.prepare("DELETE FROM trip_members WHERE trip_id=? AND user_id=?").bind(T, h.id("Alex")).run();
+    expect((await api("GET", `/trips/${T}/db/version`)).status).toBe(200); // still an admin
+    expect((await h.call("GET", "/api/state", undefined, { as: ADMIN() })).status).toBe(403);
   });
 });
 

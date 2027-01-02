@@ -136,9 +136,9 @@ export async function fileList(cfg: ApiConfig, tripId: string, prefix: string): 
   return out;
 }
 
-/** Does a ticket or attachment open? (200 from the file route; the body is not read.) */
+/** Does a ticket or attachment open? (200 from the file route; the body is not read.) Waits when told to slow down, as the uploads do: a proxy in front of the engine may limit reads too. */
 export async function attachmentOpens(cfg: ApiConfig, id: string): Promise<boolean> {
-  const res = await cfg.fetch(`${cfg.base}/api/triage/files/${encodeURIComponent(id)}`, { headers: headersFor(cfg, "plan") });
+  const res = await send(cfg, `/api/triage/files/${encodeURIComponent(id)}`, { headers: headersFor(cfg, "plan") });
   await res.body?.cancel();
   return res.ok;
 }
