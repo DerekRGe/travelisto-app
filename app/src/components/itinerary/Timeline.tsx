@@ -786,7 +786,7 @@ export function StopSheet({
   // Where its pin can show a place photo, one can still be asked for there; their own is kept with the stop all the same, as its form keeps it.
   const keepsOwn = own && inPlace && (v.photo?.own || takesOwnPhoto(v.ref)) ? own : undefined;
   const ownPhoto = v.photo?.own || !wanted ? keepsOwn : undefined;
-  const photo = <PlacePhoto itemId={ownPhoto ?? v.ref?.id} name={v.name} photo={v.photo} wanted={!!ownPhoto || wanted} noRequest={!!ownPhoto} uploadTo={keepsOwn} onOpenChange={setPhotoOpen} />;
+  const photo = <PlacePhoto itemId={wanted ? v.ref?.id : (keepsOwn ?? v.ref?.id)} name={v.name} photo={v.photo} wanted={!!ownPhoto || wanted} noRequest={!!ownPhoto} uploadTo={keepsOwn} onOpenChange={setPhotoOpen} />;
   // The stop's own key, so a reorder or a refresh never hands one stop's open dialog (and its typed reason) to another.
   const viewKey = v.key ?? v.detour?.key ?? `at-${k}`;
   const meta = (

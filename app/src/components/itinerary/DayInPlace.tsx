@@ -170,7 +170,7 @@ export function EditStopDialog({ view: v, date, onClose, onDrop }: { view: StopV
     const put = (e: Omit<NewStopEdit, "id" | "date">) => edits.push(made({ date, stop_key: key, ...e }));
     if (f.name.trim() !== was.name || f.local.trim() !== was.local || f.where.trim() !== was.where || f.kind !== was.kind)
       // The latest name counts as a whole, so it says everything the stop has; "" takes a local name or an address away.
-      put({ action: "rename", title: f.name.trim(), ...(isAddedKind(f.kind) ? { kind: f.kind } : {}), ...(added ? { title_local: f.local.trim() } : {}), ...(typed && (f.where.trim() || was.where) ? { address: f.where.trim() } : {}) });
+      put({ action: "rename", title: f.name.trim(), same_name: f.name.trim() === was.name && f.local.trim() === was.local, ...(isAddedKind(f.kind) ? { kind: f.kind } : {}), ...(added ? { title_local: f.local.trim() } : {}), ...(typed && (f.where.trim() || was.where) ? { address: f.where.trim() } : {}) });
     if (f.start !== was.start || f.end !== was.end) put({ action: "retime", time: f.start, end_time: f.start ? f.end : "" });
     if (f.note.trim() !== was.note) put({ action: "notes", note: f.note.trim() });
     if (f.travel.trim() !== was.travel) put({ action: "travel", travel: f.travel.trim() });
@@ -406,8 +406,8 @@ export function historyRows(edits: readonly StopEdit[]): HistoryRow[] {
 /** "11 Feb, 14:05", on the trip's clock. */
 const when = (at: string) => zonedDate(Date.parse(at), tripSettings().timeZone, locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
-/** One change in words, naming the stop: "Renamed a stop to Lunch at the market". `planned`: the name the plan itself gives the stop (`plannedTitle`). */
-export function changeWords(e: StopEdit, name: string, edits: readonly StopEdit[] = [], planned?: string): string {
+/** One change in words, naming the stop: "Renamed a stop to Lunch at the market". */
+export function changeWords(e: StopEdit, name: string, edits: readonly StopEdit[] = []): string {
   const h = w().did;
   switch (e.action) {
     case "add":
@@ -419,7 +419,7 @@ export function changeWords(e: StopEdit, name: string, edits: readonly StopEdit[
     case "retime":
       return e.time ? h.retime(name, e.end_time ? `${e.time}–${e.end_time}` : e.time) : h.noTime(name);
     case "rename":
-      return keepsName(e, edits, planned) ? h.changed(e.title ?? name) : h.rename(e.title ?? name);
+      return keepsName(e, edits) ? h.changed(e.title ?? name) : h.rename(e.title ?? name);
     case "note":
     case "notes":
       return h.note(name);
@@ -439,7 +439,7 @@ export function changeWords(e: StopEdit, name: string, edits: readonly StopEdit[
 }
 
 /** The day's changes, newest first. Read when opened, and again after each change made here. */
-export function DayHistory({ date, nameOf, plannedOf }: { date: string; nameOf: (key: string) => string | undefined; /** The name the plan itself gives a stop, under any rename. */ plannedOf: (key: string) => string | undefined }) {
+export function DayHistory({ date, nameOf }: { date: string; nameOf: (key: string) => string | undefined }) {
   const people = usePeople();
   const change = useDayChange();
   const [open, setOpen] = useState(false);
@@ -462,7 +462,7 @@ export function DayHistory({ date, nameOf, plannedOf }: { date: string; nameOf: 
   const list = Array.isArray(rows) ? historyRows(rows) : [];
   /** The stop's name now, or what it was added as. */
   const name = (e: StopEdit) => (e.stop_key && (nameOf(e.stop_key) ?? (Array.isArray(rows) ? rows.find((a) => a.action === "add" && addedStopKey(a) === e.stop_key)?.title : undefined))) || w().aStop;
-  const words = (e: StopEdit) => changeWords(e, name(e), Array.isArray(rows) ? rows : [], e.stop_key ? plannedOf(e.stop_key) : undefined);
+  const words = (e: StopEdit) => changeWords(e, name(e), Array.isArray(rows) ? rows : []);
   return (
     <>
       <button type="button" className="btn btn-ghost btn-sm min-h-11" onClick={() => setOpen(true)}>

@@ -36,7 +36,7 @@ export function PlacePhoto({
   name: string;
   photo?: PhotoInfo;
   wanted?: boolean;
-  /** Only a photo of one's own: for a stop someone typed in, which the routine has no place to look for. */
+  /** No new request: the stop shows a photo of its own, or the routine has no place to look for. One already open still shows, and can be cancelled. */
   noRequest?: boolean;
   /** Where a photo of one's own is kept, when that is not the item a photo is asked for: a typed stop with a pin keeps its own. */
   uploadTo?: string;
@@ -45,7 +45,8 @@ export function PlacePhoto({
 }) {
   const people = usePeople();
   const w = t.common.photoRequest;
-  const byHand = noAssistant(people.state?.triage) || noRequest;
+  const alone = noAssistant(people.state?.triage);
+  const byHand = alone || noRequest;
   const addPhoto = useAddPhoto();
   const [open, setOpen] = useState(false);
   // What the dialog was opened about: the request names this item and photo, even if the sheet's photo changes while it is open.
@@ -67,7 +68,7 @@ export function PlacePhoto({
   const mayAsk = !!itemId && people.isTraveler && !people.readOnly && (photo ? isPhoto : wanted);
   const requests = mayAsk ? people.state?.photo_requests : undefined;
   const request = itemId ? openPhotoRequest(requests, itemId) : undefined;
-  const answer = itemId ? photoRequestAnswer(requests, itemId, photo?.file) : undefined;
+  const answer = itemId && !noRequest ? photoRequestAnswer(requests, itemId, photo?.file) : undefined;
   const credited = hasCredit(photo);
 
   if (!photo && !mayAsk) return null;
@@ -182,7 +183,7 @@ export function PlacePhoto({
                     {mine ? w.byYou : w.by(request.requested_by_name)}
                     {request.reason && ` ${w.reasonGiven(request.reason)}`}
                   </p>
-                  <p className="mt-1 text-ink-3">{byHand ? t.byHand.photo : w.nextRun}</p>
+                  <p className="mt-1 text-ink-3">{alone ? t.byHand.photo : w.nextRun}</p>
                   {mayCancel && (
                     <button type="button" onClick={cancel} className="btn btn-ghost mt-2 -ml-2 min-h-11 px-2">
                       {w.cancel}

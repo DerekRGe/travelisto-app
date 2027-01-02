@@ -35,7 +35,7 @@ import { type NewStopEdit, stopEditRevertWrite, stopEditWrite } from "@/lib/stop
 import { type AreaSpot, type DayBlockSpots, placeShop } from "@/shared/blocks";
 import { durationMinutes } from "@/shared/duration";
 import type { Shop } from "@/shared/schema";
-import { type AddedStopKind, addDays, addedStopKey, editableNow, isOptionalStop, keyDate, keepsName, lastChange, moveTargets, newStopEditId, plannedTitle, type StopEdit } from "@/shared/stop-edits";
+import { type AddedStopKind, addDays, addedStopKey, editableNow, isOptionalStop, keyDate, keepsName, lastChange, moveTargets, newStopEditId, type StopEdit } from "@/shared/stop-edits";
 import { endFor, HowLong, initialLength, type Length } from "./HowLong";
 import { StopNameFields } from "./StopFields";
 import { EditStopDialog, useDayInPlace } from "./DayInPlace";
@@ -191,7 +191,7 @@ function lastText(last: NonNullable<ReturnType<typeof lastChange>>, p: NonNullab
             ? last.edit.optional
               ? e().optionalBy(who)
               : e().notOptionalBy(who)
-            : last.action === "rename" && !keepsName(last.edit, edits, plannedTitle(p))
+            : last.action === "rename" && !keepsName(last.edit, edits)
               ? e().renamedBy(who)
               : e().changedBy(who);
 }
@@ -481,7 +481,7 @@ export function PutBack({ view: v, date, className }: { view: StopView; date: st
 }
 
 /** The stop's name, local name, kind and "Where" as the add dialog has them, starting from what the add and its latest rename say. */
-function RenameDialog({ added, renamed, onClose, onSave }: { added: StopEdit; renamed?: StopEdit; onClose: () => void; onSave: (edit: Pick<NewStopEdit, "title" | "title_local" | "kind" | "address">) => void }) {
+function RenameDialog({ added, renamed, onClose, onSave }: { added: StopEdit; renamed?: StopEdit; onClose: () => void; onSave: (edit: Pick<NewStopEdit, "title" | "title_local" | "same_name" | "kind" | "address">) => void }) {
   const now = { ...added, ...Object.fromEntries(Object.entries(renamed ?? {}).filter(([k, v]) => ["title", "title_local", "kind", "address"].includes(k) && v != null)) } as StopEdit;
   const [title, setTitle] = useState(now.title ?? "");
   const [zh, setZh] = useState(now.title_local ?? "");
@@ -495,7 +495,7 @@ function RenameDialog({ added, renamed, onClose, onSave }: { added: StopEdit; re
     ev.preventDefault();
     // The whole stop as it should be now (the latest rename wins); "" takes away a local name or "Where" it had.
     const cleared = (v: string, had?: string | null) => v.trim() || (had ? "" : undefined);
-    if (ok) onSave({ title: title.trim(), title_local: cleared(zh, now.title_local), kind, ...(typedPlace ? { address: cleared(address, now.address) } : {}) });
+    if (ok) onSave({ title: title.trim(), title_local: cleared(zh, now.title_local), same_name: title.trim() === (now.title ?? "") && zh.trim() === (now.title_local ?? ""), kind, ...(typedPlace ? { address: cleared(address, now.address) } : {}) });
   };
   return (
     <Dialog

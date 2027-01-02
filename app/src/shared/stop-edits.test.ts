@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, addedStop, describeStopEdit, editableNow, isOptionalStop, editedStops, keepsName, editWindowEnd, lastChange, moveTargets, needsReview, ownStopId, planDay, plannedTitle, timeBetween, type EditableStop, type StopEdit, timeMinutes, withDayEdits } from "./stop-edits";
+import { addDays, addedStop, describeStopEdit, editableNow, isOptionalStop, editedStops, keepsName, editWindowEnd, lastChange, moveTargets, needsReview, ownStopId, planDay, timeBetween, type EditableStop, type StopEdit, timeMinutes, withDayEdits } from "./stop-edits";
 import type { StopOrder } from "./stop-order";
 
 const D1 = "2027-02-11";
@@ -489,31 +489,8 @@ describe("what kind of stop it is, and its own id", () => {
   });
 });
 
-describe("a change of kind is not a new name", () => {
-  const key = "2027-02-11~n1";
-  const rename = (id: string, hour: number, x: Partial<StopEdit>): StopEdit => ({ id, date: "2027-02-11", action: "rename", stop_key: key, set_by: "Blair", set_at: `2027-02-11T0${hour}:00:00Z`, ...x });
-
-  it("the plan's own name is known under a rename, and is what a first change is held against", () => {
-    const kind = rename("se-kind000001", 1, { title: "Lunch", kind: "show" });
-    const named = rename("se-name000001", 2, { title: "Brunch" });
-    const planned = (edits: StopEdit[]) => plannedTitle(planDay("2027-02-11", () => [{ title: "Lunch" }], { edits }).stops[0]);
-    expect([planned([]), planned([kind, named])]).toEqual(["Lunch", "Lunch"]);
-    expect([keepsName(kind, [kind, named], "Lunch"), keepsName(named, [kind, named], "Lunch")]).toEqual([true, false]);
-    // Back to the plan's name after another one: renamed.
-    const back = rename("se-back000001", 3, { title: "Lunch" });
-    expect(keepsName(back, [kind, named, back], "Lunch")).toBe(false);
-  });
-
-  it("two changes in the same moment are read in the plan's own order, by id", () => {
-    const named = rename("se-aaaaaa0001", 1, { title: "Brunch" });
-    const kind = rename("se-bbbbbb0001", 1, { title: "Brunch", kind: "show" });
-    for (const edits of [[named, kind], [kind, named]]) expect([keepsName(named, edits, "Lunch"), keepsName(kind, edits, "Lunch")]).toEqual([false, true]);
-  });
-
-  it("once it is in the plan, the plan's name says nothing of the one before: an older change does, else it is not called renamed", () => {
-    const first = rename("se-first00001", 1, { title: "Brunch", applied_at: "2027-02-12T00:00:00Z" });
-    const second = rename("se-second0001", 2, { title: "Supper", applied_at: "2027-02-12T00:00:00Z" });
-    expect(keepsName(first, [first, second], "Supper")).toBe(true);
-    expect(keepsName(second, [first, second], "Supper")).toBe(false);
-  });
+it("a rename says itself whether the name stayed, whatever the plan calls the stop by now", () => {
+  const e: StopEdit = { id: "se-kind000001", date: "2027-02-11", action: "rename", stop_key: "2027-02-11~n1", title: "Lunch", kind: "show", set_by: "Blair", set_at: "2027-02-11T01:00:00Z" };
+  const other = { ...e, id: "se-name000001", title: "Almuerzo", set_at: "2027-02-11T00:00:00Z" };
+  expect([keepsName({ ...e, same_name: true }, [other]), keepsName({ ...e, same_name: false }, [{ ...e, id: other.id }])]).toEqual([true, false]);
 });

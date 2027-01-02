@@ -124,7 +124,7 @@ describe("one stop", () => {
     fireEvent.click(button("Save"));
     const [change] = sent();
     expect(change.edits.map(({ id: _id, ...e }: StopEdit) => e)).toEqual([
-      { date: TODAY, stop_key: LUNCH, action: "rename", title: "Lunch at the market", kind: "meal" },
+      { date: TODAY, stop_key: LUNCH, action: "rename", title: "Lunch at the market", same_name: false, kind: "meal" },
       { date: TODAY, stop_key: LUNCH, action: "retime", time: "12:00", end_time: "14:00" },
       { date: TODAY, stop_key: LUNCH, action: "notes", note: "Cards too" },
       { date: TODAY, stop_key: LUNCH, action: "travel", travel: "" },
@@ -210,7 +210,7 @@ describe("a stop someone typed in", () => {
     expect((screen.getByRole("radio", { name: "Activity" }) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByRole("radio", { name: "Event" }));
     fireEvent.click(button("Save"));
-    expect(sent()[0].edits).toEqual([expect.objectContaining({ action: "rename", stop_key: key, title: "Potluck", kind: "show" })]);
+    expect(sent()[0].edits).toEqual([expect.objectContaining({ action: "rename", stop_key: key, title: "Potluck", same_name: true, kind: "show" })]);
     cleanup();
     write.mockClear();
     form([add]);
@@ -258,6 +258,23 @@ describe("a stop someone typed in", () => {
     fireEvent.click(button("Request a photo"));
     await act(async () => pickPhoto("Add your own photo"));
     expect(addPhoto).toHaveBeenLastCalledWith(add.id, photo);
+    fireEvent.click(button("Request a photo"));
+    fireEvent.click(button("Send request"));
+    expect(write.mock.calls.at(-1)![1]).toMatchObject({ input: { item_id: "pin" } });
+    cleanup();
+    // Once it has a photo of its own, the request still open for the place can be cancelled, and no new one is offered.
+    const request = { id: "pr-1", item_id: "pin", requested_by: "u-a", requested_by_name: "Alex", requested_at: "2027-02-11T01:00:00Z", status: "open" };
+    people.value = { ...people.value, isMe: () => true, state: { ...people.value.state, photo_requests: [request] } as unknown as PeopleData["state"] };
+    const withOwn = { ...v, photo: { file: "aaaaaaaaaaaa", thumb: "t", medium: "m", full: "f", own: true } } as StopView;
+    sheet(withOwn);
+    fireEvent.click(button(/^Photo of Potluck/));
+    fireEvent.click(button("Cancel request"));
+    expect(write.mock.calls.at(-1)![1]).toEqual({ id: "pr-1" });
+    cleanup();
+    people.value = { ...people.value, state: { ...people.value.state, photo_requests: [] } as unknown as PeopleData["state"] };
+    sheet(withOwn);
+    fireEvent.click(button(/^Photo of Potluck/));
+    expect(screen.queryByRole("button", { name: "Send request" })).toBeNull();
     cleanup();
     render(<StopChangeMenu view={v} date={TODAY} />, { wrapper: MemoryRouter });
     fireEvent.click(button("Edit Potluck"));
@@ -438,7 +455,7 @@ describe("the day's history", () => {
   it("newest first; only what the day still shows can be put back", async () => {
     expect(historyRows(rows).map((r) => [r.edit.id, r.holds])).toEqual([["se-4", true], ["se-3", false], ["se-2", true], ["se-1", false]]);
     api.mockResolvedValue({ edits: rows });
-    render(<DayHistory date={TODAY} nameOf={() => "Lunch"} plannedOf={() => "Lunch"} />);
+    render(<DayHistory date={TODAY} nameOf={() => "Lunch"} />);
     await act(async () => fireEvent.click(button("History")));
     expect(api).toHaveBeenCalledWith("GET", `/api/stops/history/${TODAY}`);
     expect(screen.getAllByRole("button", { name: /^Put back/ })).toHaveLength(1);
@@ -448,7 +465,7 @@ describe("the day's history", () => {
   });
   it("says when it could not be read, with a way to try again", async () => {
     api.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ edits: [] });
-    render(<DayHistory date={TODAY} nameOf={() => undefined} plannedOf={() => undefined} />);
+    render(<DayHistory date={TODAY} nameOf={() => undefined} />);
     await act(async () => fireEvent.click(button("History")));
     await act(async () => fireEvent.click(button("Try again")));
     expect(screen.getByText("Nothing has been changed on this day yet.")).toBeTruthy();
@@ -464,16 +481,16 @@ describe("the day's history", () => {
     expect([named, kind].map((x) => changeWords(x, "Coffee", [kind, named, made]))).toEqual(["Renamed a stop to Coffee", "Changed Coffee"]);
   });
   it("a new kind alone for a stop of the plan says Changed, and a new name Renamed", async () => {
-    const shown = async (title: string) => {
-      api.mockResolvedValue({ edits: [e("se-k", "1", { stop_key: LUNCH, title, kind: "show" })] });
-      render(<DayHistory date={TODAY} nameOf={() => title} plannedOf={() => "Lunch (optional)"} />);
+    const shown = async (title: string, same_name: boolean) => {
+      api.mockResolvedValue({ edits: [e("se-k", "1", { stop_key: LUNCH, title, kind: "show", same_name, applied_at: "x" })] });
+      render(<DayHistory date={TODAY} nameOf={() => title} />);
       await act(async () => fireEvent.click(button("History")));
       const text = screen.getByRole("listitem").textContent;
       cleanup();
       return text;
     };
-    expect(await shown("Lunch")).toContain("Changed Lunch");
-    expect(await shown("Brunch")).toContain("Renamed a stop to Brunch");
+    expect(await shown("Almuerzo", true)).toContain("Changed Almuerzo");
+    expect(await shown("Brunch", false)).toContain("Renamed a stop to Brunch");
   });
 });
 
