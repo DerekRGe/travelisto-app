@@ -241,6 +241,8 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
   }
 
   // ---- real import ----
+  // The plan and the files take another token than the database: asked first, so a missing or wrong one stops the run with nothing written.
+  if (want("plan") || want("files") || wantCatalogue) await draftGeneration(api);
   mkdirSync(outDir, { recursive: true, mode: 0o700 });
   const tripDbDeps = { env: deps.env, fetch: deps.fetch, out: (l: string) => deps.out(`  ${l}`), now: deps.now };
   const dbArgs = ["--url", address, ...(args.as ? ["--as", args.as] : [])];

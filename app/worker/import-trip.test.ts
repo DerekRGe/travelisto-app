@@ -55,9 +55,9 @@ const world = (async (input: RequestInfo | URL, init?: RequestInit) => {
   return res;
 }) as typeof fetch;
 
-async function cli(argv: string[]) {
+async function cli(argv: string[], env: Record<string, string> = { TRIP_ADMIN_TOKEN: ADMIN_TOKEN, TRIAGE_TOKEN }) {
   const lines: string[] = [];
-  const code = await run(argv, { env: { TRIP_ADMIN_TOKEN: ADMIN_TOKEN, TRIAGE_TOKEN }, fetch: world, sleep: () => whileWaiting(), out: (l) => lines.push(l), now: () => new Date("2026-12-25T00:00:00Z") });
+  const code = await run(argv, { env, fetch: world, sleep: () => whileWaiting(), out: (l) => lines.push(l), now: () => new Date("2026-12-25T00:00:00Z") });
   return { code, text: lines.join("\n") };
 }
 
@@ -119,6 +119,14 @@ describe("import-trip against the Worker", () => {
     expect(code).toBe(1);
     expect(text).toMatch(/votes: 3 written, 4 in the trip's database/);
     expect(text).toMatch(/NOT DONE: 1 table\(s\) differ after the import/);
+  });
+
+  it.each([
+    ["missing", { TRIP_ADMIN_TOKEN: ADMIN_TOKEN }, /TRIAGE_TOKEN/],
+    ["wrong", { TRIP_ADMIN_TOKEN: ADMIN_TOKEN, TRIAGE_TOKEN: "another" }, /401/],
+  ])("writes nothing, the database included, when the plan's token is %s", async (_how, env, message) => {
+    await expect(cli(base(["--database", dump(), "--roster", roster()]), env)).rejects.toThrow(message);
+    expect((await h.tripDbFor(TRIP.id).prepare("SELECT COUNT(*) AS n FROM votes").first<{ n: number }>())?.n).toBe(0);
   });
 
   it("refuses to import a database into a trip that already holds data", async () => {

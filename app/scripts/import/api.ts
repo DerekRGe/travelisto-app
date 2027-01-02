@@ -7,8 +7,8 @@
  * only file to change. The rest are routes that already exist: `/api/trip/settings`, `/api/triage/images`, `/api/triage/files/:id`,
  * and the operator routes of `npm run trip-db` (`/api/admin/...`).
  *
- * Who signs in: a run token for one trip (`TRIP_RUN_TOKEN`, roadmap 5.0), the platform admin token (`TRIP_ADMIN_TOKEN`) or the triage token (`TRIAGE_TOKEN`), bearer secrets read from
- * the environment, never from an argument; a Cloudflare Access service token when Access sits in front (`CF_ACCESS_CLIENT_ID`,
+ * Who signs in: a run token for one trip (`TRIP_RUN_TOKEN`, roadmap 5.0), or the triage token (`TRIAGE_TOKEN`), for the plan, its photos and the catalogue; the
+ * platform admin token (`TRIP_ADMIN_TOKEN`) for the operator routes, and for those only. Bearer secrets read from the environment, never from an argument; a Cloudflare Access service token when Access sits in front (`CF_ACCESS_CLIENT_ID`,
  * `CF_ACCESS_CLIENT_SECRET`); `--as <email>` against a local Worker.
  */
 import type { PlanCounts } from "../../src/shared/plan/build";
@@ -35,14 +35,14 @@ export class ApiError extends Error {
   }
 }
 
-/** Headers for a route. `admin` routes need the admin token; the others take the triage token or the admin token. */
+/** Headers for a route. `admin` routes need the admin token; the others take a run token or the triage token, never the admin one. */
 export function headersFor(cfg: ApiConfig, kind: "admin" | "plan"): Record<string, string> {
   const h: Record<string, string> = {};
   // A run token (roadmap 5.0, `npm run agent -- claim`) reaches one trip's triage routes; it comes first so a run never uses a wider one.
-  const token = kind === "admin" ? cfg.env.TRIP_ADMIN_TOKEN : cfg.env.TRIP_RUN_TOKEN || cfg.env.TRIAGE_TOKEN || cfg.env.TRIP_ADMIN_TOKEN;
+  const token = kind === "admin" ? cfg.env.TRIP_ADMIN_TOKEN : cfg.env.TRIP_RUN_TOKEN || cfg.env.TRIAGE_TOKEN;
   if (cfg.as) h["x-dev-user"] = cfg.as;
   else if (token) h.authorization = `Bearer ${token}`;
-  else throw new ApiError(kind === "admin" ? "Set TRIP_ADMIN_TOKEN in the environment (docs/hosting/trip-database.md), or use --as <email> against a local Worker." : "Set TRIP_RUN_TOKEN (a run claimed with `npm run agent -- claim <trip>`), TRIAGE_TOKEN or TRIP_ADMIN_TOKEN in the environment, or use --as <email> against a local Worker.");
+  else throw new ApiError(kind === "admin" ? "Set TRIP_ADMIN_TOKEN in the environment (docs/hosting/trip-database.md), or use --as <email> against a local Worker." : "Set TRIP_RUN_TOKEN (a run claimed with `npm run agent -- claim <trip>`) or TRIAGE_TOKEN in the environment, or use --as <email> against a local Worker.");
   if (cfg.env.CF_ACCESS_CLIENT_ID && cfg.env.CF_ACCESS_CLIENT_SECRET) {
     h["CF-Access-Client-Id"] = cfg.env.CF_ACCESS_CLIENT_ID;
     h["CF-Access-Client-Secret"] = cfg.env.CF_ACCESS_CLIENT_SECRET;
