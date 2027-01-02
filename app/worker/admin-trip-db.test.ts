@@ -251,6 +251,10 @@ describe("export and import", () => {
     await seedAwkward(T);
     const rate = "INSERT INTO fx_days (date,rate_date,rates,source,fetched_at) VALUES (?,?,?,?,?)";
     await h.tripDbFor(T).prepare(rate).bind("2027-02-10", "2027-02-09", '{"AUD":4.65}', "ecb", "2027-02-10T00:00:00Z").run();
+    // A proposal of the old trip's with an id of the sample plan's, still open in the file.
+    const sampleId = (JSON.parse(buildPlan(readPlanFolder(FIXTURE_ROOT), { generatedAt: "2027-02-01T12:00:00.000Z" }).files!.content) as { changesets: { id: string }[] }).changesets[0]!.id;
+    const open = { changeset_id: sampleId, first_seen_at: "2026-11-01T00:00:00Z", outcome: null, applied_at: null };
+    await h.tripDbFor(T).prepare("INSERT INTO proposal_outcomes (changeset_id,first_seen_at,outcome,applied_at) VALUES (?,?,?,?)").bind(...Object.values(open)).run();
     const dump = (await api("GET", `/trips/${T}/db/export`)).text;
     const local = globalThis.fetch;
     const rates = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -276,13 +280,26 @@ describe("export and import", () => {
       vi.useRealTimers();
     }
     const written = Object.entries((await api("GET", `/trips/${OTHER.id}/db/stats`)).json.tables as Record<string, number>).filter(([, n]) => n > 0).map(([t]) => t);
-    expect(written, "the sample plan's proposals were not noted, so this test shows less than it says").toContain("proposal_outcomes");
+    expect(written, "the sample plan's proposals are not this trip's").not.toContain("proposal_outcomes");
     expect(written.filter((t) => !TICK_TABLES.includes(t)), "tables the timer writes to in an empty trip: an import has to be able to replace them (TICK_TABLES)").toEqual([]);
+    // What an earlier release's tick left behind in such a trip.
+    await seed(`INSERT INTO proposal_outcomes (changeset_id,first_seen_at,outcome,closed_at) VALUES ('${sampleId}','2027-02-01','expired','2027-02-02')`, OTHER.id);
     const rateOf = async () => (await h.tripDbFor(OTHER.id).prepare("SELECT date, rate_date, rates FROM fx_days").all()).results;
     expect(await rateOf(), "the tick stored no rate of its own for the day, so this test shows nothing").toContainEqual(expect.objectContaining({ date: "2027-02-10", rates: expect.stringContaining("0.6667") }));
     const r = await api("POST", `/trips/${OTHER.id}/db/import`, undefined, { raw: dump });
     expect(r.status, r.text).toBe(200);
     expect(await rateOf()).toEqual([{ date: "2027-02-10", rate_date: "2027-02-09", rates: '{"AUD":4.65}' }]);
+    expect((await h.tripDbFor(OTHER.id).prepare("SELECT changeset_id, first_seen_at, outcome, applied_at FROM proposal_outcomes").all()).results).toEqual([open]);
+  });
+
+  it("refuses a trip where a proposal has been dealt with (409), and keeps it", async () => {
+    await seedAwkward(T);
+    const dump = (await api("GET", `/trips/${T}/db/export`)).text;
+    await seed("INSERT INTO proposal_outcomes (changeset_id,first_seen_at,applied_at) VALUES ('p1','t','t')", OTHER.id);
+    const r = await api("POST", `/trips/${OTHER.id}/db/import`, undefined, { raw: dump });
+    expect(r.status).toBe(409);
+    expect(r.json.error).toMatch(/already dealt with/);
+    expect((await h.tripDbFor(OTHER.id).prepare("SELECT changeset_id, applied_at FROM proposal_outcomes").all()).results).toEqual([{ changeset_id: "p1", applied_at: "t" }]);
   });
 
   const bad = async (mutate: (dump: string) => string, status: number, message: RegExp) => {

@@ -24,7 +24,7 @@ export const PAGE_BYTES = 1_000_000;
 export const MAX_PAGE_BYTES = 8_000_000;
 export const IMPORT_TABLE = "_trip_import";
 /** Tables the 5-minute tick writes into a trip that holds nothing else (weather, exchange rates, marks): an import replaces them. */
-export const TICK_TABLES: readonly string[] = ["meta", "fx_days", "fx_rates", "weather_forecasts", "request_days", "proposal_outcomes"]; // proposal_outcomes: when each proposal of the sample plan was first seen, which a trip reads until it publishes its own (an answer to a proposal is in `approvals`); fx_rates: until migration 0085; request_days: the usage count of requests (roadmap U.5d), written by any visit
+export const TICK_TABLES: readonly string[] = ["meta", "fx_days", "fx_rates", "weather_forecasts", "request_days", "proposal_outcomes"]; // proposal_outcomes: the tick of an earlier release noted the sample plan's proposals in a trip with no plan of its own (an answer to a proposal is in `approvals`); fx_rates: until migration 0085; request_days: the usage count of requests (roadmap U.5d), written by any visit
 export const QUERY_MAX_ROWS = 500;
 export const QUERY_MAX_BYTES = 200_000;
 
@@ -208,6 +208,8 @@ export class AdminOps {
     const resuming = this.importing;
     if (!resuming) {
       for (const t of dataTables(sql)) {
+        // A proposal someone has dealt with (`applied_at`) is no longer only the timer's note.
+        if (t.name === "proposal_outcomes" && Number(sql.exec("SELECT COUNT(*) AS n FROM proposal_outcomes WHERE applied_at IS NOT NULL").one().n) > 0) throw new Error("import refused: this trip database is not empty (proposal_outcomes has proposals already dealt with). Import goes into a new trip, or one that has never held data.");
         if (TICK_TABLES.includes(t.name)) continue;
         const n = Number(sql.exec(`SELECT COUNT(*) AS n FROM ${quoteIdent(t.name)}`).one().n);
         if (n > 0) throw new Error(`import refused: this trip database is not empty (${t.name} has ${n} rows). Import goes into a new trip, or one that has never held data.`);
