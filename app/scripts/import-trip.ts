@@ -56,6 +56,7 @@ import { type DatabaseConversion, convertDump, rowCountTable } from "./import/da
 import { describeSeed, linkDraft, linkSource, seedCatalogue, summarise } from "./import/catalogue";
 import { peopleSummary } from "./import/people";
 import { attachmentsOpen, checkFiles, imageObjects, refusedByEngine, uploadImages, uploadStored } from "./import/files";
+import { TICK_TABLES } from "../worker/trip-db/admin-ops";
 import { insideGitRepo, run as tripDb, stamp } from "./trip-db";
 
 const PARTS = ["plan", "database", "files", "catalogue"] as const;
@@ -241,6 +242,8 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
   }
 
   // ---- real import ----
+  // The plan and the files take another token than the database: asked first, so a missing or wrong one stops the run with nothing written.
+  if (want("plan") || want("files") || wantCatalogue) await draftGeneration(api);
   mkdirSync(outDir, { recursive: true, mode: 0o700 });
   const tripDbDeps = { env: deps.env, fetch: deps.fetch, out: (l: string) => deps.out(`  ${l}`), now: deps.now };
   const dbArgs = ["--url", address, ...(args.as ? ["--as", args.as] : [])];
@@ -251,8 +254,9 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
     deps.out(`Importing the database into ${tripId} (file ${dbFile}) ...`);
     const code = await tripDb(["import", tripId, "--file", dbFile, ...dbArgs], tripDbDeps);
     if (code !== 0) throw new Error("the database import failed");
+    // The Worker counted every table before it kept the import. This second look comes later, so the timer may have added a rate or a forecast of its own by now.
     const stats = await tripStats(api, tripId);
-    const bad = Object.entries(db.written).filter(([t, n]) => (stats.tables[t] ?? 0) !== n).map(([t, n]) => `${t}: ${n} written, ${stats.tables[t] ?? 0} in the trip's database`);
+    const bad = Object.entries(db.written).filter(([t, n]) => (TICK_TABLES.includes(t) ? (stats.tables[t] ?? 0) < n : (stats.tables[t] ?? 0) !== n)).map(([t, n]) => `${t}: ${n} written, ${stats.tables[t] ?? 0} in the trip's database`);
     deps.out(`  row counts in the trip's database: ${bad.length ? "DIFFER" : "match the file"} (${Object.values(db.written).reduce((a, b) => a + b, 0)} rows)`);
     show(deps, "Row-count differences after import", bad);
     if (bad.length) failures.push(`${bad.length} table(s) differ after the import`);

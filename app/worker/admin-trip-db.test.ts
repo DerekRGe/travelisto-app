@@ -6,7 +6,7 @@
  */
 import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLogSink } from "../src/shared/log-core";
 import { fixtureSettings } from "../src/test/trip-settings";
 import { tripAdmin } from "./trip-db/remote-d1";
@@ -239,6 +239,34 @@ describe("export and import", () => {
     const r = await api("POST", `/trips/${OTHER.id}/db/import`, undefined, { raw: dump });
     expect(r.status, r.text).toBe(200);
     expect((await h.tripDbFor(OTHER.id).prepare("SELECT COUNT(*) AS n FROM meta WHERE key='tick-mark'").first<{ n: number }>())?.n).toBe(0);
+  });
+
+  it("accepts a new trip after real ticks of the timer, whatever tables they wrote to", async () => {
+    // Within the sample trips' dates: long after them the tick archives both, and stores nothing.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-02-10T12:00:00Z") });
+    await seedAwkward(T);
+    const rate = "INSERT INTO fx_days (date,rate_date,rates,source,fetched_at) VALUES (?,?,?,?,?)";
+    await h.tripDbFor(T).prepare(rate).bind("2027-02-10", "2027-02-09", '{"AUD":4.65}', "ecb", "2027-02-10T00:00:00Z").run();
+    const dump = (await api("GET", `/trips/${T}/db/export`)).text;
+    const local = globalThis.fetch;
+    const rates = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.hostname !== "api.frankfurter.dev") return local(input, init);
+      if (url.pathname.endsWith("/currencies")) return Response.json({ AUD: "AUD", CAD: "CAD", EUR: "EUR", USD: "USD" });
+      const asked = (url.searchParams.get("symbols") ?? "").split(",").filter(Boolean);
+      return Response.json({ amount: 1, base: url.searchParams.get("base"), date: url.pathname.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? new Date().toISOString().slice(0, 10), rates: Object.fromEntries(asked.map((c) => [c, 1.5])) });
+    });
+    try {
+      await h.scheduled();
+    } finally {
+      rates.mockRestore();
+      vi.useRealTimers();
+    }
+    const rateOf = async () => (await h.tripDbFor(OTHER.id).prepare("SELECT date, rate_date, rates FROM fx_days").all()).results;
+    expect(await rateOf(), "the tick stored no rate of its own for the day, so this test shows nothing").toEqual([expect.objectContaining({ date: "2027-02-10", rates: expect.stringContaining("0.6667") })]);
+    const r = await api("POST", `/trips/${OTHER.id}/db/import`, undefined, { raw: dump });
+    expect(r.status, r.text).toBe(200);
+    expect(await rateOf()).toEqual([{ date: "2027-02-10", rate_date: "2027-02-09", rates: '{"AUD":4.65}' }]);
   });
 
   const bad = async (mutate: (dump: string) => string, status: number, message: RegExp) => {
