@@ -133,6 +133,15 @@ test("a title, a planned stop and where they really went yesterday reach a secon
     await page.getByRole("button", { name: "Pick from our list" }).click();
     await expect(page.getByRole("dialog").getByRole("option").first()).toBeVisible();
 
+    // The day's history tells a new name from a new kind: a new name says Renamed, a new kind alone Changed.
+    const kind = { id: `se-${Date.now().toString(36)}kind`, date: YESTERDAY, action: "rename", stop_key: `${YESTERDAY}~si-pena-trail`, title: "Pena Park trail", same_name: true, kind: "sight" };
+    const changed = await api.post("/api/stops/changes", { headers: ALEX, data: { edits: [kind] } });
+    expect(changed.status(), await changed.text()).toBeLessThan(300);
+    await page.goto(`/itinerary/${YESTERDAY}?edit=1`);
+    await page.getByRole("button", { name: "History", exact: true }).click();
+    const history = page.getByRole("dialog").filter({ hasText: "Renamed a stop to Drop the bags" });
+    await expect(history.getByText("Changed Pena Park trail", { exact: true })).toBeVisible();
+
     // A stop of their own: what it is, and a photo, which its card shows the second traveler too.
     await page.goto(`/itinerary/${YESTERDAY}?edit=1`);
     await page.getByRole("button", { name: "Add a stop" }).click();

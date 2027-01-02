@@ -3,8 +3,10 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ContentBundle, Day } from "@/shared/schema";
 import type { ContentData, ContentMock, ContentResult, PeopleData, PeopleMock } from "@/test/typed-mocks";
 
+type Stop = Day["stops"][number];
 const people = vi.hoisted(() => ({ value: {} as PeopleData }));
 const data = vi.hoisted(() => ({
   generatedAt: "2027-02-10T00:00:00Z",
@@ -43,6 +45,22 @@ describe("PlacesWithoutPhoto", () => {
     box.querySelector("details")!.open = true;
     fireEvent(box.querySelector("details")!, new Event("toggle"));
     expect(screen.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["The Grill", expect.stringMatching(/#r-grill$/)], ["The Pier", expect.stringMatching(/#x-pier$/)], ["The Square", "/itinerary/2027-02-12"]]);
+  });
+
+  it("leaves out a stop with a photo of its own, but not another stop at the same place without one", () => {
+    const own = "se-potluck0001";
+    const pin = { title: "Potluck", kind: "meal", ref: "p-pin" };
+    const plan = data as unknown as ContentBundle;
+    plan.places.push({ id: "p-pin", name_en: "Potluck", city: "sintra", kind: "other", lat: 38.8, lng: -9.4 } as ContentBundle["places"][number]);
+    plan.days[0].stops.push({ ...pin, id: own } as Stop);
+    Object.assign(plan.images!, { [own]: { file: "aaaaaaaaaaaa" } });
+    const count = () => {
+      cleanup();
+      return as().querySelector("summary")?.textContent;
+    };
+    expect(count()).toBe("Places with no photo3");
+    plan.days[1].stops.push(pin as Stop);
+    expect(count()).toBe("Places with no photo4");
   });
 
   it("is not there for a traveler, where an assistant looks for photos, or without the switch", () => {

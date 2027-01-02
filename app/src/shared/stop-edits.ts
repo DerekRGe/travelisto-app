@@ -60,6 +60,8 @@ export interface StopEdit {
   item_id?: string | null;
   title?: string | null;
   title_local?: string | null;
+  /** rename: the name stayed as it was for whoever saved it (a new kind or address only). Missing on one stored before migration 0112. */
+  same_name?: boolean | null;
   kind?: AddedStopKind | null;
   /** add: whose part of a split day it belongs to (the day file's `group`). */
   stop_group?: string | null;
@@ -686,10 +688,11 @@ export function lastChange<S>(p: PlannedStop<S>): { action: StopEditAction; edit
   return hit && { action: hit[0], edit: hit[1] };
 }
 
-/** Whether this rename left the name as it was (a new kind or address only): the name before it is its stop's latest rename before, else what it was added as. False where neither is known. */
+/** Whether this rename left the name as it was (a new kind or address only). It says so itself; for one stored before it could: the name before it is its stop's latest rename before, else what it was added as. False where neither is known. */
 export function keepsName(e: StopEdit, edits: readonly StopEdit[]): boolean {
-  const older = (x: StopEdit) => x.id !== e.id && !x.reverted_at && x.set_at <= e.set_at && (x.action === "rename" ? x.stop_key === e.stop_key : x.action === "add" && addedStopKey(x) === e.stop_key);
-  const had = edits.filter(older).sort((a, b) => Number(a.action === "rename") - Number(b.action === "rename") || (a.set_at < b.set_at ? -1 : 1)).at(-1);
+  if (typeof e.same_name === "boolean") return e.same_name;
+  const older = (x: StopEdit) => x.id !== e.id && !x.reverted_at && x.set_at <= e.set_at && (x.action === "rename" ? x.stop_key === e.stop_key && (x.set_at < e.set_at || x.id < e.id) : x.action === "add" && addedStopKey(x) === e.stop_key);
+  const had = edits.filter(older).sort((a, b) => Number(a.action === "rename") - Number(b.action === "rename") || (a.set_at < b.set_at || (a.set_at === b.set_at && a.id < b.id) ? -1 : 1)).at(-1);
   const add = edits.find((x) => x.action === "add" && addedStopKey(x) === e.stop_key);
   const local = (x?: StopEdit) => x?.title_local ?? add?.title_local ?? "";
   return !!had && had.title === e.title && local(had) === local(e);

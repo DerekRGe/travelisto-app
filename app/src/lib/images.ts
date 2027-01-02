@@ -66,6 +66,12 @@ export const itemWantsPhoto = (kind: ItemKind | undefined, item: { id: string; k
   !!kind && wantsPhoto({ ...stop, ref: item.id }, { file: PHOTO_FILE[kind], kind: item.kind });
 
 /**
+ * May this stop take a photo of its own (kept under its own id, `ownStopId`)? One with no place behind it, or only the pin made from the address
+ * typed with it (a place of kind `other`), may. A hotel, a station or anything else picked from the trip's list may not: what it shows is its item's.
+ */
+export const takesOwnPhoto = (ref: IndexedItem | undefined): boolean => !ref || (ref.kind === "place" && itemWantsPhoto(ref.kind, ref.item as { id: string; kind?: string }));
+
+/**
  * The image a Day page stop shows: the photo someone gave this stop (`key`: one added in the app, whatever its kind), else its place's photo
  * where wantsPhoto says, or its logo on any stop (src/shared/photos.ts).
  */
@@ -77,13 +83,13 @@ export function stopImage(data: ContentBundle | undefined, stop: PhotoStop, ref:
   return img && showsImage(stop, photoItem(ref), img.kind) ? img : undefined;
 }
 
-/** The places on the days that should show a photo and have none, in the order of the trip and each once, each with the page where a photo can be added. Restaurants, mostly: few have an openly licensed one. */
+/** The places on the days that should show a photo and have none (a stop with a photo of its own has one), in the order of the trip and each once, each with the page where a photo can be added. Restaurants, mostly: few have an openly licensed one. */
 export function stopsWithoutPhoto(data: ContentBundle | undefined, index: ReadonlyMap<string, IndexedItem>): IndexedItem[] {
   const out = new Map<string, IndexedItem>();
   for (const d of data?.days ?? [])
     for (const s of d.stops) {
       const ref = s.ref ? index.get(s.ref) : undefined;
-      if (!ref || out.has(ref.id) || data?.images?.[ref.id] || !wantsPhoto(s, photoItem(ref))) continue;
+      if (!ref || out.has(ref.id) || data?.images?.[ref.id] || (s.id && STOP_EDIT_ID.test(s.id) && data?.images?.[s.id]) || !wantsPhoto(s, photoItem(ref))) continue;
       // A place has no page of its own, only a pin on its city's: its photo is added from the stop on the day.
       out.set(ref.id, ref.kind === "place" ? { ...ref, href: `/itinerary/${d.date}` } : ref);
     }

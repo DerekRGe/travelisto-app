@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, addedStop, describeStopEdit, editableNow, isOptionalStop, editedStops, editWindowEnd, lastChange, moveTargets, needsReview, ownStopId, planDay, timeBetween, type EditableStop, type StopEdit, timeMinutes, withDayEdits } from "./stop-edits";
+import { addDays, addedStop, describeStopEdit, editableNow, isOptionalStop, editedStops, keepsName, editWindowEnd, lastChange, moveTargets, needsReview, ownStopId, planDay, timeBetween, type EditableStop, type StopEdit, timeMinutes, withDayEdits } from "./stop-edits";
 import type { StopOrder } from "./stop-order";
 
 const D1 = "2027-02-11";
@@ -487,4 +487,14 @@ describe("what kind of stop it is, and its own id", () => {
     expect(kindOf(key, () => [{ id: a.id, title: "The lodge", kind: "hotel", ref: "pl-event-1" }], [now])).toBe("meal");
     expect([ownStopId(key), ownStopId(`${D1}~n1`), ownStopId(undefined)]).toEqual([a.id, undefined, undefined]);
   });
+});
+
+it("a rename says itself whether the name stayed, whatever the plan calls the stop by now", () => {
+  const e: StopEdit = { id: "se-kind000001", date: "2027-02-11", action: "rename", stop_key: "2027-02-11~n1", title: "Lunch", kind: "show", set_by: "Blair", set_at: "2027-02-11T01:00:00Z" };
+  const other = { ...e, id: "se-name000001", title: "Almuerzo", set_at: "2027-02-11T00:00:00Z" };
+  expect([keepsName({ ...e, same_name: true }, [other]), keepsName({ ...e, same_name: false }, [{ ...e, id: other.id }])]).toEqual([true, false]);
+  // Stored before it could say so: two in the same moment are read by id, as the plan reads them.
+  const first = { ...e, id: "se-aaaaaa0001", title: "Brunch" };
+  const then = { ...e, id: "se-bbbbbb0001", title: "Brunch" };
+  for (const edits of [[first, then], [then, first]]) expect([keepsName(first, edits), keepsName(then, edits)]).toEqual([false, true]);
 });

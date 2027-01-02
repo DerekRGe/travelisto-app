@@ -11,7 +11,7 @@ const TODAY = "2027-02-11";
 const people = vi.hoisted(() => ({ value: {} as PeopleData }));
 const write = vi.hoisted(() => vi.fn());
 const api = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/content", () => ({ useContent: () => ({ data: {} as ContentData }) satisfies ContentResult }) satisfies ContentMock);
+vi.mock("@/lib/content", () => ({ useContent: () => ({ data: { transport: [] } as ContentData }) satisfies ContentResult }) satisfies ContentMock);
 vi.mock("@/lib/people", () => ({ useOptionalPeople: () => null, usePeople: () => people.value }) satisfies PeopleMock);
 vi.mock("@/lib/people-api", async (orig) => ({ ...(await orig<typeof import("@/lib/people-api")>()), api }));
 vi.mock("@/lib/switches", () => ({ useSwitch: () => true }));
@@ -21,7 +21,7 @@ const index = vi.hoisted(() => ({ value: new Map() as ItemIndexData }));
 vi.mock("@/lib/items", async (orig) => ({ ...(await orig<typeof import("@/lib/items")>()), useItemIndex: () => index.value, useCities: () => [] }) satisfies ItemsMock);
 
 const addPhoto = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/own-photo", () => ({ useStopPhoto: () => addPhoto, useAddPhoto: () => addPhoto }));
+vi.mock("@/lib/own-photo", () => ({ useStopPhoto: () => addPhoto, useAddPhoto: () => addPhoto, photoAdded: () => {} }));
 
 import { dayChangeWrite } from "@/lib/stop-edit-writes";
 import { changeWords, DayHistory, DayWordsDialog, historyRows, QuickAddStop } from "./DayInPlace";
@@ -124,7 +124,7 @@ describe("one stop", () => {
     fireEvent.click(button("Save"));
     const [change] = sent();
     expect(change.edits.map(({ id: _id, ...e }: StopEdit) => e)).toEqual([
-      { date: TODAY, stop_key: LUNCH, action: "rename", title: "Lunch at the market", kind: "meal" },
+      { date: TODAY, stop_key: LUNCH, action: "rename", title: "Lunch at the market", same_name: false, kind: "meal" },
       { date: TODAY, stop_key: LUNCH, action: "retime", time: "12:00", end_time: "14:00" },
       { date: TODAY, stop_key: LUNCH, action: "notes", note: "Cards too" },
       { date: TODAY, stop_key: LUNCH, action: "travel", travel: "" },
@@ -210,7 +210,7 @@ describe("a stop someone typed in", () => {
     expect((screen.getByRole("radio", { name: "Activity" }) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByRole("radio", { name: "Event" }));
     fireEvent.click(button("Save"));
-    expect(sent()[0].edits).toEqual([expect.objectContaining({ action: "rename", stop_key: key, title: "Potluck", kind: "show" })]);
+    expect(sent()[0].edits).toEqual([expect.objectContaining({ action: "rename", stop_key: key, title: "Potluck", same_name: true, kind: "show" })]);
     cleanup();
     write.mockClear();
     form([add]);
@@ -227,6 +227,61 @@ describe("a stop someone typed in", () => {
     cleanup();
     sheet({ ...view(LUNCH), name: "Lunch" });
     expect(screen.queryByRole("button", { name: /photo/i })).toBeNull();
+  });
+
+  it("only a typed stop takes a photo of its own, on its sheet and in its form: not a hotel or a station picked from our list, but the pin made from a typed address does", () => {
+    const offers = (kind: string, ref: { kind: string; item: object }) => {
+      const v = { ...view(key, [{ ...add, kind, item_id: "it" } as StopEdit]), name: "Potluck", ref: { id: "it", name_en: "Potluck", href: "/", ...ref } } as unknown as StopView;
+      sheet(v);
+      const onSheet = !!screen.queryByRole("button", { name: "Add your own photo" });
+      cleanup();
+      render(<StopChangeMenu view={v} date={TODAY} />, { wrapper: MemoryRouter });
+      fireEvent.click(button("Edit Potluck"));
+      const inForm = !!screen.queryByLabelText("Add a photo");
+      cleanup();
+      return [onSheet, inForm];
+    };
+    expect(offers("hotel", { kind: "hotel", item: { id: "it" } })).toEqual([false, false]);
+    expect(offers("free", { kind: "place", item: { id: "it", kind: "station" } })).toEqual([false, false]);
+    expect(offers("hotel", { kind: "place", item: { id: "it", kind: "other" } })).toEqual([true, true]);
+  });
+
+  it("a typed meal whose address is a pin: a photo can be asked for of the place, but their own is kept with the stop, from its sheet as from its form", async () => {
+    const v = { ...view(key, [{ ...add, kind: "meal", address: "12 Rose St", item_id: "pin" } as StopEdit]), name: "Potluck", ref: { id: "pin", name_en: "Potluck", kind: "place", href: "/", item: { id: "pin", kind: "other" } } } as unknown as StopView;
+    people.value = { ...people.value, viewer: { id: "u-a", name: "Alex" } as PeopleData["viewer"], state: { checkins: [], triage: { enabled: true, running: false, by_hand: false } } as unknown as PeopleData["state"] };
+    addPhoto.mockResolvedValue({ queued: false });
+    sheet(v);
+    // Folded on a day of the trip; jsdom does not open a <details> on a click.
+    const about = screen.getByText("About this place").closest("details")!;
+    about.open = true;
+    fireEvent(about, new Event("toggle"));
+    fireEvent.click(button("Request a photo"));
+    await act(async () => pickPhoto("Add your own photo"));
+    expect(addPhoto).toHaveBeenLastCalledWith(add.id, photo);
+    fireEvent.click(button("Request a photo"));
+    fireEvent.click(button("Send request"));
+    expect(write.mock.calls.at(-1)![1]).toMatchObject({ input: { item_id: "pin" } });
+    cleanup();
+    // Once it has a photo of its own, the request still open for the place can be cancelled, and no new one is offered.
+    const request = { id: "pr-1", item_id: "pin", requested_by: "u-a", requested_by_name: "Alex", requested_at: "2027-02-11T01:00:00Z", status: "open" };
+    people.value = { ...people.value, isMe: () => true, state: { ...people.value.state, photo_requests: [request] } as unknown as PeopleData["state"] };
+    const withOwn = { ...v, photo: { file: "aaaaaaaaaaaa", thumb: "t", medium: "m", full: "f", own: true } } as StopView;
+    // Called a hotel since, it would show no place photo: the request is still open.
+    sheet({ ...withOwn, stop: { ...withOwn.stop, kind: "hotel" } });
+    fireEvent.click(button(/^Photo of Potluck/));
+    fireEvent.click(button("Cancel request"));
+    expect(write.mock.calls.at(-1)![1]).toEqual({ id: "pr-1" });
+    cleanup();
+    people.value = { ...people.value, state: { ...people.value.state, photo_requests: [] } as unknown as PeopleData["state"] };
+    sheet(withOwn);
+    fireEvent.click(button(/^Photo of Potluck/));
+    expect(screen.queryByRole("button", { name: "Send request" })).toBeNull();
+    cleanup();
+    render(<StopChangeMenu view={v} date={TODAY} />, { wrapper: MemoryRouter });
+    fireEvent.click(button("Edit Potluck"));
+    pickPhoto("Add a photo");
+    fireEvent.click(button("Save"));
+    expect(addPhoto).toHaveBeenLastCalledWith({ id: add.id }, photo, undefined);
   });
 });
 
@@ -425,6 +480,18 @@ describe("the day's history", () => {
     const named = e("se-b", "2", { stop_key: key, title: "Coffee" });
     const kind = e("se-c", "3", { stop_key: key, title: "Coffee", kind: "meal" });
     expect([named, kind].map((x) => changeWords(x, "Coffee", [kind, named, made]))).toEqual(["Renamed a stop to Coffee", "Changed Coffee"]);
+  });
+  it("a new kind alone for a stop of the plan says Changed, and a new name Renamed", async () => {
+    const shown = async (title: string, same_name: boolean) => {
+      api.mockResolvedValue({ edits: [e("se-k", "1", { stop_key: LUNCH, title, kind: "show", same_name, applied_at: "x" })] });
+      render(<DayHistory date={TODAY} nameOf={() => title} />);
+      await act(async () => fireEvent.click(button("History")));
+      const text = screen.getByRole("listitem").textContent;
+      cleanup();
+      return text;
+    };
+    expect(await shown("Almuerzo", true)).toContain("Changed Almuerzo");
+    expect(await shown("Brunch", false)).toContain("Renamed a stop to Brunch");
   });
 });
 
