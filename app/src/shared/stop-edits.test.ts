@@ -493,4 +493,8 @@ it("a rename says itself whether the name stayed, whatever the plan calls the st
   const e: StopEdit = { id: "se-kind000001", date: "2027-02-11", action: "rename", stop_key: "2027-02-11~n1", title: "Lunch", kind: "show", set_by: "Blair", set_at: "2027-02-11T01:00:00Z" };
   const other = { ...e, id: "se-name000001", title: "Almuerzo", set_at: "2027-02-11T00:00:00Z" };
   expect([keepsName({ ...e, same_name: true }, [other]), keepsName({ ...e, same_name: false }, [{ ...e, id: other.id }])]).toEqual([true, false]);
+  // Stored before it could say so: two in the same moment are read by id, as the plan reads them.
+  const first = { ...e, id: "se-aaaaaa0001", title: "Brunch" };
+  const then = { ...e, id: "se-bbbbbb0001", title: "Brunch" };
+  for (const edits of [[first, then], [then, first]]) expect([keepsName(first, edits), keepsName(then, edits)]).toEqual([false, true]);
 });

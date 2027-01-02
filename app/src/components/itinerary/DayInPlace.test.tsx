@@ -266,7 +266,8 @@ describe("a stop someone typed in", () => {
     const request = { id: "pr-1", item_id: "pin", requested_by: "u-a", requested_by_name: "Alex", requested_at: "2027-02-11T01:00:00Z", status: "open" };
     people.value = { ...people.value, isMe: () => true, state: { ...people.value.state, photo_requests: [request] } as unknown as PeopleData["state"] };
     const withOwn = { ...v, photo: { file: "aaaaaaaaaaaa", thumb: "t", medium: "m", full: "f", own: true } } as StopView;
-    sheet(withOwn);
+    // Called a hotel since, it would show no place photo: the request is still open.
+    sheet({ ...withOwn, stop: { ...withOwn.stop, kind: "hotel" } });
     fireEvent.click(button(/^Photo of Potluck/));
     fireEvent.click(button("Cancel request"));
     expect(write.mock.calls.at(-1)![1]).toEqual({ id: "pr-1" });

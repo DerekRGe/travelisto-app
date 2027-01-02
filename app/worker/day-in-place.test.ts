@@ -102,9 +102,10 @@ describe("changing a day in place", () => {
   });
 
   it("a request that names a stored change but says something else is refused, and one sent again is told the marks as they are", async () => {
-    const e = { id: id(), date: TODAY, action: "rename", stop_key: DRINKS, title: "Drinks at the harbour" };
+    const e = { id: id(), date: TODAY, action: "rename", stop_key: DRINKS, title: "Drinks at the harbour", same_name: false };
     expect((await change({ edits: [e], marks: [{ stop_key: DRINKS, outcome: "done" }] })).status).toBe(200);
     expect((await change({ edits: [{ ...e, title: "Something else" }] })).status).toBe(409);
+    expect((await change({ edits: [{ ...e, same_name: true }] })).status).toBe(409);
     const again = await change({ edits: [e], marks: [{ stop_key: DRINKS, outcome: "skipped" }] });
     expect([again.status, again.json.marks[0].outcome]).toEqual([200, "done"]);
     expect((await state()).stop_outcomes.map((o) => o.outcome)).toEqual(["done"]);

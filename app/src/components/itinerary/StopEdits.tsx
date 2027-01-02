@@ -420,7 +420,7 @@ export function StopChangeMenu({ view: v, date, className, noSkip = false, row }
           onClose={() => setRenaming(false)}
           onSave={(edit) => {
             setRenaming(false);
-            send.edit({ id: newStopEditId(), date, action: "rename", stop_key: key, ...edit }, e().renamedToast);
+            send.edit({ id: newStopEditId(), date, action: "rename", stop_key: key, ...edit }, edit.same_name ? t.itinerary.inPlace.stopSaved : e().renamedToast);
           }}
         />
       )}

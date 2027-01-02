@@ -691,8 +691,8 @@ export function lastChange<S>(p: PlannedStop<S>): { action: StopEditAction; edit
 /** Whether this rename left the name as it was (a new kind or address only). It says so itself; for one stored before it could: the name before it is its stop's latest rename before, else what it was added as. False where neither is known. */
 export function keepsName(e: StopEdit, edits: readonly StopEdit[]): boolean {
   if (typeof e.same_name === "boolean") return e.same_name;
-  const older = (x: StopEdit) => x.id !== e.id && !x.reverted_at && x.set_at <= e.set_at && (x.action === "rename" ? x.stop_key === e.stop_key : x.action === "add" && addedStopKey(x) === e.stop_key);
-  const had = edits.filter(older).sort((a, b) => Number(a.action === "rename") - Number(b.action === "rename") || (a.set_at < b.set_at ? -1 : 1)).at(-1);
+  const older = (x: StopEdit) => x.id !== e.id && !x.reverted_at && x.set_at <= e.set_at && (x.action === "rename" ? x.stop_key === e.stop_key && (x.set_at < e.set_at || x.id < e.id) : x.action === "add" && addedStopKey(x) === e.stop_key);
+  const had = edits.filter(older).sort((a, b) => Number(a.action === "rename") - Number(b.action === "rename") || (a.set_at < b.set_at || (a.set_at === b.set_at && a.id < b.id) ? -1 : 1)).at(-1);
   const add = edits.find((x) => x.action === "add" && addedStopKey(x) === e.stop_key);
   const local = (x?: StopEdit) => x?.title_local ?? add?.title_local ?? "";
   return !!had && had.title === e.title && local(had) === local(e);

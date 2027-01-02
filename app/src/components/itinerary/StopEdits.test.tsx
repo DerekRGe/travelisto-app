@@ -128,6 +128,16 @@ describe("StopChangeMenu", () => {
       expect(write.mock.calls[0][2].toast).toBe("Stop renamed for everyone.");
     });
 
+    it("a new kind alone is sent and announced as a change, not a new name", () => {
+      render(<StopChangeMenu view={addedView()} date={TODAY} />);
+      change("Cafe Rose 玫瑰");
+      pick("Rename");
+      fireEvent.click(screen.getByRole("radio", { name: "Sight" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+      expect(sent()[0].args).toMatchObject({ edit: { title: "Cafe Rose", same_name: true, kind: "sight" } });
+      expect(write.mock.calls[0][2].toast).toBe("Stop saved for everyone.");
+    });
+
     it("a new kind under the same name says Changed, not Renamed", () => {
       const kind: StopEdit = { id: "se-kind000001", date: TODAY, action: "rename", stop_key: `${TODAY}~${add.id}`, title: "Cafe Rose", title_local: "玫瑰", kind: "show", set_by: "Casey", set_at: "2027-02-11T04:00:00Z" };
       render(<EditedLine view={addedView([add, kind])} />);
