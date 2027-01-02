@@ -6,7 +6,7 @@
  */
 import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLogSink } from "../src/shared/log-core";
 import { fixtureSettings } from "../src/test/trip-settings";
 import { tripAdmin } from "./trip-db/remote-d1";
@@ -239,6 +239,29 @@ describe("export and import", () => {
     const r = await api("POST", `/trips/${OTHER.id}/db/import`, undefined, { raw: dump });
     expect(r.status, r.text).toBe(200);
     expect((await h.tripDbFor(OTHER.id).prepare("SELECT COUNT(*) AS n FROM meta WHERE key='tick-mark'").first<{ n: number }>())?.n).toBe(0);
+  });
+
+  it("accepts a new trip after real ticks of the timer, whatever tables they wrote to", async () => {
+    await seedAwkward(T);
+    const dump = (await api("GET", `/trips/${T}/db/export`)).text;
+    const local = globalThis.fetch;
+    const rates = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.hostname !== "api.frankfurter.dev") return local(input, init);
+      if (url.pathname.endsWith("/currencies")) return Response.json({ AUD: "AUD", CAD: "CAD", EUR: "EUR", USD: "USD" });
+      const asked = (url.searchParams.get("symbols") ?? "").split(",").filter(Boolean);
+      return Response.json({ amount: 1, base: url.searchParams.get("base"), date: url.pathname.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? new Date().toISOString().slice(0, 10), rates: Object.fromEntries(asked.map((c) => [c, 1.5])) });
+    });
+    try {
+      await h.scheduled();
+    } finally {
+      rates.mockRestore();
+    }
+    const ticked = (await api("GET", `/trips/${OTHER.id}/db/stats`)).json.tables as Record<string, number>;
+    expect(ticked.fx_days, "the tick stored no exchange rates, so this test shows nothing").toBeGreaterThan(0);
+    const r = await api("POST", `/trips/${OTHER.id}/db/import`, undefined, { raw: dump });
+    expect(r.status, r.text).toBe(200);
+    expect((await api("GET", `/trips/${OTHER.id}/db/stats`)).json.tables.fx_days, "the file holds no rates, and the tick's are replaced").toBe(0);
   });
 
   const bad = async (mutate: (dump: string) => string, status: number, message: RegExp) => {
