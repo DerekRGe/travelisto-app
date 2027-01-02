@@ -324,11 +324,16 @@ export async function placeStopEdits(db: D1Database, placed: readonly { id: stri
 export const PLACE_MADE = "geo_place:";
 
 /**
- * Only the address a stop has now: an add whose stop was since renamed with an address, or a rename a later one overtook, is not
- * listed (planDay reads the latest rename only). SQL on `stop_edits`.
+ * Only the address a stop has now: an add whose stop was since renamed with an address, or a rename a later address overtook, is not
+ * listed (planDay reads the latest address). SQL on `stop_edits`.
  */
 const STOP_PLACE_CURRENT = `NOT (action='add' AND EXISTS (SELECT 1 FROM stop_edits r WHERE r.action='rename' AND r.reverted_at IS NULL AND r.address IS NOT NULL AND r.stop_key = stop_edits.date || '~' || stop_edits.id))
-  AND NOT (action='rename' AND EXISTS (SELECT 1 FROM stop_edits r WHERE r.action='rename' AND r.reverted_at IS NULL AND r.stop_key = stop_edits.stop_key AND (r.set_at > stop_edits.set_at OR (r.set_at = stop_edits.set_at AND r.id > stop_edits.id))))`;
+  AND NOT (action='rename' AND EXISTS (SELECT 1 FROM stop_edits r WHERE r.action='rename' AND r.reverted_at IS NULL AND r.address IS NOT NULL AND r.stop_key = stop_edits.stop_key AND (r.set_at > stop_edits.set_at OR (r.set_at = stop_edits.set_at AND r.id > stop_edits.id))))`;
+
+/** The name a stop has now, for the address of it that `stop_edits` holds: that change may be older than the name, and the place made for it takes the name. */
+const NAME_NOW = `COALESCE(
+  (SELECT r.title FROM stop_edits r WHERE r.action='rename' AND r.reverted_at IS NULL AND COALESCE(r.same_name,0)=0 AND r.stop_key = CASE stop_edits.action WHEN 'add' THEN stop_edits.date || '~' || stop_edits.id ELSE stop_edits.stop_key END ORDER BY r.set_at DESC, r.id DESC LIMIT 1),
+  (SELECT a.title FROM stop_edits a WHERE a.action='add' AND stop_edits.action='rename' AND a.id = substr(stop_edits.stop_key, 12)))`;
 
 /**
  * For /api/triage/pending: events added with a typed address (`address`, migration 0102) that no place stands for yet,
@@ -338,8 +343,8 @@ const STOP_PLACE_CURRENT = `NOT (action='add' AND EXISTS (SELECT 1 FROM stop_edi
  */
 export async function pendingStopPlaces(db: D1Database): Promise<StopEdit[]> {
   try {
-    const rows = await all<Row>(db, `SELECT ${READ_COLS} FROM stop_edits WHERE reverted_at IS NULL AND applied_at IS NULL AND action IN ('add','rename') AND address IS NOT NULL AND address <> '' AND item_id IS NULL AND id NOT IN (SELECT substr(key, ${PLACE_MADE.length + 1}) FROM meta WHERE key LIKE '${PLACE_MADE}%') AND ${STOP_PLACE_CURRENT} ORDER BY date ASC, set_at ASC, id ASC`);
-    return rows.map(out);
+    const rows = await all<Row>(db, `SELECT ${READ_COLS}, ${NAME_NOW} AS name_now FROM stop_edits WHERE reverted_at IS NULL AND applied_at IS NULL AND action IN ('add','rename') AND address IS NOT NULL AND address <> '' AND item_id IS NULL AND id NOT IN (SELECT substr(key, ${PLACE_MADE.length + 1}) FROM meta WHERE key LIKE '${PLACE_MADE}%') AND ${STOP_PLACE_CURRENT} ORDER BY date ASC, set_at ASC, id ASC`);
+    return rows.map(({ name_now, ...r }) => out({ ...r, title: name_now ?? r.title }));
   } catch (e) {
     log.warn("db.read_degraded", { part: "stop_edits" }, { err: e });
     return [];
@@ -442,7 +447,7 @@ async function prepareEdit(c: Ctx, db: D1Database, d: z.infer<typeof editBody>, 
       // The same address the stop has now keeps its place (a name-only change resends it): the rename carries that place along, so it
       // is not listed as a new address to put on the map.
       if (d.address) {
-        const last = await db.prepare(`SELECT ${READ_COLS} FROM stop_edits WHERE action='rename' AND stop_key=? AND reverted_at IS NULL ORDER BY set_at DESC, id DESC LIMIT 1`).bind(d.stop_key!).first<Row>();
+        const last = await db.prepare(`SELECT ${READ_COLS} FROM stop_edits WHERE action='rename' AND stop_key=? AND reverted_at IS NULL AND address IS NOT NULL ORDER BY set_at DESC, id DESC LIMIT 1`).bind(d.stop_key!).first<Row>();
         const lastAddress = (last?.address as string | null | undefined) ?? undefined;
         const lastItem = (last?.item_id as string | null | undefined) ?? undefined;
         const addAddress = (add.address as string | null | undefined) ?? undefined;

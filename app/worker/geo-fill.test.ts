@@ -242,6 +242,27 @@ describe("an event's typed address becomes a private place (O.10f)", () => {
     expect(requests).toHaveLength(1);
   });
 
+  it("a place made after the event got a new name takes that name, and a change of kind since does not bring the old one back", async () => {
+    answers = { "12 rose": [{ lat: "41.5", lon: "2.2" }] };
+    await edit("se-onematch1", "12 Rose St");
+    const rename = (id: string, title: string, same: number) => h.tripDb.prepare("INSERT INTO stop_edits (id,date,action,stop_key,title,same_name,set_by_id,set_at) VALUES (?,?,'rename',?,?,?,'x',?)").bind(id, dayDate, `${dayDate}~se-onematch1`, title, same, `2099-01-01T00:00:0${same}Z`).run();
+    await rename("se-newname001", "Fundraiser", 0);
+    await rename("se-newkind001", "Potluck", 1);
+    await tick();
+    expect(await row(`pl-event-${dayDate}-1`)).toMatchObject({ name_en: "Fundraiser", address_local: "12 Rose St" });
+  });
+
+  it("each waiting address is listed under its own stop's name; one never renamed keeps what it was added as", async () => {
+    await edit("se-plain00001", "1 First Rd");
+    await edit("se-moved00001", "2 Second Rd");
+    const put = h.tripDb.prepare("INSERT INTO stop_edits (id,date,action,stop_key,title,same_name,address,set_by_id,set_at) VALUES (?,?,'rename',?,?,?,?,'x',?)");
+    await put.bind("se-where00001", dayDate, `${dayDate}~se-moved00001`, "A stale name", 1, "3 Third Rd", "2099-01-01T00:00:01Z").run();
+    const listed = async () => ((await h.call("GET", "/api/triage/pending", undefined, TRIAGE)).json.stop_places as { id: string; title: string }[]).map((e) => [e.id, e.title]).sort();
+    expect(await listed()).toEqual([["se-plain00001", "Potluck"], ["se-where00001", "Potluck"]]);
+    await put.bind("se-named00001", dayDate, `${dayDate}~se-moved00001`, "Fundraiser", 0, null, "2099-01-01T00:00:02Z").run();
+    expect(await listed()).toEqual([["se-plain00001", "Potluck"], ["se-where00001", "Fundraiser"]]);
+  });
+
   it("several matches, or none, leave the address as text and the work waiting for the agent", async () => {
     answers = { "9 elm": [{ lat: "41.5", lon: "2.2" }, { lat: "40.0", lon: "3.0" }] };
     await edit("se-severalmat", "9 Elm Rd");

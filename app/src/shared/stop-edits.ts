@@ -31,7 +31,7 @@ import { tripSettings } from "./trip-settings";
  * `block` puts one place (`item_id`) into a block or takes it out (`member`), the latest per place winning.
  */
 /** `optional` (migration 0047) marks a stop optional (a detour, as `optional: true` in a day file) or not; the latest per stop wins. */
-/** `rename` (migration 0105) retitles a stop (`title`, and optionally `title_local`, `kind`, `address`); the latest per stop wins. */
+/** `rename` (migration 0105) says a stop's name (`title`, `title_local`; not when `same_name`), `kind` or `address`, and the latest of each wins (`latestRenames`): two people who change different things about one stop keep both. */
 /**
  * Changing a day on the day (migration 0109, docs/development/architecture.md section 6): `day_title` (`title`) and `day_summary`
  * (`summary`) are the day's own words and name no stop; `people` (`stop_group`, "" = everyone), `travel` (the way there, "" = none) and
@@ -218,7 +218,7 @@ export interface PlannedStop<S> {
   noted?: StopEdit;
   /** Marked optional or not in the app (the latest `optional` edit). */
   optionalSet?: StopEdit;
-  /** Retitled in the app (the latest `rename` edit). */
+  /** Its name, kind or address changed in the app: its `rename` edits as one (`latestRenames`). */
   renamed?: StopEdit;
   /** Who it is for, the way there, or its notes replaced in the app (the latest edit of each). */
   peopleSet?: StopEdit;
@@ -282,6 +282,24 @@ function latestBy(edits: readonly StopEdit[], action: StopEditAction): Map<strin
     if (!had || had.set_at < e.set_at || (had.set_at === e.set_at && had.id < e.id)) out.set(e.stop_key, e);
   }
   return out;
+}
+
+/**
+ * Each stop's renames as one: who and when are the latest's, the name is from the latest that gave a new one, and the kind and the address (with the
+ * place made for it) from the latest that says one. So a change of kind saved from a form opened before someone's new name leaves that name,
+ * and undoing one change uncovers what it covered. No `title`: no rename gave the stop a new name.
+ */
+function latestRenames(edits: readonly StopEdit[]): Map<string, StopEdit> {
+  const name = latestBy(edits.filter((e) => !e.same_name), "rename");
+  const kind = latestBy(edits.filter((e) => e.kind), "rename");
+  const where = latestBy(edits.filter((e) => typeof e.address === "string"), "rename");
+  const pick = <K extends keyof StopEdit>(from: StopEdit | undefined, ...keys: K[]) => Object.fromEntries(keys.flatMap((k) => (from?.[k] === undefined || from[k] === null ? [] : [[k, from[k]]])));
+  return new Map(
+    [...latestBy(edits, "rename")].map(([key, { title: _t, title_local: _l, kind: _k, address: _a, item_id: _i, ...last }]) => [
+      key,
+      { ...last, ...pick(name.get(key), "title", "title_local"), ...pick(kind.get(key), "kind"), ...pick(where.get(key), "address", "item_id") },
+    ]),
+  );
 }
 
 /** Where `row` goes among `list` by its time, next to stops of its own group (a split day). */
@@ -375,7 +393,7 @@ export function planDay<S extends EditableStop>(
   const notes = latestBy(edits, "note");
   const drops = latestBy(edits, "drop");
   const optionals = latestBy(edits, "optional");
-  const renames = latestBy(edits, "rename");
+  const renames = latestRenames(edits);
   const peoples = latestBy(edits, "people");
   const travels = latestBy(edits, "travel");
   const noteSets = latestBy(edits, "notes");
@@ -423,8 +441,8 @@ export function planDay<S extends EditableStop>(
         // "(optional)" in the old title marked it optional: a new name without the word keeps it so.
         if (isOptionalTitle(stop.title) && !isOptionalTitle(title)) stop.optional = true;
         stop.title = title;
-        if (name.kind && stop.kind !== "transport") stop.kind = name.kind;
       }
+      if (name?.kind && stop.kind !== "transport") stop.kind = name.kind;
       if (who) {
         put("group", who.stop_group);
         if (who.stop_group_ids?.length) stop.group_ids = [...who.stop_group_ids];
@@ -691,7 +709,7 @@ export function lastChange<S>(p: PlannedStop<S>): { action: StopEditAction; edit
 /** Whether this rename left the name as it was (a new kind or address only). It says so itself; for one stored before it could: the name before it is its stop's latest rename before, else what it was added as. False where neither is known. */
 export function keepsName(e: StopEdit, edits: readonly StopEdit[]): boolean {
   if (typeof e.same_name === "boolean") return e.same_name;
-  const older = (x: StopEdit) => x.id !== e.id && !x.reverted_at && x.set_at <= e.set_at && (x.action === "rename" ? x.stop_key === e.stop_key && (x.set_at < e.set_at || x.id < e.id) : x.action === "add" && addedStopKey(x) === e.stop_key);
+  const older = (x: StopEdit) => x.id !== e.id && !x.reverted_at && x.set_at <= e.set_at && (x.action === "rename" ? x.stop_key === e.stop_key && !x.same_name && (x.set_at < e.set_at || x.id < e.id) : x.action === "add" && addedStopKey(x) === e.stop_key);
   const had = edits.filter(older).sort((a, b) => Number(a.action === "rename") - Number(b.action === "rename") || (a.set_at < b.set_at || (a.set_at === b.set_at && a.id < b.id) ? -1 : 1)).at(-1);
   const add = edits.find((x) => x.action === "add" && addedStopKey(x) === e.stop_key);
   const local = (x?: StopEdit) => x?.title_local ?? add?.title_local ?? "";
@@ -720,7 +738,7 @@ export function describeStopEdit(e: StopEdit, stopTitle: (key?: string | null) =
         ? `OPTIONAL ${stopTitle(e.stop_key)} (set optional: true)`
         : `NOT OPTIONAL ${stopTitle(e.stop_key)} (remove optional: true and any "(optional)" / "Optional:" from its title)`;
     case "rename":
-      return `RENAME ${stopTitle(e.stop_key)} to "${[e.title, e.title_local].filter(Boolean).join(" ")}"${e.kind ? ` kind ${e.kind}` : ""}${e.address ? ` -- address: ${e.address}` : ""}`;
+      return `${e.same_name ? `CHANGE ${stopTitle(e.stop_key)}, its name stays:` : `RENAME ${stopTitle(e.stop_key)} to "${[e.title, e.title_local].filter(Boolean).join(" ")}"`}${e.kind ? ` kind ${e.kind}` : ""}${e.address ? ` -- address: ${e.address}` : ""}`;
     case "day_title":
       return `DAY TITLE of ${e.date}: "${e.title}"`;
     case "day_summary":

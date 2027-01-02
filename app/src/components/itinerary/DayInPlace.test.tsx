@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Changing a day on the day itself (roadmap E.4 to E.6): what each form sends, and what it asks. */
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Day } from "@/shared/schema";
@@ -25,6 +25,7 @@ vi.mock("@/lib/own-photo", () => ({ useStopPhoto: () => addPhoto, useAddPhoto: (
 
 import { dayChangeWrite } from "@/lib/stop-edit-writes";
 import { changeWords, DayHistory, DayWordsDialog, historyRows, QuickAddStop } from "./DayInPlace";
+import { useInsteadOf } from "./instead";
 import { ReorderList } from "./ReorderList";
 import { StopChangeMenu } from "./StopEdits";
 import { StopSheet, type StopView } from "./Timeline";
@@ -124,13 +125,27 @@ describe("one stop", () => {
     fireEvent.click(button("Save"));
     const [change] = sent();
     expect(change.edits.map(({ id: _id, ...e }: StopEdit) => e)).toEqual([
-      { date: TODAY, stop_key: LUNCH, action: "rename", title: "Lunch at the market", same_name: false, kind: "meal" },
+      { date: TODAY, stop_key: LUNCH, action: "rename", title: "Lunch at the market", same_name: false },
       { date: TODAY, stop_key: LUNCH, action: "retime", time: "12:00", end_time: "14:00" },
       { date: TODAY, stop_key: LUNCH, action: "notes", note: "Cards too" },
       { date: TODAY, stop_key: LUNCH, action: "travel", travel: "" },
       { date: TODAY, stop_key: LUNCH, action: "people", stop_group: "", stop_group_ids: [] },
     ]);
     expect(write.mock.calls[0][2]).toEqual({ toast: "Stop saved for everyone." });
+  });
+
+  it("what someone else changed while the form was open is not sent back as it was", () => {
+    const add = { id: "se-typed00009", date: TODAY, action: "add", title: "Potluck", kind: "activity", address: "1 First Rd", set_by: "Blair", set_at: "2027-02-11T01:00:00Z" } as StopEdit;
+    const key = `${TODAY}~${add.id}`;
+    const theirs = { id: "se-theirs0001", date: TODAY, action: "rename", stop_key: key, title: "Fundraiser", same_name: false, address: "2 Second Rd", set_by: "Blair", set_at: "2027-02-11T02:00:00Z" } as StopEdit;
+    const { rerender } = render(<StopChangeMenu view={view(key, [add])} date={TODAY} />, { wrapper: MemoryRouter });
+    fireEvent.click(button("Edit Potluck"));
+    fireEvent.click(screen.getByRole("radio", { name: "Meal" }));
+    rerender(<StopChangeMenu view={view(key, [add, theirs])} date={TODAY} />);
+    fireEvent.click(button("Save"));
+    const [{ edits }] = sent();
+    expect(edits).toEqual([expect.objectContaining({ action: "rename", same_name: true, kind: "meal" })]);
+    expect(edits[0]).not.toHaveProperty("address");
   });
 
   it("nothing changed, nothing sent; an end before its start cannot be saved", () => {
@@ -211,6 +226,7 @@ describe("a stop someone typed in", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Event" }));
     fireEvent.click(button("Save"));
     expect(sent()[0].edits).toEqual([expect.objectContaining({ action: "rename", stop_key: key, title: "Potluck", same_name: true, kind: "show" })]);
+    expect(sent()[0].edits[0]).not.toHaveProperty("address");
     cleanup();
     write.mockClear();
     form([add]);
@@ -358,6 +374,15 @@ describe("Didn't go", () => {
     expect(people.value.setStopOutcome).toHaveBeenCalledWith(temple, null, { toast: expect.any(String) });
   });
 
+  it("says where they went by the name that place has now, not the one a later change of kind carried", () => {
+    const add = { id: "se-instead0001", date: TODAY, action: "add", title: "The garden", set_by: "Alex", set_at: "x" } as StopEdit;
+    const other = `${TODAY}~${add.id}`;
+    const rename = (id: string, x: Partial<StopEdit>) => ({ id, date: TODAY, action: "rename", stop_key: other, set_by: "Alex", set_at: id, ...x }) as StopEdit;
+    const mark = (stop_key: string, outcome: "done" | "skipped") => [stop_key, { stop_key, outcome, set_by: "Alex", set_at: "one" }] as const;
+    people.value = { ...people.value, stopEdits: [add, rename("se-a", { title: "The park", same_name: false }), rename("se-0", { title: "An older name", same_name: false }), rename("se-b", { title: "The garden", same_name: true, kind: "sight" })], stopOutcomes: new Map([mark(temple, "skipped"), mark(other, "done")]) };
+    expect(renderHook(() => useInsteadOf()).result.current(temple)).toMatchObject({ id: add.id, name: "The park" });
+  });
+
   it("two answers replayed in the same millisecond keep times of their own", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const at = (n: string) => (dayChangeWrite.def.apply!({} as never, { marks: [{ stop_key: n, outcome: "done" as const }] }, { user: "Alex" } as never) as { stop_outcomes: { set_at: string }[] }).stop_outcomes[0].set_at;
@@ -470,6 +495,15 @@ describe("the day's history", () => {
     await act(async () => fireEvent.click(button("History")));
     await act(async () => fireEvent.click(button("Try again")));
     expect(screen.getByText("Nothing has been changed on this day yet.")).toBeTruthy();
+  });
+  it("a new name still shown can be put back after someone else's new kind, until a newer name overtakes it", () => {
+    const name = e("se-1", "1", { stop_key: LUNCH, title: "Brunch", same_name: false });
+    const kind = e("se-2", "2", { stop_key: LUNCH, title: "Lunch", same_name: true, kind: "show" });
+    const holds = (...x: StopEdit[]) => historyRows(x).map((r) => r.holds);
+    expect(holds(name, kind)).toEqual([true, true]);
+    // The kind was saved from a form that still said Lunch: it is named as the stop is now.
+    expect(changeWords(kind, "Brunch", [kind, name])).toBe("Changed Brunch");
+    expect(holds(name, kind, e("se-3", "3", { stop_key: LUNCH, title: "Supper", same_name: false }))).toEqual([true, true, false]);
   });
   it("names every kind of change", () => {
     expect(changeWords(e("x", "1", { action: "move", to_date: "2027-02-12" }), "Lunch")).toContain("Moved Lunch to");

@@ -482,7 +482,8 @@ export function PutBack({ view: v, date, className }: { view: StopView; date: st
 
 /** The stop's name, local name, kind and "Where" as the add dialog has them, starting from what the add and its latest rename say. */
 function RenameDialog({ added, renamed, onClose, onSave }: { added: StopEdit; renamed?: StopEdit; onClose: () => void; onSave: (edit: Pick<NewStopEdit, "title" | "title_local" | "same_name" | "kind" | "address">) => void }) {
-  const now = { ...added, ...Object.fromEntries(Object.entries(renamed ?? {}).filter(([k, v]) => ["title", "title_local", "kind", "address"].includes(k) && v != null)) } as StopEdit;
+  // As it was when this opened: the page reads other people's changes meanwhile, and a field left alone is not one this person changed.
+  const [now] = useState(() => ({ ...added, ...Object.fromEntries(Object.entries(renamed ?? {}).filter(([k, v]) => ["title", "title_local", "kind", "address"].includes(k) && v != null)) }) as StopEdit);
   const [title, setTitle] = useState(now.title ?? "");
   const [zh, setZh] = useState(now.title_local ?? "");
   const [kind, setKind] = useState<AddedStopKind>(now.kind ?? "free");
@@ -493,9 +494,9 @@ function RenameDialog({ added, renamed, onClose, onSave }: { added: StopEdit; re
   const ok = !!title.trim();
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
-    // The whole stop as it should be now (the latest rename wins); "" takes away a local name or "Where" it had.
+    // Only the kind or "Where" that was changed, and whether the name was: someone else may have changed the rest since this opened. "" takes away a local name or "Where" it had.
     const cleared = (v: string, had?: string | null) => v.trim() || (had ? "" : undefined);
-    if (ok) onSave({ title: title.trim(), title_local: cleared(zh, now.title_local), same_name: title.trim() === (now.title ?? "") && zh.trim() === (now.title_local ?? ""), kind, ...(typedPlace ? { address: cleared(address, now.address) } : {}) });
+    if (ok) onSave({ title: title.trim(), title_local: cleared(zh, now.title_local), same_name: title.trim() === (now.title ?? "") && zh.trim() === (now.title_local ?? ""), ...(kind !== (now.kind ?? "free") ? { kind } : {}), ...(typedPlace && address.trim() !== (now.address ?? "") ? { address: cleared(address, now.address) } : {}) });
   };
   return (
     <Dialog

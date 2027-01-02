@@ -284,6 +284,22 @@ describe("an event's typed address (migration 0102)", () => {
     expect((await post({ id: id(), date: TOMORROW, action: "add", title: "Picnic", address: "" })).status).toBe(400);
   });
 
+  it("a change of kind or name that says no address leaves the one waiting for its place, and the place once it is made", async () => {
+    const pending = async () => ((await h.call("GET", "/api/triage/pending", undefined, TRIAGE)).json.stop_places as { id: string }[]).map((e) => e.id);
+    const [party, where] = [id(), id()];
+    const key = `${TOMORROW}~${party}`;
+    const rename = (x: object) => post({ id: id(), date: TOMORROW, action: "rename", stop_key: key, title: "Potluck", same_name: true, ...x });
+    await post({ id: party, date: TOMORROW, action: "add", title: "Potluck", kind: "activity", time: "18:00", address: "12 Rose St" });
+    expect((await rename({ id: where, address: "1 First Rd" })).status).toBe(201);
+    expect((await rename({ kind: "meal" })).status).toBe(201);
+    expect(await pending()).toEqual([where]);
+    await h.call("POST", "/api/triage/stop-edits/placed", { placed: [{ id: where, item_id: "pl-first" }] }, TRIAGE);
+    await rename({ kind: "show" });
+    // A page from before this sends the address again, unchanged: it still carries the place.
+    expect((await rename({ address: "1 First Rd" })).json).toMatchObject({ item_id: "pl-first" });
+    expect(await pending()).toEqual([]);
+  });
+
   it("a place from our list keeps its own address: its rename takes no Where (#151)", async () => {
     const item = "x-1";
     const add = id();
@@ -585,6 +601,8 @@ describe("renaming a stop added in the app (migration 0105)", () => {
     // What everyone sees: the family plan, served from the overlay, carries the latest title.
     const titles = async () => (await familyStops()).map((s) => String(s.title));
     expect(await titles()).toContainEqual(expect.stringMatching(/^Cafe Rosa\b/));
+    // It says only a name: the kind the one before it gave stays.
+    expect((await familyStops()).find((s) => /^Cafe Rosa\b/.test(String(s.title)))).toMatchObject({ kind: "sight" });
     expect((await h.call("POST", `/api/stops/edits/${two}/revert`, undefined, BLAIR)).status).toBe(200);
     expect((await edits()).filter((e) => e.action === "rename").map((e) => e.id)).toEqual([one]);
     expect(await titles()).toContainEqual(expect.stringMatching(/^Cafe Roseto\b/));

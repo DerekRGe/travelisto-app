@@ -9,7 +9,7 @@
  */
 import clsx from "clsx";
 import { ChevronDown, Plus } from "lucide-react";
-import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { Dialog, DialogCancel, useDirtyForm } from "@/components/Dialog";
 import { locale, t } from "@/i18n";
 import { useToday } from "@/lib/clock";
@@ -129,8 +129,9 @@ export function EditStopDialog({ view: v, date, onClose, onDrop }: { view: StopV
   // A stop added in the app and not yet in the plan also has a local name and, when typed, an address.
   const added = p.added && !p.added.applied_at ? p.added : undefined;
   const renamed = p.renamed;
-  const was = useMemo(
-    () => ({
+  // As it was when this opened, and not as it is now: the page reads other people's changes while the form is open, and a field left alone is
+  // then not one this person changed.
+  const [was] = useState(() => ({
       name: added ? (renamed?.title ?? added.title ?? "") : withoutOptionalMark(v.stop.title),
       local: added ? (renamed?.title_local ?? added.title_local ?? "") : "",
       where: added ? (renamed?.address ?? added.address ?? "") : "",
@@ -142,9 +143,7 @@ export function EditStopDialog({ view: v, date, onClose, onDrop }: { view: StopV
       kind: v.stop.kind,
       who: idsOf(v.stop),
       day: date,
-    }),
-    [added, renamed, v, p, date],
-  );
+  }));
   const [f, setF] = useState(was);
   const [more, setMore] = useState(false);
   const set = <K extends keyof typeof f>(k: K, value: (typeof f)[K]) => setF((x) => ({ ...x, [k]: value }));
@@ -169,8 +168,8 @@ export function EditStopDialog({ view: v, date, onClose, onDrop }: { view: StopV
     const undo: string[] = [];
     const put = (e: Omit<NewStopEdit, "id" | "date">) => edits.push(made({ date, stop_key: key, ...e }));
     if (f.name.trim() !== was.name || f.local.trim() !== was.local || f.where.trim() !== was.where || f.kind !== was.kind)
-      // The latest name counts as a whole, so it says everything the stop has; "" takes a local name or an address away.
-      put({ action: "rename", title: f.name.trim(), same_name: f.name.trim() === was.name && f.local.trim() === was.local, ...(isAddedKind(f.kind) ? { kind: f.kind } : {}), ...(added ? { title_local: f.local.trim() } : {}), ...(typed && (f.where.trim() || was.where) ? { address: f.where.trim() } : {}) });
+      // Only the kind or the address that was changed, and whether the name was: someone else may have changed the rest since this opened. "" takes a local name or an address away.
+      put({ action: "rename", title: f.name.trim(), same_name: f.name.trim() === was.name && f.local.trim() === was.local, ...(f.kind !== was.kind && isAddedKind(f.kind) ? { kind: f.kind } : {}), ...(added ? { title_local: f.local.trim() } : {}), ...(typed && f.where.trim() !== was.where ? { address: f.where.trim() } : {}) });
     if (f.start !== was.start || f.end !== was.end) put({ action: "retime", time: f.start, end_time: f.start ? f.end : "" });
     if (f.note.trim() !== was.note) put({ action: "notes", note: f.note.trim() });
     if (f.travel.trim() !== was.travel) put({ action: "travel", travel: f.travel.trim() });
@@ -390,15 +389,17 @@ interface HistoryRow {
   holds: boolean;
 }
 
-/** Which of a day's changes still hold: the latest of each kind on each stop, and each place in or out of a block. */
+/** Which of a day's changes still hold: the latest of each kind on each stop (a name, a kind and an address are three), and each place in or out of a block. */
 export function historyRows(edits: readonly StopEdit[]): HistoryRow[] {
   const sorted = [...edits].sort((a, b) => (a.set_at < b.set_at ? 1 : a.set_at > b.set_at ? -1 : a.id < b.id ? 1 : -1));
   const seen = new Set<string>();
   return sorted.map((edit) => {
     if (edit.reverted_at) return { edit, holds: false };
-    const what = edit.action === "add" ? edit.id : `${edit.action}|${edit.stop_key ?? edit.date}|${edit.action === "block" ? edit.item_id : ""}`;
-    const holds = !seen.has(what);
-    seen.add(what);
+    // A rename says up to three things, and holds while the day still shows one of them (src/shared/stop-edits.ts `latestRenames`).
+    const parts = edit.action !== "rename" ? [edit.action === "block" ? edit.item_id : ""] : [!edit.same_name && "name", edit.kind && "kind", typeof edit.address === "string" && "address"].filter(Boolean);
+    const what = edit.action === "add" ? [edit.id] : parts.map((part) => `${edit.action}|${edit.stop_key ?? edit.date}|${part}`);
+    const holds = what.some((x) => !seen.has(x));
+    for (const x of what) seen.add(x);
     return { edit, holds };
   });
 }
@@ -419,7 +420,7 @@ export function changeWords(e: StopEdit, name: string, edits: readonly StopEdit[
     case "retime":
       return e.time ? h.retime(name, e.end_time ? `${e.time}–${e.end_time}` : e.time) : h.noTime(name);
     case "rename":
-      return keepsName(e, edits) ? h.changed(e.title ?? name) : h.rename(e.title ?? name);
+      return keepsName(e, edits) ? h.changed(e.same_name ? name : (e.title ?? name)) : h.rename(e.title ?? name);
     case "note":
     case "notes":
       return h.note(name);
@@ -461,7 +462,7 @@ export function DayHistory({ date, nameOf }: { date: string; nameOf: (key: strin
   }, [open, date, edits, pending, again]);
   const list = Array.isArray(rows) ? historyRows(rows) : [];
   /** The stop's name now, or what it was added as. */
-  const name = (e: StopEdit) => (e.stop_key && (nameOf(e.stop_key) ?? (Array.isArray(rows) ? rows.find((a) => a.action === "add" && addedStopKey(a) === e.stop_key)?.title : undefined))) || w().aStop;
+  const name = (e: StopEdit) => (e.stop_key && (nameOf(e.stop_key) ?? (Array.isArray(rows) ? rows.find((a) => a.action === "add" && addedStopKey(a) === e.stop_key)?.title : undefined))) || (e.same_name && e.title) || w().aStop;
   const words = (e: StopEdit) => changeWords(e, name(e), Array.isArray(rows) ? rows : []);
   return (
     <>
