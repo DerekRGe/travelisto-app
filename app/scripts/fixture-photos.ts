@@ -223,7 +223,8 @@ export async function addFixturePhoto(title: string, targets: readonly string[],
 
 const USAGE = 'usage: fixture-photos add "File:…" <trip>:<item id> [<trip>:<item id>…] | seed | check';
 
-async function main(args: readonly string[]): Promise<number> {
+/** `env` and `seed` are a test's: which folder the photos go into, without putting them there. */
+export async function main(args: readonly string[], env: NodeJS.ProcessEnv = process.env, seed: (state: string) => Promise<number> = seedFixturePhotos): Promise<number> {
   const say = (s: string) => process.stdout.write(`${s}\n`);
   const [cmd, ...rest] = args;
   if (cmd === "add" && rest.length > 1) {
@@ -232,7 +233,7 @@ async function main(args: readonly string[]): Promise<number> {
     return 0;
   }
   if (cmd === "seed" && !rest.length) {
-    say(`${await seedFixturePhotos(process.env.PREVIEW_STATE_DIR ?? path.join(APP_DIR, ".wrangler", "state"))} photos added to the local file store`);
+    say(`${await seed(env.PREVIEW_STATE_DIR ?? path.join(APP_DIR, ".wrangler", "state"))} photos added to the local file store`);
     return 0;
   }
   if (cmd === "check" && !rest.length) {

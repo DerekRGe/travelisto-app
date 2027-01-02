@@ -35,7 +35,7 @@ import { type NewStopEdit, stopEditRevertWrite, stopEditWrite } from "@/lib/stop
 import { type AreaSpot, type DayBlockSpots, placeShop } from "@/shared/blocks";
 import { durationMinutes } from "@/shared/duration";
 import type { Shop } from "@/shared/schema";
-import { type AddedStopKind, addDays, addedStopKey, editableNow, isOptionalStop, keyDate, keepsName, lastChange, moveTargets, newStopEditId, type StopEdit } from "@/shared/stop-edits";
+import { type AddedStopKind, addDays, addedStopKey, editableNow, isOptionalStop, keyDate, keepsName, lastChange, moveTargets, newStopEditId, plannedTitle, type StopEdit } from "@/shared/stop-edits";
 import { endFor, HowLong, initialLength, type Length } from "./HowLong";
 import { StopNameFields } from "./StopFields";
 import { EditStopDialog, useDayInPlace } from "./DayInPlace";
@@ -191,7 +191,7 @@ function lastText(last: NonNullable<ReturnType<typeof lastChange>>, p: NonNullab
             ? last.edit.optional
               ? e().optionalBy(who)
               : e().notOptionalBy(who)
-            : last.action === "rename" && !keepsName(last.edit, edits)
+            : last.action === "rename" && !keepsName(last.edit, edits, plannedTitle(p))
               ? e().renamedBy(who)
               : e().changedBy(who);
 }

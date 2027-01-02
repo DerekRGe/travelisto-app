@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, addedStop, describeStopEdit, editableNow, isOptionalStop, editedStops, editWindowEnd, lastChange, moveTargets, needsReview, ownStopId, planDay, timeBetween, type EditableStop, type StopEdit, timeMinutes, withDayEdits } from "./stop-edits";
+import { addDays, addedStop, describeStopEdit, editableNow, isOptionalStop, editedStops, keepsName, editWindowEnd, lastChange, moveTargets, needsReview, ownStopId, planDay, plannedTitle, timeBetween, type EditableStop, type StopEdit, timeMinutes, withDayEdits } from "./stop-edits";
 import type { StopOrder } from "./stop-order";
 
 const D1 = "2027-02-11";
@@ -486,5 +486,28 @@ describe("what kind of stop it is, and its own id", () => {
     expect(kindOf(key, () => [{ id: a.id, title: "The lodge", kind: "hotel" }], [now])).toBe("meal");
     expect(kindOf(key, () => [{ id: a.id, title: "The lodge", kind: "hotel", ref: "pl-event-1" }], [now])).toBe("meal");
     expect([ownStopId(key), ownStopId(`${D1}~n1`), ownStopId(undefined)]).toEqual([a.id, undefined, undefined]);
+  });
+});
+
+describe("a change of kind is not a new name", () => {
+  const key = "2027-02-11~n1";
+  const rename = (id: string, hour: number, x: Partial<StopEdit>): StopEdit => ({ id, date: "2027-02-11", action: "rename", stop_key: key, set_by: "Blair", set_at: `2027-02-11T0${hour}:00:00Z`, ...x });
+
+  it("the plan's own name is known under a rename, and is what a first change is held against", () => {
+    const kind = rename("se-kind000001", 1, { title: "Lunch", kind: "show" });
+    const named = rename("se-name000001", 2, { title: "Brunch" });
+    const planned = (edits: StopEdit[]) => plannedTitle(planDay("2027-02-11", () => [{ title: "Lunch" }], { edits }).stops[0]);
+    expect([planned([]), planned([kind, named])]).toEqual(["Lunch", "Lunch"]);
+    expect([keepsName(kind, [kind, named], "Lunch"), keepsName(named, [kind, named], "Lunch")]).toEqual([true, false]);
+    // Back to the plan's name after another one: renamed.
+    const back = rename("se-back000001", 3, { title: "Lunch" });
+    expect(keepsName(back, [kind, named, back], "Lunch")).toBe(false);
+  });
+
+  it("once it is in the plan, the plan's name says nothing of the one before: an older change does, else it is not called renamed", () => {
+    const first = rename("se-first00001", 1, { title: "Brunch", applied_at: "2027-02-12T00:00:00Z" });
+    const second = rename("se-second0001", 2, { title: "Supper", applied_at: "2027-02-12T00:00:00Z" });
+    expect(keepsName(first, [first, second], "Supper")).toBe(true);
+    expect(keepsName(second, [first, second], "Supper")).toBe(false);
   });
 });

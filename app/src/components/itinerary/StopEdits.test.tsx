@@ -135,6 +135,16 @@ describe("StopChangeMenu", () => {
       expect(screen.queryByText(/Renamed/)).toBeNull();
     });
 
+    it("so does a new kind for a stop of the plan itself, which no earlier change names; a new name still says Renamed", () => {
+      const line = (title: string) => {
+        const on: StopEdit = { id: "se-kind000002", date: TODAY, action: "rename", stop_key: `${TODAY}~n1`, title, kind: "show", set_by: "Casey", set_at: "2027-02-11T04:00:00Z" };
+        const { container } = render(<EditedLine view={viewsFor([on])[1]} />);
+        return container.textContent;
+      };
+      expect(line("Lunch")).toBe("Changed by Casey");
+      expect(line("Brunch")).toBe("Renamed by Casey");
+    });
+
     it("starts from the latest rename, shows who renamed it, and cannot save an empty name", () => {
       const rn: StopEdit = { id: "se-ren0000001", date: TODAY, action: "rename", stop_key: `${TODAY}~${add.id}`, title: "Cafe Roseto", set_by: "Casey", set_at: "2027-02-11T04:00:00Z" };
       const v = addedView([add, rn]);

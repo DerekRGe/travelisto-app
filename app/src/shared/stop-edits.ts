@@ -218,6 +218,8 @@ export interface PlannedStop<S> {
   optionalSet?: StopEdit;
   /** Retitled in the app (the latest `rename` edit). */
   renamed?: StopEdit;
+  /** The plan's own title under that rename (`plannedTitle`). */
+  titleWas?: string;
   /** Who it is for, the way there, or its notes replaced in the app (the latest edit of each). */
   peopleSet?: StopEdit;
   travelSet?: StopEdit;
@@ -435,7 +437,7 @@ export function planDay<S extends EditableStop>(
       // The drive those words went with goes when the words do.
       if (!way.travel) delete stop.travel_ref;
     }
-    return { ...r, stop: stop as S, ...(name ? { renamed: name } : {}), ...(who ? { peopleSet: who } : {}), ...(way ? { travelSet: way } : {}), ...(said ? { notesSet: said } : {}) };
+    return { ...r, stop: stop as S, ...(name ? { renamed: name, ...(r.added ? {} : { titleWas: r.stop.title }) } : {}), ...(who ? { peopleSet: who } : {}), ...(way ? { travelSet: way } : {}), ...(said ? { notesSet: said } : {}) };
   };
   list = list.map(dress);
 
@@ -686,13 +688,27 @@ export function lastChange<S>(p: PlannedStop<S>): { action: StopEditAction; edit
   return hit && { action: hit[0], edit: hit[1] };
 }
 
-/** Whether this rename left the name as it was (a new kind or address only): the name before it is its stop's latest rename before, else what it was added as. False where neither is known. */
-export function keepsName(e: StopEdit, edits: readonly StopEdit[]): boolean {
-  const older = (x: StopEdit) => x.id !== e.id && !x.reverted_at && x.set_at <= e.set_at && (x.action === "rename" ? x.stop_key === e.stop_key : x.action === "add" && addedStopKey(x) === e.stop_key);
-  const had = edits.filter(older).sort((a, b) => Number(a.action === "rename") - Number(b.action === "rename") || (a.set_at < b.set_at ? -1 : 1)).at(-1);
+/** The name the plan itself gives a stop, under any rename laid over it. Nothing for a stop added in the app and not yet in the plan. */
+export const plannedTitle = (p: PlannedStop<{ title: string }> | undefined): string | undefined => (!p || p.added ? undefined : (p.titleWas ?? p.stop.title));
+
+/**
+ * Whether this rename left the name as it was (a new kind or address only). The name before it is its stop's latest rename before, else the
+ * plan's own (`planned`, `plannedTitle`), else what it was added as. Once a change is in the plan, the plan's name is the one it gave, so it says
+ * nothing about the one before: where no older change tells it either, nobody can say the stop was renamed, and this is true.
+ */
+export function keepsName(e: StopEdit, edits: readonly StopEdit[], planned?: string): boolean {
+  const before = (x: StopEdit) => x.id !== e.id && !x.reverted_at && x.set_at <= e.set_at;
   const add = edits.find((x) => x.action === "add" && addedStopKey(x) === e.stop_key);
-  const local = (x?: StopEdit) => x?.title_local ?? add?.title_local ?? "";
-  return !!had && had.title === e.title && local(had) === local(e);
+  const full = (title?: string | null, local?: string | null) => withoutOptionalMark([title?.trim(), local?.trim()].filter(Boolean).join(" "));
+  // A rename that says nothing of the local name leaves the one the stop was added with.
+  const named = (x: StopEdit) => full(x.title, x.title_local ?? add?.title_local);
+  const renames = edits.filter((x) => x.action === "rename" && x.stop_key === e.stop_key && before(x)).sort((a, b) => (a.set_at < b.set_at ? -1 : 1));
+  if (planned !== undefined && !e.applied_at) {
+    const over = renames.filter((x) => !x.applied_at).at(-1);
+    return (over ? full(over.title, over.title_local) : withoutOptionalMark(planned)) === full(e.title, e.title_local);
+  }
+  const had = renames.at(-1) ?? add;
+  return !had || named(had) === named(e);
 }
 
 /**

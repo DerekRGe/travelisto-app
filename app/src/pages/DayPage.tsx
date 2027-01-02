@@ -50,7 +50,7 @@ import { scrollBehavior } from "@/lib/motion";
 import { tripMinutes, nowNext } from "@/lib/now-next";
 import { useStopMinutes } from "@/lib/stop-clock";
 import { isOptionalTitle, stopKeys, withoutOptionalMark } from "@/shared/stops";
-import { needsReview, timeBetween } from "@/shared/stop-edits";
+import { needsReview, plannedTitle, timeBetween } from "@/shared/stop-edits";
 import type { TransportLeg } from "@/shared/schema";
 import { cityName, isBooked, itemHref, useCities, useItemIndex } from "@/lib/items";
 import { assistantRuns } from "@/lib/assistant";
@@ -584,7 +584,7 @@ export default function DayPage() {
               {d.date < today ? t.itinerary.inPlace.footPast : t.itinerary.inPlace.foot} {needsReview(d.date, today) && t.itinerary.edits.farAheadNote}
             </p>
             <div className={clsx("flex flex-wrap items-center", clear ? "mt-3 gap-2" : "-ml-2 gap-x-1")}>
-              <DayHistory key={d.date} date={d.date} nameOf={(k) => views.find((v) => v.key === k)?.name} />
+              <DayHistory key={d.date} date={d.date} nameOf={(k) => views.find((v) => v.key === k)?.name} plannedOf={(k) => plannedTitle(views.find((v) => v.key === k)?.plan)} />
               {suggest("min-h-11")}
               {clear && <DayHours date={d.date} only="add" />}
               {d.day && (
