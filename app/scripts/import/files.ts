@@ -155,13 +155,15 @@ export async function uploadImages(cfg: ApiConfig, dir: string, keys: string[]):
   return { uploaded, stillMissing: keys.filter((k) => !after.has(k.slice("img/".length))) };
 }
 
-/** Which of the imported ticket rows open through the engine. */
-export async function attachmentsOpen(cfg: ApiConfig, ids: string[]): Promise<{ opens: number; failed: string[] }> {
+/** Which of the imported ticket rows open through the engine. Stops at the first one the request limit keeps refusing: the rest are `unchecked`. */
+export async function attachmentsOpen(cfg: ApiConfig, ids: string[]): Promise<{ opens: number; failed: string[]; unchecked: number }> {
   let opens = 0;
   const failed: string[] = [];
-  for (const id of ids) {
-    if (await attachmentOpens(cfg, id)) opens++;
+  for (const [i, id] of ids.entries()) {
+    const answer = await attachmentOpens(cfg, id);
+    if (answer === "not checked") return { opens, failed, unchecked: ids.length - i };
+    if (answer === "opens") opens++;
     else failed.push(id);
   }
-  return { opens, failed };
+  return { opens, failed, unchecked: 0 };
 }

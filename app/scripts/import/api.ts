@@ -13,6 +13,7 @@
  */
 import type { PlanCounts } from "../../src/shared/plan/build";
 import type { PlanSource } from "../../src/shared/plan/source";
+import { retryDelay } from "../retry-delay";
 
 export interface ApiConfig {
   /** The trip's address, no trailing slash. */
@@ -61,8 +62,8 @@ export async function send(cfg: ApiConfig, path: string, init: RequestInit): Pro
   const sleep = cfg.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   for (let tries = 0; ; tries++) {
     const res = await cfg.fetch(cfg.base + path, init);
-    const seconds = Number(res.headers.get("retry-after") ?? 60);
-    if (res.status !== 429 || tries >= WAITS || !(seconds <= LONGEST_WAIT_S)) return res;
+    const seconds = Math.ceil(retryDelay(res.headers.get("retry-after")) / 1000);
+    if (res.status !== 429 || tries >= WAITS || seconds > LONGEST_WAIT_S) return res;
     await res.body?.cancel();
     cfg.say?.(`  the engine's limit of changes a minute is reached; going on in ${seconds} s`);
     await sleep(seconds * 1000);
@@ -136,9 +137,9 @@ export async function fileList(cfg: ApiConfig, tripId: string, prefix: string): 
   return out;
 }
 
-/** Does a ticket or attachment open? (200 from the file route; the body is not read.) */
-export async function attachmentOpens(cfg: ApiConfig, id: string): Promise<boolean> {
-  const res = await cfg.fetch(`${cfg.base}/api/triage/files/${encodeURIComponent(id)}`, { headers: headersFor(cfg, "plan") });
+/** Does a ticket or attachment open? (200 from the file route; the body is not read.) Waits when told to slow down, as the uploads do: a proxy in front of the engine may limit reads too. "not checked": still refused for that after the waits, which says nothing about the ticket. */
+export async function attachmentOpens(cfg: ApiConfig, id: string): Promise<"opens" | "does not open" | "not checked"> {
+  const res = await send(cfg, `/api/triage/files/${encodeURIComponent(id)}`, { headers: headersFor(cfg, "plan") });
   await res.body?.cancel();
-  return res.ok;
+  return res.ok ? "opens" : res.status === 429 ? "not checked" : "does not open";
 }

@@ -38,6 +38,8 @@ afterAll(async () => {
 let tamperStats: "votes" | "fx_days" | null = null;
 /** Requests the engine answers with its change limit once, and what happens while the importer waits. */
 let busyOnce: RegExp | null = null;
+/** Requests something in front of the engine refuses every time. */
+let busyAlways: RegExp | null = null;
 let whileWaiting: () => Promise<void> = async () => {};
 const world = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input));
@@ -46,6 +48,7 @@ const world = (async (input: RequestInfo | URL, init?: RequestInit) => {
     busyOnce = null;
     return new Response(JSON.stringify({ error: "Too many changes; try again in a minute" }), { status: 429, headers: { "retry-after": "60" } });
   }
+  if (busyAlways?.test(`${req.method} ${url.pathname}`)) return new Response("slow down", { status: 429, headers: { "retry-after": "10" } });
   const res = await worker.fetch(req, h.env, { waitUntil() {}, passThroughOnException() {}, props: {} } as unknown as ExecutionContext);
   if (tamperStats && url.pathname.endsWith("/db/stats")) {
     const body = (await res.json()) as { tables: Record<string, number> };
@@ -94,6 +97,7 @@ beforeEach(async () => {
   await h.reset();
   tamperStats = null;
   busyOnce = null;
+  busyAlways = null;
   whileWaiting = async () => {};
   // `reset` empties the sample trip; the imported trip's own database is replaced too.
   const keys = (await h.files.list({ prefix: "trips/" })).objects.map((o) => o.key);
@@ -198,6 +202,21 @@ describe("import-trip against the Worker", () => {
     expect(third.code).toBe(1);
     expect(third.text).toMatch(/the trip already holds it at \d+ bytes/);
     expect(await (await h.files.get(`trips/${TRIP.id}/${PHOTO}`))?.text()).toBe("someone else's bytes, longer than the file");
+  });
+
+  it("tells a ticket it could not check from one that does not open", async () => {
+    const args = base(["--database", dump(), "--roster", roster(), "--files", filesDir()]);
+    busyAlways = /GET \/api\/triage\/files\//;
+    const limited = await cli(args.concat(["--only", "database,files"]));
+    expect(limited.code).toBe(1);
+    expect(limited.text).toMatch(/NOT DONE: 1 ticket\(s\) not checked: too many requests/);
+    expect(limited.text).not.toMatch(/do not open/);
+
+    busyAlways = null;
+    await h.tripDbFor(TRIP.id).prepare("DELETE FROM attachments").run();
+    const missing = await cli(args.concat(["--only", "files"]));
+    expect(missing.code).toBe(1);
+    expect(missing.text).toMatch(/NOT DONE: 1 ticket\(s\) do not open$/m);
   });
 
   it("reads the trip's settings with the admin token when --settings is not given", async () => {

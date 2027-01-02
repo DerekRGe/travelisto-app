@@ -116,10 +116,11 @@ Starts only once phase H is done (decided 2026-12-04), and after phase U (decide
 
 - Before 6.1: nine of an earlier per-trip app's migration files differ in text from the engine's (0001, 0002, 0004, 0008, 0013, 0015, 0019, 0037, 0046; found by H.15). Check that the importer's migration replay copes with that before importing.
 - [ ] 6.1 Import the first earlier trip (a live one) after it ends and move its address to the engine. Its settings record needs what used to be in code: travelers, currency, time zone, weather towns, climate numbers, airport names and home time zones (see `fixtures/trips/lisbon-porto/trip.json` for the shape).
-- [ ] 6.2 Import a second earlier trip (finished, so it can go first as the rehearsal): plan, bookings, spend, journal, photos and people.
 - 6.3 Withdrawn on 2026-12-07 (`decisions.md`): the December 2026 trip is created on the engine (4.5), so there is nothing to import.
 - [ ] 6.4 Once no live trip app remains on the zone, replace the exact hostnames with one wildcard route.
 - [ ] 6.5 Retire the per-trip Workers and repos, once the maintainer has agreed an archive strategy (`open-questions.md`).
+1 finished task is in [roadmap-done/phase-6.md](roadmap-done/phase-6.md).
+
 - Done when: for each imported trip, row counts per table match the source, every photo and file opens, and the maintainer has compared the main pages side by side with the old app.
 
 ## Phase T. Faster browser tests that stay true (1–2 weeks)
