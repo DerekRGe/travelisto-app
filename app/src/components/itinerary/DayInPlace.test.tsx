@@ -379,7 +379,7 @@ describe("Didn't go", () => {
     const other = `${TODAY}~${add.id}`;
     const rename = (id: string, x: Partial<StopEdit>) => ({ id, date: TODAY, action: "rename", stop_key: other, set_by: "Alex", set_at: id, ...x }) as StopEdit;
     const mark = (stop_key: string, outcome: "done" | "skipped") => [stop_key, { stop_key, outcome, set_by: "Alex", set_at: "one" }] as const;
-    people.value = { ...people.value, stopEdits: [add, rename("se-a", { title: "The park", same_name: false }), rename("se-b", { title: "The garden", same_name: true, kind: "sight" })], stopOutcomes: new Map([mark(temple, "skipped"), mark(other, "done")]) };
+    people.value = { ...people.value, stopEdits: [add, rename("se-a", { title: "The park", same_name: false }), rename("se-0", { title: "An older name", same_name: false }), rename("se-b", { title: "The garden", same_name: true, kind: "sight" })], stopOutcomes: new Map([mark(temple, "skipped"), mark(other, "done")]) };
     expect(renderHook(() => useInsteadOf()).result.current(temple)).toMatchObject({ id: add.id, name: "The park" });
   });
 
@@ -501,6 +501,8 @@ describe("the day's history", () => {
     const kind = e("se-2", "2", { stop_key: LUNCH, title: "Lunch", same_name: true, kind: "show" });
     const holds = (...x: StopEdit[]) => historyRows(x).map((r) => r.holds);
     expect(holds(name, kind)).toEqual([true, true]);
+    // The kind was saved from a form that still said Lunch: it is named as the stop is now.
+    expect(changeWords(kind, "Brunch", [kind, name])).toBe("Changed Brunch");
     expect(holds(name, kind, e("se-3", "3", { stop_key: LUNCH, title: "Supper", same_name: false }))).toEqual([true, true, false]);
   });
   it("names every kind of change", () => {

@@ -420,7 +420,7 @@ export function changeWords(e: StopEdit, name: string, edits: readonly StopEdit[
     case "retime":
       return e.time ? h.retime(name, e.end_time ? `${e.time}–${e.end_time}` : e.time) : h.noTime(name);
     case "rename":
-      return keepsName(e, edits) ? h.changed(e.title ?? name) : h.rename(e.title ?? name);
+      return keepsName(e, edits) ? h.changed(e.same_name ? name : (e.title ?? name)) : h.rename(e.title ?? name);
     case "note":
     case "notes":
       return h.note(name);
@@ -462,7 +462,7 @@ export function DayHistory({ date, nameOf }: { date: string; nameOf: (key: strin
   }, [open, date, edits, pending, again]);
   const list = Array.isArray(rows) ? historyRows(rows) : [];
   /** The stop's name now, or what it was added as. */
-  const name = (e: StopEdit) => (e.stop_key && (nameOf(e.stop_key) ?? (Array.isArray(rows) ? rows.find((a) => a.action === "add" && addedStopKey(a) === e.stop_key)?.title : undefined))) || w().aStop;
+  const name = (e: StopEdit) => (e.stop_key && (nameOf(e.stop_key) ?? (Array.isArray(rows) ? rows.find((a) => a.action === "add" && addedStopKey(a) === e.stop_key)?.title : undefined))) || (e.same_name && e.title) || w().aStop;
   const words = (e: StopEdit) => changeWords(e, name(e), Array.isArray(rows) ? rows : []);
   return (
     <>

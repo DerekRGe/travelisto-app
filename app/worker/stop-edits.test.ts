@@ -601,6 +601,8 @@ describe("renaming a stop added in the app (migration 0105)", () => {
     // What everyone sees: the family plan, served from the overlay, carries the latest title.
     const titles = async () => (await familyStops()).map((s) => String(s.title));
     expect(await titles()).toContainEqual(expect.stringMatching(/^Cafe Rosa\b/));
+    // It says only a name: the kind the one before it gave stays.
+    expect((await familyStops()).find((s) => /^Cafe Rosa\b/.test(String(s.title)))).toMatchObject({ kind: "sight" });
     expect((await h.call("POST", `/api/stops/edits/${two}/revert`, undefined, BLAIR)).status).toBe(200);
     expect((await edits()).filter((e) => e.action === "rename").map((e) => e.id)).toEqual([one]);
     expect(await titles()).toContainEqual(expect.stringMatching(/^Cafe Roseto\b/));

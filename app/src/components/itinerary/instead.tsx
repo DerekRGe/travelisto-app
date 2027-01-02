@@ -54,7 +54,7 @@ export function useInsteadOf() {
       if (e.action !== "add" || e.applied_at || e.date !== keyDate(key!)) continue;
       const other = addedStopKey(e);
       const went = people.stopOutcomes.get(other);
-      if (went?.outcome === "done" && went.set_at === mark.set_at) return { id: e.id, key: other, name: people.stopEdits.filter((r) => r.action === "rename" && !r.same_name && r.stop_key === other).at(-1)?.title ?? e.title ?? "" };
+      if (went?.outcome === "done" && went.set_at === mark.set_at) return { id: e.id, key: other, name: people.stopEdits.filter((r) => r.action === "rename" && !r.same_name && r.stop_key === other).sort((a, b) => (a.set_at < b.set_at || (a.set_at === b.set_at && a.id < b.id) ? -1 : 1)).at(-1)?.title ?? e.title ?? "" };
     }
     return undefined;
   };
