@@ -24,7 +24,7 @@ export const PAGE_BYTES = 1_000_000;
 export const MAX_PAGE_BYTES = 8_000_000;
 export const IMPORT_TABLE = "_trip_import";
 /** Tables the 5-minute tick writes into a trip that holds nothing else (weather, exchange rates, marks): an import replaces them. */
-export const TICK_TABLES: readonly string[] = ["meta", "fx_rates", "weather_forecasts", "request_days"]; // request_days: the usage count of requests (roadmap U.5d), written by any visit
+export const TICK_TABLES: readonly string[] = ["meta", "fx_days", "fx_rates", "weather_forecasts", "request_days"]; // fx_rates: until migration 0085; request_days: the usage count of requests (roadmap U.5d), written by any visit
 export const QUERY_MAX_ROWS = 500;
 export const QUERY_MAX_BYTES = 200_000;
 
