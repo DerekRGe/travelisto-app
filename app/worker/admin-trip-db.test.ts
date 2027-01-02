@@ -9,6 +9,10 @@ import { DatabaseSync } from "node:sqlite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLogSink } from "../src/shared/log-core";
 import { fixtureSettings } from "../src/test/trip-settings";
+import { FIXTURE_ROOT } from "../scripts/content-root";
+import { readPlanFolder } from "../scripts/plan-folder";
+import { buildPlan } from "../src/shared/plan/build";
+import { TICK_TABLES } from "./trip-db/admin-ops";
 import { tripAdmin } from "./trip-db/remote-d1";
 import { d1Usage, metered } from "./d1-budget";
 import { backupKey, backupTick, listBackups, MAX_TRIPS_PER_TICK, pruneBackups, RETENTION_DAYS } from "./backup";
@@ -256,14 +260,26 @@ describe("export and import", () => {
       const asked = (url.searchParams.get("symbols") ?? "").split(",").filter(Boolean);
       return Response.json({ amount: 1, base: url.searchParams.get("base"), date: url.pathname.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? new Date().toISOString().slice(0, 10), rates: Object.fromEntries(asked.map((c) => [c, 1.5])) });
     });
+    // A trip that has never published reads the deployment's own sample plan (worker/plan/published.ts), proposals included.
+    const assets = h.env.ASSETS;
+    const sample = JSON.parse(buildPlan(readPlanFolder(FIXTURE_ROOT), { generatedAt: "2027-02-01T12:00:00.000Z" }).files!.content) as unknown;
+    h.env.ASSETS = { fetch: async (req: Request) => (new URL(req.url).pathname === "/content/content.json" ? Response.json(sample) : assets.fetch(req)) } as unknown as Fetcher;
     try {
+      // Nine days apart, so the second finds the sample's proposals closed and writes what it writes then.
+      vi.setSystemTime(new Date("2027-02-01T12:00:00Z"));
+      await h.scheduled();
+      vi.setSystemTime(new Date("2027-02-10T12:00:00Z"));
       await h.scheduled();
     } finally {
+      h.env.ASSETS = assets;
       rates.mockRestore();
       vi.useRealTimers();
     }
+    const written = Object.entries((await api("GET", `/trips/${OTHER.id}/db/stats`)).json.tables as Record<string, number>).filter(([, n]) => n > 0).map(([t]) => t);
+    expect(written, "the sample plan's proposals were not noted, so this test shows less than it says").toContain("proposal_outcomes");
+    expect(written.filter((t) => !TICK_TABLES.includes(t)), "tables the timer writes to in an empty trip: an import has to be able to replace them (TICK_TABLES)").toEqual([]);
     const rateOf = async () => (await h.tripDbFor(OTHER.id).prepare("SELECT date, rate_date, rates FROM fx_days").all()).results;
-    expect(await rateOf(), "the tick stored no rate of its own for the day, so this test shows nothing").toEqual([expect.objectContaining({ date: "2027-02-10", rates: expect.stringContaining("0.6667") })]);
+    expect(await rateOf(), "the tick stored no rate of its own for the day, so this test shows nothing").toContainEqual(expect.objectContaining({ date: "2027-02-10", rates: expect.stringContaining("0.6667") }));
     const r = await api("POST", `/trips/${OTHER.id}/db/import`, undefined, { raw: dump });
     expect(r.status, r.text).toBe(200);
     expect(await rateOf()).toEqual([{ date: "2027-02-10", rate_date: "2027-02-09", rates: '{"AUD":4.65}' }]);
