@@ -9,7 +9,7 @@ import { type Read, readOne } from "./reads";
 import { z } from "zod";
 import type { Approval } from "../src/shared/api";
 import { isFinal, proposalStatus, whoHasNotAnswered, type ProposalLike, type ProposalRecord } from "../src/shared/proposals";
-import { planFile } from "./plan/published";
+import { planFile, publishedVersion } from "./plan/published";
 import { parseUsers } from "./auth";
 import { rosterNow } from "./accounts";
 import { all, markDirty, now, type Row } from "./db";
@@ -57,7 +57,8 @@ export const approvalRows = async (db: D1Database, order = ""): Promise<Approval
  */
 export async function recordProposalOutcomes(env: Env, t = Date.now(), changesets?: ProposalLike[]): Promise<string[]> {
   const db = tripData();
-  const sets = changesets ?? (await deployedProposals(env));
+  // A trip that has never published reads the deployment's sample plan: its proposals are nobody's here, and an imported trip may hold one with the same id.
+  const sets = changesets ?? ((await publishedVersion()) === null ? [] : await deployedProposals(env));
   if (!sets.length) return [];
   const travelers = Object.values(parseUsers(env));
   const owners = ownerNames();
