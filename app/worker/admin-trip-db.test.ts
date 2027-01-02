@@ -242,7 +242,11 @@ describe("export and import", () => {
   });
 
   it("accepts a new trip after real ticks of the timer, whatever tables they wrote to", async () => {
+    // Within the sample trips' dates: long after them the tick archives both, and stores nothing.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-02-10T12:00:00Z") });
     await seedAwkward(T);
+    const rate = "INSERT INTO fx_days (date,rate_date,rates,source,fetched_at) VALUES (?,?,?,?,?)";
+    await h.tripDbFor(T).prepare(rate).bind("2027-02-10", "2027-02-09", '{"AUD":4.65}', "ecb", "2027-02-10T00:00:00Z").run();
     const dump = (await api("GET", `/trips/${T}/db/export`)).text;
     const local = globalThis.fetch;
     const rates = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -256,12 +260,13 @@ describe("export and import", () => {
       await h.scheduled();
     } finally {
       rates.mockRestore();
+      vi.useRealTimers();
     }
-    const ticked = (await api("GET", `/trips/${OTHER.id}/db/stats`)).json.tables as Record<string, number>;
-    expect(ticked.fx_days, "the tick stored no exchange rates, so this test shows nothing").toBeGreaterThan(0);
+    const rateOf = async () => (await h.tripDbFor(OTHER.id).prepare("SELECT date, rate_date, rates FROM fx_days").all()).results;
+    expect(await rateOf(), "the tick stored no rate of its own for the day, so this test shows nothing").toEqual([expect.objectContaining({ date: "2027-02-10", rates: expect.stringContaining("0.6667") })]);
     const r = await api("POST", `/trips/${OTHER.id}/db/import`, undefined, { raw: dump });
     expect(r.status, r.text).toBe(200);
-    expect((await api("GET", `/trips/${OTHER.id}/db/stats`)).json.tables.fx_days, "the file holds no rates, and the tick's are replaced").toBe(0);
+    expect(await rateOf()).toEqual([{ date: "2027-02-10", rate_date: "2027-02-09", rates: '{"AUD":4.65}' }]);
   });
 
   const bad = async (mutate: (dump: string) => string, status: number, message: RegExp) => {

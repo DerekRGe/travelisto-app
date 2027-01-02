@@ -35,7 +35,7 @@ afterAll(async () => {
 });
 
 
-let tamperStats = false;
+let tamperStats: "votes" | "fx_days" | null = null;
 /** Requests the engine answers with its change limit once, and what happens while the importer waits. */
 let busyOnce: RegExp | null = null;
 let whileWaiting: () => Promise<void> = async () => {};
@@ -49,7 +49,7 @@ const world = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const res = await worker.fetch(req, h.env, { waitUntil() {}, passThroughOnException() {}, props: {} } as unknown as ExecutionContext);
   if (tamperStats && url.pathname.endsWith("/db/stats")) {
     const body = (await res.json()) as { tables: Record<string, number> };
-    body.tables.votes = (body.tables.votes ?? 0) + 1;
+    body.tables[tamperStats] = (body.tables[tamperStats] ?? 0) + 1;
     return new Response(JSON.stringify(body), { status: res.status, headers: res.headers });
   }
   return res;
@@ -92,7 +92,7 @@ const base = (extra: string[]) => [planWithoutPhotos(), "--trip", TRIP.id, "--ur
 
 beforeEach(async () => {
   await h.reset();
-  tamperStats = false;
+  tamperStats = null;
   busyOnce = null;
   whileWaiting = async () => {};
   // `reset` empties the sample trip; the imported trip's own database is replaced too.
@@ -114,11 +114,18 @@ describe("import-trip against the Worker", () => {
   });
 
   it("stops with a nonzero exit when the trip's counts differ from the file's after the import", async () => {
-    tamperStats = true;
+    tamperStats = "votes";
     const { code, text } = await cli(base(["--database", dump(), "--roster", roster(), "--only", "database"]));
     expect(code).toBe(1);
     expect(text).toMatch(/votes: 3 written, 4 in the trip's database/);
     expect(text).toMatch(/NOT DONE: 1 table\(s\) differ after the import/);
+  });
+
+  it("is not put off by a rate the timer stored between the import and the count", async () => {
+    tamperStats = "fx_days";
+    const { code, text } = await cli(base(["--database", dump(), "--roster", roster(), "--only", "database"]));
+    expect(text).toMatch(/row counts in the trip's database: match the file/);
+    expect(code, text).toBe(0);
   });
 
   it.each([
