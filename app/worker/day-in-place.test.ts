@@ -56,7 +56,7 @@ describe("changing a day in place", () => {
     const edits = [
       { id: id(), date: TODAY, action: "day_title", title: "Along the river" },
       { id: id(), date: TODAY, action: "day_summary", summary: "" },
-      { id: id(), date: TODAY, action: "rename", stop_key: DRINKS, title: "Drinks at the harbour" },
+      { id: id(), date: TODAY, action: "rename", stop_key: DRINKS, title: "Drinks at the harbour", same_name: false },
       { id: id(), date: TODAY, action: "travel", stop_key: DRINKS, travel: "Ten minutes on foot" },
       { id: id(), date: TODAY, action: "notes", stop_key: DRINKS, note: "" },
       { id: id(), date: TODAY, action: "retime", stop_key: DRINKS, time: "" },
@@ -68,6 +68,14 @@ describe("changing a day in place", () => {
     expect((await state()).stop_edits).toEqual([]);
     expect((await change({ redo: ids })).status).toBe(200);
     expect((await state()).stop_edits.map((e) => e.id)).toEqual(ids);
+  });
+
+  it("a new kind alone is stored as one that kept the name, and the day's history says so", async () => {
+    const e = { id: id(), date: TODAY, action: "rename", stop_key: DRINKS, title: "Drinks", same_name: true, kind: "meal" };
+    expect((await change({ edits: [e] })).status).toBe(200);
+    const { edits } = (await h.call("GET", `/api/stops/history/${TODAY}`, undefined, CASEY)).json as { edits: { id: string; same_name?: boolean }[] };
+    expect(edits.find((x) => x.id === e.id)?.same_name).toBe(true);
+    expect((await change({ edits: [{ id: id(), date: TODAY, action: "travel", stop_key: DRINKS, travel: "On foot", same_name: true }] })).status).toBe(400);
   });
 
   it("who a stop is for goes by account id or name, and comes back as names with their ids; empty is everyone", async () => {
@@ -94,9 +102,10 @@ describe("changing a day in place", () => {
   });
 
   it("a request that names a stored change but says something else is refused, and one sent again is told the marks as they are", async () => {
-    const e = { id: id(), date: TODAY, action: "rename", stop_key: DRINKS, title: "Drinks at the harbour" };
+    const e = { id: id(), date: TODAY, action: "rename", stop_key: DRINKS, title: "Drinks at the harbour", same_name: false };
     expect((await change({ edits: [e], marks: [{ stop_key: DRINKS, outcome: "done" }] })).status).toBe(200);
     expect((await change({ edits: [{ ...e, title: "Something else" }] })).status).toBe(409);
+    expect((await change({ edits: [{ ...e, same_name: true }] })).status).toBe(409);
     const again = await change({ edits: [e], marks: [{ stop_key: DRINKS, outcome: "skipped" }] });
     expect([again.status, again.json.marks[0].outcome]).toEqual([200, "done"]);
     expect((await state()).stop_outcomes.map((o) => o.outcome)).toEqual(["done"]);

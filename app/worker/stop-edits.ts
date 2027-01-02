@@ -53,6 +53,8 @@ const editBody = z
     title: text(120).optional(),
     /** rename: "" takes an earlier local name away (an add never sends one empty). */
     title_local: z.union([text(60), z.literal("")]).optional(),
+    /** rename: the name is the one the stop had; only its kind or address is new (migration 0112). */
+    same_name: z.boolean().optional(),
     kind: z.enum(ADDED_STOP_KINDS).optional(),
     /** Who the stop is for: account ids joined with + (src/shared/plan/people.ts), or their names as the app lists them ("Blair, Casey"): stored as ids. */
     stop_group: z.union([text(200), z.literal("")]).optional(),
@@ -79,7 +81,7 @@ const editBody = z
   .superRefine((d, ctx) => {
     const need = (ok: boolean, message: string) => ok || ctx.addIssue({ code: "custom", message });
     const only = (fields: (keyof typeof d)[]) => {
-      const extra = (["stop_key", "item_id", "title", "title_local", "kind", "stop_group", "time", "note", "address", "to_date", "end_time", "refs", "member", "optional", "summary", "travel"] as const).filter((f) => d[f] !== undefined && !fields.includes(f));
+      const extra = (["stop_key", "item_id", "title", "title_local", "same_name", "kind", "stop_group", "time", "note", "address", "to_date", "end_time", "refs", "member", "optional", "summary", "travel"] as const).filter((f) => d[f] !== undefined && !fields.includes(f));
       need(!extra.length, `${d.action} doesn't take ${extra.join(", ")}`);
     };
     const endAfterStart = () => need(!d.end_time || (!!d.time && d.end_time > d.time), "end_time needs a time and comes after it");
@@ -127,7 +129,7 @@ const editBody = z
     }
     if (d.action === "rename") {
       need(!!d.title, "rename needs a title");
-      only(["stop_key", "title", "title_local", "kind", "address"]);
+      only(["stop_key", "title", "title_local", "same_name", "kind", "address"]);
     }
     if (d.action === "people") {
       need(d.stop_group !== undefined, "people needs a stop_group (empty: everyone)");
@@ -195,7 +197,7 @@ const reviewedBody = z
   .strict();
 
 /** The columns an insert writes, in order; the review columns are only ever set by triage. */
-const COLS = "id,date,action,stop_key,item_id,title,title_local,kind,stop_group,time,note,to_date,set_by_id,set_at,reverted_at,reverted_by_id,applied_at,end_time,refs,member,optional,address,summary,travel";
+const COLS = "id,date,action,stop_key,item_id,title,title_local,kind,stop_group,time,note,to_date,set_by_id,set_at,reverted_at,reverted_by_id,applied_at,end_time,refs,member,optional,address,summary,travel,same_name";
 export const READ_COLS = `${COLS},reviewed_at,review_changeset`;
 /** `refs` is stored as JSON text. */
 const parseRefs = (v: unknown): string[] | undefined => {
@@ -211,7 +213,7 @@ const out = (r: Row): StopEdit =>
   Object.fromEntries(
     Object.entries(named(r, { set_by_id: "set_by", reverted_by_id: "reverted_by" }))
       .filter(([, v]) => v !== null && v !== undefined)
-      .map(([k, v]) => [k, k === "refs" ? parseRefs(v) : k === "optional" ? v === 1 || v === true : v]),
+      .map(([k, v]) => [k, k === "refs" ? parseRefs(v) : k === "optional" || k === "same_name" ? v === 1 || v === true : v]),
   ) as unknown as StopEdit;
 /** A stored edit as the app reads it (the timer, worker/timer-stops.ts, reads the rows the same way). */
 export const stopEditOut = out;
@@ -380,7 +382,8 @@ const sameChange = (row: Row, d: z.infer<typeof editBody>, user: string) => {
     (["title", "title_local", "kind", "time", "note", "to_date", "end_time", "member", "address", "summary", "travel"] as const).every((k) => is(row[k], d[k])) &&
     is(row.stop_group, d.stop_group ? groupIds(d.stop_group) : d.stop_group) &&
     is(row.refs, d.refs && JSON.stringify(d.refs)) &&
-    is(row.optional === null ? null : Boolean(row.optional), d.optional)
+    is(row.optional === null ? null : Boolean(row.optional), d.optional) &&
+    is(row.same_name === null ? null : Boolean(row.same_name), d.same_name)
   );
 };
 
@@ -404,7 +407,7 @@ interface Prepared {
   row: StopEdit;
   values: (string | number | null)[];
 }
-const PLACEHOLDERS = "?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,NULL,?,?,?,?,?,?,?";
+const PLACEHOLDERS = "?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,NULL,?,?,?,?,?,?,?,?";
 const insertEdit = (db: D1Database, values: Prepared["values"]) => db.prepare(`INSERT INTO stop_edits (${COLS}) VALUES (${PLACEHOLDERS})`).bind(...values);
 /** Take a change back (`reverted_at` set on the row) or put it back. */
 const undoStmt = (db: D1Database, r: Row, at: string) =>
@@ -459,7 +462,7 @@ async function prepareEdit(c: Ctx, db: D1Database, d: z.infer<typeof editBody>, 
   const group = d.stop_group ? groupIds(d.stop_group) : undefined;
   if (d.stop_group && !group) return err(c, 400, "stop_group: only people on this trip can be named");
   const row: StopEdit = { ...d, ...(carried ? { item_id: carried } : {}), set_by: c.get("user"), set_by_id: c.get("userId"), set_at: now() };
-  const values: Prepared["values"] = [row.id, row.date, row.action, d.stop_key ?? null, d.item_id ?? carried ?? null, d.title ?? null, d.title_local ?? null, d.kind ?? null, group ?? (d.stop_group === "" ? "" : null), d.time ?? null, d.note ?? null, d.to_date ?? null, c.get("userId"), row.set_at, d.end_time ?? null, d.refs ? JSON.stringify(d.refs) : null, d.member ?? null, d.optional === undefined ? null : d.optional ? 1 : 0, d.address ?? null, d.summary ?? null, d.travel ?? null];
+  const values: Prepared["values"] = [row.id, row.date, row.action, d.stop_key ?? null, d.item_id ?? carried ?? null, d.title ?? null, d.title_local ?? null, d.kind ?? null, group ?? (d.stop_group === "" ? "" : null), d.time ?? null, d.note ?? null, d.to_date ?? null, c.get("userId"), row.set_at, d.end_time ?? null, d.refs ? JSON.stringify(d.refs) : null, d.member ?? null, d.optional === undefined ? null : d.optional ? 1 : 0, d.address ?? null, d.summary ?? null, d.travel ?? null, d.same_name === undefined ? null : d.same_name ? 1 : 0];
   return { row: withNames({ ...row, ...(group ? { stop_group: group } : {}) }), values };
 }
 

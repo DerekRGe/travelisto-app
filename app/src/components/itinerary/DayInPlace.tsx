@@ -16,6 +16,7 @@ import { useToday } from "@/lib/clock";
 import { fmtDay } from "@/lib/dates";
 import { zonedDate } from "@/lib/family-time";
 import { useGroupRules } from "@/lib/group-rules";
+import { takesOwnPhoto } from "@/lib/images";
 import { usePastDays } from "@/lib/past-days";
 import { usePeople } from "@/lib/people";
 import { api } from "@/lib/people-api";
@@ -157,7 +158,7 @@ export function EditStopDialog({ view: v, date, onClose, onDrop }: { view: StopV
   // A place from our list says what it is; a typed name, or the pin made from the address typed with it, does not.
   const ownName = !block && (!v.ref || v.ref.kind === "place");
   const canKind = ownName && v.stop.kind !== "transport";
-  const own = ownName ? ownStopId(key) : undefined;
+  const own = !block && takesOwnPhoto(v.ref) ? ownStopId(key) : undefined;
   const timeOk = block ? !!f.start && f.end > f.start : !f.end || (!!f.start && f.end > f.start);
   const ok = !!f.name.trim() && timeOk;
 
@@ -169,7 +170,7 @@ export function EditStopDialog({ view: v, date, onClose, onDrop }: { view: StopV
     const put = (e: Omit<NewStopEdit, "id" | "date">) => edits.push(made({ date, stop_key: key, ...e }));
     if (f.name.trim() !== was.name || f.local.trim() !== was.local || f.where.trim() !== was.where || f.kind !== was.kind)
       // The latest name counts as a whole, so it says everything the stop has; "" takes a local name or an address away.
-      put({ action: "rename", title: f.name.trim(), ...(isAddedKind(f.kind) ? { kind: f.kind } : {}), ...(added ? { title_local: f.local.trim() } : {}), ...(typed && (f.where.trim() || was.where) ? { address: f.where.trim() } : {}) });
+      put({ action: "rename", title: f.name.trim(), same_name: f.name.trim() === was.name && f.local.trim() === was.local, ...(isAddedKind(f.kind) ? { kind: f.kind } : {}), ...(added ? { title_local: f.local.trim() } : {}), ...(typed && (f.where.trim() || was.where) ? { address: f.where.trim() } : {}) });
     if (f.start !== was.start || f.end !== was.end) put({ action: "retime", time: f.start, end_time: f.start ? f.end : "" });
     if (f.note.trim() !== was.note) put({ action: "notes", note: f.note.trim() });
     if (f.travel.trim() !== was.travel) put({ action: "travel", travel: f.travel.trim() });
@@ -405,7 +406,7 @@ export function historyRows(edits: readonly StopEdit[]): HistoryRow[] {
 /** "11 Feb, 14:05", on the trip's clock. */
 const when = (at: string) => zonedDate(Date.parse(at), tripSettings().timeZone, locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
-/** One change in words, naming the stop: "Renamed Lunch to Lunch at the market". */
+/** One change in words, naming the stop: "Renamed a stop to Lunch at the market". */
 export function changeWords(e: StopEdit, name: string, edits: readonly StopEdit[] = []): string {
   const h = w().did;
   switch (e.action) {
@@ -461,6 +462,7 @@ export function DayHistory({ date, nameOf }: { date: string; nameOf: (key: strin
   const list = Array.isArray(rows) ? historyRows(rows) : [];
   /** The stop's name now, or what it was added as. */
   const name = (e: StopEdit) => (e.stop_key && (nameOf(e.stop_key) ?? (Array.isArray(rows) ? rows.find((a) => a.action === "add" && addedStopKey(a) === e.stop_key)?.title : undefined))) || w().aStop;
+  const words = (e: StopEdit) => changeWords(e, name(e), Array.isArray(rows) ? rows : []);
   return (
     <>
       <button type="button" className="btn btn-ghost btn-sm min-h-11" onClick={() => setOpen(true)}>
@@ -490,13 +492,13 @@ export function DayHistory({ date, nameOf }: { date: string; nameOf: (key: strin
             {list.map(({ edit: e, holds }) => (
               <li key={e.id} className="flex items-center gap-3 py-2.5">
                 <span className="min-w-0 flex-1">
-                  <span className={clsx("block text-copy [overflow-wrap:anywhere]", holds ? "text-ink" : "text-ink-3")}>{changeWords(e, name(e), rows)}</span>
+                  <span className={clsx("block text-copy [overflow-wrap:anywhere]", holds ? "text-ink" : "text-ink-3")}>{words(e)}</span>
                   <span className="block text-meta text-ink-3">
                     {[w().byAt(e.set_by, when(e.set_at)), e.reverted_at ? w().takenBack(e.reverted_by ?? "") : !holds ? w().overtaken : e.applied_at ? w().inPlan : ""].filter(Boolean).join(" · ")}
                   </span>
                 </span>
                 {holds && !e.applied_at && (
-                  <button type="button" className="btn btn-ghost btn-sm min-h-11 shrink-0" onClick={() => change({ undo: [e.id] }, t.itinerary.edits.undone)} aria-label={`${w().putBack}: ${changeWords(e, name(e), rows)}`}>
+                  <button type="button" className="btn btn-ghost btn-sm min-h-11 shrink-0" onClick={() => change({ undo: [e.id] }, t.itinerary.edits.undone)} aria-label={`${w().putBack}: ${words(e)}`}>
                     {w().putBack}
                   </button>
                 )}

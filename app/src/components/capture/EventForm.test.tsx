@@ -31,7 +31,7 @@ vi.mock("@/shared/trip-settings", async (orig) => {
 const { EventForm } = await import("./EventForm");
 
 beforeEach(() => {
-  m.edit.mockReset();
+  m.edit.mockReset().mockImplementation(async () => true);
   m.photo.mockReset();
   // jsdom has no object URLs.
   Object.assign(URL, { createObjectURL: () => "blob:picked", revokeObjectURL: () => {} });
@@ -142,7 +142,9 @@ describe("Event on a day", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add to the day" }));
     const [edit] = m.edit.mock.calls[0] as [{ id: string; kind: string }];
     expect(edit.kind).toBe("meal");
-    expect(m.photo).toHaveBeenCalledExactlyOnceWith({ id: edit.id }, photo, undefined);
+    expect(m.photo).toHaveBeenCalledExactlyOnceWith({ id: edit.id }, photo, expect.any(Promise));
+    // The stop's own save, so a stop that is refused gets no photo (own-photo.test.tsx).
+    expect(m.photo.mock.calls[0][2]).toBe(m.edit.mock.results[0].value);
   });
 
   it("needs a name, a start, and an end after the start", () => {

@@ -5,8 +5,9 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { contentRoot } from "./content-root";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { APP_DIR, contentRoot } from "./content-root";
+import { main as seedPhotos } from "./fixture-photos";
 import { makePreviewPublic, migrateArgs, PREVIEW_STATE, previewEnv } from "./preview-setup";
 import { seedArgs } from "./trip-seed";
 
@@ -25,15 +26,21 @@ describe("the preview's own state", () => {
     expect(path.join(APP, PREVIEW_STATE)).not.toContain(path.join(".wrangler", "state"));
   });
 
-  it("is where the migrations, the seed and the photos all write", () => {
+  it("is where the migrations, the seed and the photos all write", async () => {
     const env = previewEnv({}, APP, "/plan");
     expect(persistedTo(migrateArgs(APP))).toBe(state);
     expect(persistedTo(seedArgs("/seed.sql", env))).toBe(state);
-    expect(env.PREVIEW_STATE_DIR).toBe(state); // read by the Vite plugin's persistState (vite.config.ts) and by scripts/fixture-photos.ts
+    expect(env.PREVIEW_STATE_DIR).toBe(state); // read by the Vite plugin's persistState (vite.config.ts)
+    const seed = vi.fn(async (_state: string) => 0);
+    expect(await seedPhotos(["seed"], env, seed)).toBe(0);
+    expect(seed).toHaveBeenCalledExactlyOnceWith(state);
   });
 
-  it("is used by the seed only when the preview asks: the ordinary seed keeps the shared state", () => {
+  it("is used by the seeds only when the preview asks: the ordinary ones keep the shared state", async () => {
     expect(seedArgs("/seed.sql", {})).not.toContain("--persist-to");
+    const seed = vi.fn(async (_state: string) => 0);
+    await seedPhotos(["seed"], {}, seed);
+    expect(seed).toHaveBeenCalledExactlyOnceWith(path.join(APP_DIR, ".wrangler", "state"));
   });
 });
 
