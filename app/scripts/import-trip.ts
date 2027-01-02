@@ -316,6 +316,7 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
       const open = await attachmentsOpen(api, ids);
       deps.out(`  tickets that open through the engine: ${open.opens} of ${ids.length}`);
       if (open.failed.length) failures.push(`${open.failed.length} ticket(s) do not open`);
+      if (open.unchecked) failures.push(`${open.unchecked} ticket(s) not checked: too many requests. They are uploaded; run again with --only files to check them`);
     }
   }
 

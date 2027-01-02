@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, attachmentOpens, imagePut } from "./api";
 
 /** An engine that answers what it is told, in order, and the waits the importer made. */
@@ -20,6 +20,7 @@ function engine(answers: (() => Response)[]) {
   return { cfg, waits, said, sent, asked: () => asked };
 }
 const busy = (after?: string) => () => new Response(JSON.stringify({ error: "Too many changes; try again in a minute" }), { status: 429, headers: after ? { "retry-after": after } : {} });
+afterEach(() => void vi.useRealTimers());
 const put = (cfg: Parameters<typeof imagePut>[0]) => imagePut(cfg, "0123456789ab-t.webp", new Uint8Array([1, 2]));
 
 describe("the importer and the engine's limit of changes a minute", () => {
@@ -30,6 +31,13 @@ describe("the importer and the engine's limit of changes a minute", () => {
     const one = ["PUT", "http://localhost:1/api/triage/images/0123456789ab-t.webp", [1, 2], "Bearer t"];
     expect(e.sent).toEqual([one, one, one]); // the same request, file and all
     expect(e.said).toHaveLength(2);
+  });
+
+  it("reads a wait given as a date", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-02T08:00:00Z") });
+    const e = engine([busy("Sat, 02 Jan 2027 08:00:10 GMT"), () => new Response("{}")]);
+    expect((await put(e.cfg)).status).toBe(200);
+    expect(e.waits).toEqual([10_000]);
   });
 
   it("gives up on a longer wait, on a limit that never clears, and at once on any other refusal", async () => {
@@ -48,12 +56,12 @@ describe("the importer and the engine's limit of changes a minute", () => {
 describe("the check that an imported ticket opens", () => {
   it("waits when it is told to slow down, and says a ticket does not open only when the engine says so", async () => {
     const e = engine([busy("10"), () => new Response("%PDF")]);
-    expect(await attachmentOpens(e.cfg, "at-1")).toBe(true);
+    expect(await attachmentOpens(e.cfg, "at-1")).toBe("opens");
     expect(e.waits).toEqual([10_000]);
     const one = [undefined, "http://localhost:1/api/triage/files/at-1", [], "Bearer t"];
     expect(e.sent).toEqual([one, one]);
     const gone = engine([() => new Response("{}", { status: 404 })]);
-    expect(await attachmentOpens(gone.cfg, "at-1")).toBe(false);
+    expect(await attachmentOpens(gone.cfg, "at-1")).toBe("does not open");
     expect(gone.asked()).toBe(1);
   });
 });

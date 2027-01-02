@@ -61,6 +61,7 @@ import {
   type TripDocument,
 } from "../src/shared/trip-documents";
 import { type ApiConfig, ApiError } from "./import/api";
+import { retryDelay } from "./retry-delay";
 
 /** What plan.ts hands in: its own `UsageError` (so one class is caught at the entry point), its output, and the terminal if there is one. */
 export interface DocumentsEnv {
@@ -138,13 +139,6 @@ const sha256 = (data: string | Uint8Array) => createHash("sha256").update(data).
 // The Worker keeps operation receipts for 60 days (worker/idempotency.ts).
 const RESUME_WINDOW_MS = 60 * 24 * 60 * 60 * 1_000;
 const RESUME_CODE = /^(\d{13})\.([a-f0-9-]{36})\.([a-f0-9]{64})$/;
-
-function retryDelay(value: string | null): number {
-  const header = value?.trim() ?? "";
-  if (/^\d+$/.test(header)) return Number(header) * 1_000;
-  const at = Date.parse(header);
-  return Number.isNaN(at) ? 60_000 : Math.max(0, at - Date.now());
-}
 
 const audienceWords = (a: DocumentAudience) => (a.kind === "travelers" ? "every traveler" : `named: ${a.ids.join(", ")}`);
 
