@@ -73,7 +73,7 @@ describe("changing a day in place", () => {
   it("a new kind alone is stored as one that kept the name, and the day's history says so", async () => {
     const e = { id: id(), date: TODAY, action: "rename", stop_key: DRINKS, title: "Drinks", same_name: true, kind: "meal" };
     expect((await change({ edits: [e] })).status).toBe(200);
-    const { edits } = (await h.call("GET", `/stops/history/${TODAY}`, undefined, CASEY)).json as { edits: { id: string; same_name?: boolean }[] };
+    const { edits } = (await h.call("GET", `/api/stops/history/${TODAY}`, undefined, CASEY)).json as { edits: { id: string; same_name?: boolean }[] };
     expect(edits.find((x) => x.id === e.id)?.same_name).toBe(true);
     expect((await change({ edits: [{ id: id(), date: TODAY, action: "travel", stop_key: DRINKS, travel: "On foot", same_name: true }] })).status).toBe(400);
   });
