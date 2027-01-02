@@ -150,6 +150,19 @@ describe("StopChangeMenu", () => {
       expect(edit).not.toHaveProperty("kind");
     });
 
+    it("what someone else changed while the form was open is not sent back as it was", () => {
+      const theirs: StopEdit = { id: "se-theirs0001", date: TODAY, action: "rename", stop_key: `${TODAY}~${add.id}`, title: "Cafe Roseto", same_name: false, address: "2 Second Rd", set_by: "Casey", set_at: "2027-02-11T04:00:00Z" };
+      const { rerender } = render(<StopChangeMenu view={addedView([{ ...add, address: "1 First Rd" }])} date={TODAY} />);
+      change("Cafe Rose 玫瑰");
+      pick("Rename");
+      fireEvent.click(screen.getByRole("radio", { name: "Sight" }));
+      rerender(<StopChangeMenu view={addedView([{ ...add, address: "1 First Rd" }, theirs])} date={TODAY} />);
+      fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+      const { edit } = sent()[0].args as { edit: StopEdit };
+      expect(edit).toMatchObject({ same_name: true, kind: "sight" });
+      expect(edit).not.toHaveProperty("address");
+    });
+
     it("a new kind under the same name says Changed, not Renamed", () => {
       const kind: StopEdit = { id: "se-kind000001", date: TODAY, action: "rename", stop_key: `${TODAY}~${add.id}`, title: "Cafe Rose", title_local: "玫瑰", kind: "show", set_by: "Casey", set_at: "2027-02-11T04:00:00Z" };
       render(<EditedLine view={addedView([add, kind])} />);
@@ -190,7 +203,9 @@ describe("StopChangeMenu", () => {
       fireEvent.change(screen.getByLabelText("Local name (optional)"), { target: { value: "" } });
       fireEvent.click(screen.getByRole("button", { name: "Save name" }));
       const edit = (sent()[0].args as { edit: Record<string, unknown> }).edit;
-      expect(edit).toMatchObject({ action: "rename", title: "Cafe Rose", title_local: "" });
+      expect(edit).toMatchObject({ action: "rename", title: "Cafe Rose", title_local: "", same_name: false });
+      // And it is gone from the day.
+      expect(addedView([add, { ...edit, set_by: "Casey", set_at: "2027-02-11T05:00:00Z" } as unknown as StopEdit]).stop.title).toBe("Cafe Rose");
       expect(edit.address).toBeUndefined();
     });
 

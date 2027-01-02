@@ -482,7 +482,8 @@ export function PutBack({ view: v, date, className }: { view: StopView; date: st
 
 /** The stop's name, local name, kind and "Where" as the add dialog has them, starting from what the add and its latest rename say. */
 function RenameDialog({ added, renamed, onClose, onSave }: { added: StopEdit; renamed?: StopEdit; onClose: () => void; onSave: (edit: Pick<NewStopEdit, "title" | "title_local" | "same_name" | "kind" | "address">) => void }) {
-  const now = { ...added, ...Object.fromEntries(Object.entries(renamed ?? {}).filter(([k, v]) => ["title", "title_local", "kind", "address"].includes(k) && v != null)) } as StopEdit;
+  // As it was when this opened: the page reads other people's changes meanwhile, and a field left alone is not one this person changed.
+  const [now] = useState(() => ({ ...added, ...Object.fromEntries(Object.entries(renamed ?? {}).filter(([k, v]) => ["title", "title_local", "kind", "address"].includes(k) && v != null)) }) as StopEdit);
   const [title, setTitle] = useState(now.title ?? "");
   const [zh, setZh] = useState(now.title_local ?? "");
   const [kind, setKind] = useState<AddedStopKind>(now.kind ?? "free");

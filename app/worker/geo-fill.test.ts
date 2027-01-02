@@ -242,6 +242,16 @@ describe("an event's typed address becomes a private place (O.10f)", () => {
     expect(requests).toHaveLength(1);
   });
 
+  it("a place made after the event got a new name takes that name, and a change of kind since does not bring the old one back", async () => {
+    answers = { "12 rose": [{ lat: "41.5", lon: "2.2" }] };
+    await edit("se-onematch1", "12 Rose St");
+    const rename = (id: string, title: string, same: number) => h.tripDb.prepare("INSERT INTO stop_edits (id,date,action,stop_key,title,same_name,set_by_id,set_at) VALUES (?,?,'rename',?,?,?,'x',?)").bind(id, dayDate, `${dayDate}~se-onematch1`, title, same, `2099-01-01T00:00:0${same}Z`).run();
+    await rename("se-newname001", "Fundraiser", 0);
+    await rename("se-newkind001", "Potluck", 1);
+    await tick();
+    expect(await row(`pl-event-${dayDate}-1`)).toMatchObject({ name_en: "Fundraiser", address_local: "12 Rose St" });
+  });
+
   it("several matches, or none, leave the address as text and the work waiting for the agent", async () => {
     answers = { "9 elm": [{ lat: "41.5", lon: "2.2" }, { lat: "40.0", lon: "3.0" }] };
     await edit("se-severalmat", "9 Elm Rd");

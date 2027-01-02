@@ -339,7 +339,14 @@ const STOP_PLACE_CURRENT = `NOT (action='add' AND EXISTS (SELECT 1 FROM stop_edi
 export async function pendingStopPlaces(db: D1Database): Promise<StopEdit[]> {
   try {
     const rows = await all<Row>(db, `SELECT ${READ_COLS} FROM stop_edits WHERE reverted_at IS NULL AND applied_at IS NULL AND action IN ('add','rename') AND address IS NOT NULL AND address <> '' AND item_id IS NULL AND id NOT IN (SELECT substr(key, ${PLACE_MADE.length + 1}) FROM meta WHERE key LIKE '${PLACE_MADE}%') AND ${STOP_PLACE_CURRENT} ORDER BY date ASC, set_at ASC, id ASC`);
-    return rows.map(out);
+    // The address's own change may be older than the stop's name, and the place made for it takes the name the stop has now.
+    return await Promise.all(
+      rows.map(async (r) => {
+        const named = await db.prepare("SELECT title FROM stop_edits WHERE action='rename' AND stop_key=? AND reverted_at IS NULL AND COALESCE(same_name,0)=0 ORDER BY set_at DESC, id DESC LIMIT 1").bind(keyOf(r) ?? "").first<{ title: string }>();
+        const added = named || r.action === "add" ? null : await byId(db, keyOf(r)!.slice(11));
+        return out({ ...r, title: named?.title ?? added?.title ?? r.title });
+      }),
+    );
   } catch (e) {
     log.warn("db.read_degraded", { part: "stop_edits" }, { err: e });
     return [];
