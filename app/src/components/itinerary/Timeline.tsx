@@ -783,8 +783,10 @@ export function StopSheet({
   // Its photo with the credit; a tap gives the credit and "Request a new photo" (or "Request a photo" where a place has none yet).
   // A stop typed into the app takes a photo of its own, which follows it: nobody can look for one of a name someone typed. One picked from our list does not.
   const wanted = !!v.ref && itemWantsPhoto(v.ref.kind, v.ref.item as { id: string; kind?: string }, v.stop);
-  const ownPhoto = own && inPlace && (v.photo?.own || (!wanted && takesOwnPhoto(v.ref))) ? own : undefined;
-  const photo = <PlacePhoto itemId={ownPhoto ?? v.ref?.id} name={v.name} photo={v.photo} wanted={!!ownPhoto || wanted} noRequest={!!ownPhoto} onOpenChange={setPhotoOpen} />;
+  // Where its pin can show a place photo, one can still be asked for there; their own is kept with the stop all the same, as its form keeps it.
+  const keepsOwn = own && inPlace && (v.photo?.own || takesOwnPhoto(v.ref)) ? own : undefined;
+  const ownPhoto = v.photo?.own || !wanted ? keepsOwn : undefined;
+  const photo = <PlacePhoto itemId={ownPhoto ?? v.ref?.id} name={v.name} photo={v.photo} wanted={!!ownPhoto || wanted} noRequest={!!ownPhoto} uploadTo={keepsOwn} onOpenChange={setPhotoOpen} />;
   // The stop's own key, so a reorder or a refresh never hands one stop's open dialog (and its typed reason) to another.
   const viewKey = v.key ?? v.detour?.key ?? `at-${k}`;
   const meta = (

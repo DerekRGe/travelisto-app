@@ -29,6 +29,7 @@ export function PlacePhoto({
   photo,
   wanted = true,
   noRequest = false,
+  uploadTo,
   onOpenChange,
 }: {
   itemId: string | undefined;
@@ -37,6 +38,8 @@ export function PlacePhoto({
   wanted?: boolean;
   /** Only a photo of one's own: for a stop someone typed in, which the routine has no place to look for. */
   noRequest?: boolean;
+  /** Where a photo of one's own is kept, when that is not the item a photo is asked for: a typed stop with a pin keeps its own. */
+  uploadTo?: string;
   /** Told when its dialog opens and closes, so a sheet under it can leave its own keys alone meanwhile. */
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -46,7 +49,7 @@ export function PlacePhoto({
   const addPhoto = useAddPhoto();
   const [open, setOpen] = useState(false);
   // What the dialog was opened about: the request names this item and photo, even if the sheet's photo changes while it is open.
-  const [about, setAbout] = useState<{ itemId: string | undefined; file: string | undefined }>({ itemId: undefined, file: undefined });
+  const [about, setAbout] = useState<{ itemId: string | undefined; to?: string; file: string | undefined }>({ itemId: undefined, file: undefined });
   const [reason, setReason] = useState("");
   const reasonId = useId();
   const uploadId = useId();
@@ -73,7 +76,7 @@ export function PlacePhoto({
   const mine = !!request && people.isMe(request.requested_by, request.requested_by_name);
   const mayCancel = !!request && (mine || !!me?.admin);
   const show = () => {
-    setAbout({ itemId, file: photo?.file });
+    setAbout({ itemId, to: uploadTo ?? itemId, file: photo?.file });
     setOpen(true);
   };
   const close = () => {
@@ -100,11 +103,11 @@ export function PlacePhoto({
 
   /** A photo the person took: its sizes are sent now (it needs a connection), its record through the queue. */
   const upload = async (picked: File | undefined) => {
-    if (!picked || !about.itemId || !me?.id || uploading) return;
+    if (!picked || !about.to || !me?.id || uploading) return;
     setUploading(true);
     setUploadError(null);
     try {
-      photoAdded(await addPhoto(about.itemId, picked));
+      photoAdded(await addPhoto(about.to, picked));
       close();
     } catch (e) {
       setUploadError(e instanceof PhotoUnreadable ? w.unreadable : w.uploadFailed);

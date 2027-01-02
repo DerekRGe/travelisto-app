@@ -504,6 +504,12 @@ describe("a change of kind is not a new name", () => {
     expect(keepsName(back, [kind, named, back], "Lunch")).toBe(false);
   });
 
+  it("two changes in the same moment are read in the plan's own order, by id", () => {
+    const named = rename("se-aaaaaa0001", 1, { title: "Brunch" });
+    const kind = rename("se-bbbbbb0001", 1, { title: "Brunch", kind: "show" });
+    for (const edits of [[named, kind], [kind, named]]) expect([keepsName(named, edits, "Lunch"), keepsName(kind, edits, "Lunch")]).toEqual([false, true]);
+  });
+
   it("once it is in the plan, the plan's name says nothing of the one before: an older change does, else it is not called renamed", () => {
     const first = rename("se-first00001", 1, { title: "Brunch", applied_at: "2027-02-12T00:00:00Z" });
     const second = rename("se-second0001", 2, { title: "Supper", applied_at: "2027-02-12T00:00:00Z" });

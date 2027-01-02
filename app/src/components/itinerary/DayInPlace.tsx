@@ -439,7 +439,7 @@ export function changeWords(e: StopEdit, name: string, edits: readonly StopEdit[
 }
 
 /** The day's changes, newest first. Read when opened, and again after each change made here. */
-export function DayHistory({ date, nameOf, plannedOf }: { date: string; nameOf: (key: string) => string | undefined; /** The name the plan itself gives a stop, under any rename. */ plannedOf?: (key: string) => string | undefined }) {
+export function DayHistory({ date, nameOf, plannedOf }: { date: string; nameOf: (key: string) => string | undefined; /** The name the plan itself gives a stop, under any rename. */ plannedOf: (key: string) => string | undefined }) {
   const people = usePeople();
   const change = useDayChange();
   const [open, setOpen] = useState(false);
@@ -462,7 +462,7 @@ export function DayHistory({ date, nameOf, plannedOf }: { date: string; nameOf: 
   const list = Array.isArray(rows) ? historyRows(rows) : [];
   /** The stop's name now, or what it was added as. */
   const name = (e: StopEdit) => (e.stop_key && (nameOf(e.stop_key) ?? (Array.isArray(rows) ? rows.find((a) => a.action === "add" && addedStopKey(a) === e.stop_key)?.title : undefined))) || w().aStop;
-  const words = (e: StopEdit) => changeWords(e, name(e), Array.isArray(rows) ? rows : [], e.stop_key ? plannedOf?.(e.stop_key) : undefined);
+  const words = (e: StopEdit) => changeWords(e, name(e), Array.isArray(rows) ? rows : [], e.stop_key ? plannedOf(e.stop_key) : undefined);
   return (
     <>
       <button type="button" className="btn btn-ghost btn-sm min-h-11" onClick={() => setOpen(true)}>

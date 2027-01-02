@@ -697,12 +697,12 @@ export const plannedTitle = (p: PlannedStop<{ title: string }> | undefined): str
  * nothing about the one before: where no older change tells it either, nobody can say the stop was renamed, and this is true.
  */
 export function keepsName(e: StopEdit, edits: readonly StopEdit[], planned?: string): boolean {
-  const before = (x: StopEdit) => x.id !== e.id && !x.reverted_at && x.set_at <= e.set_at;
+  const before = (x: StopEdit) => !x.reverted_at && (x.set_at < e.set_at || (x.set_at === e.set_at && x.id < e.id));
   const add = edits.find((x) => x.action === "add" && addedStopKey(x) === e.stop_key);
   const full = (title?: string | null, local?: string | null) => withoutOptionalMark([title?.trim(), local?.trim()].filter(Boolean).join(" "));
   // A rename that says nothing of the local name leaves the one the stop was added with.
   const named = (x: StopEdit) => full(x.title, x.title_local ?? add?.title_local);
-  const renames = edits.filter((x) => x.action === "rename" && x.stop_key === e.stop_key && before(x)).sort((a, b) => (a.set_at < b.set_at ? -1 : 1));
+  const renames = edits.filter((x) => x.action === "rename" && x.stop_key === e.stop_key && before(x)).sort((a, b) => (a.set_at < b.set_at || (a.set_at === b.set_at && a.id < b.id) ? -1 : 1));
   if (planned !== undefined && !e.applied_at) {
     const over = renames.filter((x) => !x.applied_at).at(-1);
     return (over ? full(over.title, over.title_local) : withoutOptionalMark(planned)) === full(e.title, e.title_local);

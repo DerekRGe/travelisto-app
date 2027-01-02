@@ -21,7 +21,7 @@ const index = vi.hoisted(() => ({ value: new Map() as ItemIndexData }));
 vi.mock("@/lib/items", async (orig) => ({ ...(await orig<typeof import("@/lib/items")>()), useItemIndex: () => index.value, useCities: () => [] }) satisfies ItemsMock);
 
 const addPhoto = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/own-photo", () => ({ useStopPhoto: () => addPhoto, useAddPhoto: () => addPhoto }));
+vi.mock("@/lib/own-photo", () => ({ useStopPhoto: () => addPhoto, useAddPhoto: () => addPhoto, photoAdded: () => {} }));
 
 import { dayChangeWrite } from "@/lib/stop-edit-writes";
 import { changeWords, DayHistory, DayWordsDialog, historyRows, QuickAddStop } from "./DayInPlace";
@@ -245,6 +245,26 @@ describe("a stop someone typed in", () => {
     expect(offers("free", { kind: "place", item: { id: "it", kind: "station" } })).toEqual([false, false]);
     expect(offers("hotel", { kind: "place", item: { id: "it", kind: "other" } })).toEqual([true, true]);
   });
+
+  it("a typed meal whose address is a pin: a photo can be asked for of the place, but their own is kept with the stop, from its sheet as from its form", async () => {
+    const v = { ...view(key, [{ ...add, kind: "meal", address: "12 Rose St", item_id: "pin" } as StopEdit]), name: "Potluck", ref: { id: "pin", name_en: "Potluck", kind: "place", href: "/", item: { id: "pin", kind: "other" } } } as unknown as StopView;
+    people.value = { ...people.value, viewer: { id: "u-a", name: "Alex" } as PeopleData["viewer"], state: { checkins: [], triage: { enabled: true, running: false, by_hand: false } } as unknown as PeopleData["state"] };
+    addPhoto.mockResolvedValue({ queued: false });
+    sheet(v);
+    // Folded on a day of the trip; jsdom does not open a <details> on a click.
+    const about = screen.getByText("About this place").closest("details")!;
+    about.open = true;
+    fireEvent(about, new Event("toggle"));
+    fireEvent.click(button("Request a photo"));
+    await act(async () => pickPhoto("Add your own photo"));
+    expect(addPhoto).toHaveBeenLastCalledWith(add.id, photo);
+    cleanup();
+    render(<StopChangeMenu view={v} date={TODAY} />, { wrapper: MemoryRouter });
+    fireEvent.click(button("Edit Potluck"));
+    pickPhoto("Add a photo");
+    fireEvent.click(button("Save"));
+    expect(addPhoto).toHaveBeenLastCalledWith({ id: add.id }, photo, undefined);
+  });
 });
 
 describe("Didn't go", () => {
@@ -418,7 +438,7 @@ describe("the day's history", () => {
   it("newest first; only what the day still shows can be put back", async () => {
     expect(historyRows(rows).map((r) => [r.edit.id, r.holds])).toEqual([["se-4", true], ["se-3", false], ["se-2", true], ["se-1", false]]);
     api.mockResolvedValue({ edits: rows });
-    render(<DayHistory date={TODAY} nameOf={() => "Lunch"} />);
+    render(<DayHistory date={TODAY} nameOf={() => "Lunch"} plannedOf={() => "Lunch"} />);
     await act(async () => fireEvent.click(button("History")));
     expect(api).toHaveBeenCalledWith("GET", `/api/stops/history/${TODAY}`);
     expect(screen.getAllByRole("button", { name: /^Put back/ })).toHaveLength(1);
@@ -428,7 +448,7 @@ describe("the day's history", () => {
   });
   it("says when it could not be read, with a way to try again", async () => {
     api.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ edits: [] });
-    render(<DayHistory date={TODAY} nameOf={() => undefined} />);
+    render(<DayHistory date={TODAY} nameOf={() => undefined} plannedOf={() => undefined} />);
     await act(async () => fireEvent.click(button("History")));
     await act(async () => fireEvent.click(button("Try again")));
     expect(screen.getByText("Nothing has been changed on this day yet.")).toBeTruthy();
