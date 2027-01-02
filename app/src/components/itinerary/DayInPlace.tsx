@@ -169,8 +169,8 @@ export function EditStopDialog({ view: v, date, onClose, onDrop }: { view: StopV
     const undo: string[] = [];
     const put = (e: Omit<NewStopEdit, "id" | "date">) => edits.push(made({ date, stop_key: key, ...e }));
     if (f.name.trim() !== was.name || f.local.trim() !== was.local || f.where.trim() !== was.where || f.kind !== was.kind)
-      // The latest name counts as a whole, so it says everything the stop has; "" takes a local name or an address away.
-      put({ action: "rename", title: f.name.trim(), same_name: f.name.trim() === was.name && f.local.trim() === was.local, ...(isAddedKind(f.kind) ? { kind: f.kind } : {}), ...(added ? { title_local: f.local.trim() } : {}), ...(typed && (f.where.trim() || was.where) ? { address: f.where.trim() } : {}) });
+      // Only the kind or the address that was changed, and whether the name was: someone else may have changed the rest since this opened. "" takes a local name or an address away.
+      put({ action: "rename", title: f.name.trim(), same_name: f.name.trim() === was.name && f.local.trim() === was.local, ...(f.kind !== was.kind && isAddedKind(f.kind) ? { kind: f.kind } : {}), ...(added ? { title_local: f.local.trim() } : {}), ...(typed && f.where.trim() !== was.where ? { address: f.where.trim() } : {}) });
     if (f.start !== was.start || f.end !== was.end) put({ action: "retime", time: f.start, end_time: f.start ? f.end : "" });
     if (f.note.trim() !== was.note) put({ action: "notes", note: f.note.trim() });
     if (f.travel.trim() !== was.travel) put({ action: "travel", travel: f.travel.trim() });

@@ -136,6 +136,18 @@ describe("StopChangeMenu", () => {
       fireEvent.click(screen.getByRole("button", { name: "Save name" }));
       expect(sent()[0].args).toMatchObject({ edit: { title: "Cafe Rose", same_name: true, kind: "sight" } });
       expect(write.mock.calls[0][2].toast).toBe("Stop saved for everyone.");
+      expect((sent()[0].args as { edit: StopEdit }).edit).not.toHaveProperty("address");
+      // A new name alone says nothing of the kind: someone else may have changed it since.
+      cleanup();
+      write.mockClear();
+      render(<StopChangeMenu view={addedView()} date={TODAY} />);
+      change("Cafe Rose 玫瑰");
+      pick("Rename");
+      fireEvent.change(screen.getByLabelText("What is it?"), { target: { value: "Cafe Roseto" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+      const { edit } = sent()[0].args as { edit: StopEdit };
+      expect(edit).toMatchObject({ title: "Cafe Roseto", same_name: false });
+      expect(edit).not.toHaveProperty("kind");
     });
 
     it("a new kind under the same name says Changed, not Renamed", () => {

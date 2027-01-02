@@ -324,11 +324,11 @@ export async function placeStopEdits(db: D1Database, placed: readonly { id: stri
 export const PLACE_MADE = "geo_place:";
 
 /**
- * Only the address a stop has now: an add whose stop was since renamed with an address, or a rename a later one overtook, is not
- * listed (planDay reads the latest rename only). SQL on `stop_edits`.
+ * Only the address a stop has now: an add whose stop was since renamed with an address, or a rename a later address overtook, is not
+ * listed (planDay reads the latest address). SQL on `stop_edits`.
  */
 const STOP_PLACE_CURRENT = `NOT (action='add' AND EXISTS (SELECT 1 FROM stop_edits r WHERE r.action='rename' AND r.reverted_at IS NULL AND r.address IS NOT NULL AND r.stop_key = stop_edits.date || '~' || stop_edits.id))
-  AND NOT (action='rename' AND EXISTS (SELECT 1 FROM stop_edits r WHERE r.action='rename' AND r.reverted_at IS NULL AND r.stop_key = stop_edits.stop_key AND (r.set_at > stop_edits.set_at OR (r.set_at = stop_edits.set_at AND r.id > stop_edits.id))))`;
+  AND NOT (action='rename' AND EXISTS (SELECT 1 FROM stop_edits r WHERE r.action='rename' AND r.reverted_at IS NULL AND r.address IS NOT NULL AND r.stop_key = stop_edits.stop_key AND (r.set_at > stop_edits.set_at OR (r.set_at = stop_edits.set_at AND r.id > stop_edits.id))))`;
 
 /**
  * For /api/triage/pending: events added with a typed address (`address`, migration 0102) that no place stands for yet,
@@ -442,7 +442,7 @@ async function prepareEdit(c: Ctx, db: D1Database, d: z.infer<typeof editBody>, 
       // The same address the stop has now keeps its place (a name-only change resends it): the rename carries that place along, so it
       // is not listed as a new address to put on the map.
       if (d.address) {
-        const last = await db.prepare(`SELECT ${READ_COLS} FROM stop_edits WHERE action='rename' AND stop_key=? AND reverted_at IS NULL ORDER BY set_at DESC, id DESC LIMIT 1`).bind(d.stop_key!).first<Row>();
+        const last = await db.prepare(`SELECT ${READ_COLS} FROM stop_edits WHERE action='rename' AND stop_key=? AND reverted_at IS NULL AND address IS NOT NULL ORDER BY set_at DESC, id DESC LIMIT 1`).bind(d.stop_key!).first<Row>();
         const lastAddress = (last?.address as string | null | undefined) ?? undefined;
         const lastItem = (last?.item_id as string | null | undefined) ?? undefined;
         const addAddress = (add.address as string | null | undefined) ?? undefined;

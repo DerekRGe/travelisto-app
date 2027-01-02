@@ -130,6 +130,29 @@ describe("planDay", () => {
     expect(f.orphans).toEqual([]);
   });
 
+  it("two people with one stop open each keep what they changed, and Undo takes back only its own", () => {
+    const a = edit({ action: "add", title: "Lunch", time: "16:00", kind: "meal", address: "1 First Rd" });
+    const key = `${D1}~${a.id}`;
+    const at = (h: number) => `2027-02-11T0${h}:00:00Z`;
+    const named = edit({ action: "rename", stop_key: key, title: "Brunch", same_name: false, set_at: at(5) });
+    const moved = edit({ action: "rename", stop_key: key, title: "Lunch", same_name: true, address: "2 Second Rd", item_id: "pl-event-1", set_at: at(6) });
+    // Saved last, from a form opened first.
+    const kind = edit({ action: "rename", stop_key: key, title: "Lunch", same_name: true, kind: "show", set_at: at(7) });
+    const stop = (...edits: StopEdit[]) => planDay(D1, stopsOf, { edits: [a, ...edits] }).stops.find((s) => s.key === key)!;
+    const all = stop(named, moved, kind);
+    expect(all.stop).toMatchObject({ title: "Brunch", kind: "show", ref: "pl-event-1" });
+    expect(all.renamed).toMatchObject({ id: kind.id, title: "Brunch", kind: "show", address: "2 Second Rd" });
+    expect(stop(moved, kind).stop).toMatchObject({ title: "Lunch", kind: "show" });
+    expect(stop(named, moved).stop).toMatchObject({ title: "Brunch", kind: "meal" });
+    // A stop of the plan, whose reader may see its name in another language.
+    const bund = `${D1}~sh-bund`;
+    const planned = (...edits: StopEdit[]) => planDay(D1, stopsOf, { edits }).stops.find((s) => s.key === bund)!.stop;
+    const plannedKind = { ...kind, stop_key: bund, title: "El Bund" };
+    expect(planned(plannedKind)).toMatchObject({ title: "The Bund", kind: "show" });
+    expect(planned({ ...named, stop_key: bund }, plannedKind)).toMatchObject({ title: "Brunch", kind: "show" });
+    expect(describeStopEdit(plannedKind, () => "X")).toBe("CHANGE X, its name stays: kind show");
+  });
+
   it("a new address on a renamed event leaves its old place until the new one is linked; a catalogue item keeps its ref", () => {
     const ev = edit({ action: "add", title: "Party", time: "19:00", address: "1 Old Rd", item_id: "pl-event-2027-02-11-1" });
     const key = `${D1}~${ev.id}`;

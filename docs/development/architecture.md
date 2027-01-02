@@ -203,7 +203,7 @@ Designed 2026-12-31 (roadmap E.2). People change a day on its own page, and the 
 | Live at once | `/api/state` carries the edits; the Worker lays them over the followers' plan and the notifications |
 | Carries nobody else's unpublished work; not blocked by an error elsewhere in the draft | No publish is involved |
 | Works offline | Each edit is a write-queue entry with an id made on the phone |
-| Two people at once | Edits are per stop and per kind. The latest of one kind wins; different kinds both hold. Nothing is refused and nothing of the other person's is lost: an edit is a row, so the one that was overtaken is still in the day's history |
+| Two people at once | Edits are per stop and per kind. The latest of one kind wins; different kinds both hold. A stop's name, its kind and its address are three, though one `rename` can carry them all: a form sends only what was changed in it. Nothing is refused and nothing of the other person's is lost: an edit is a row, so the one that was overtaken is still in the day's history |
 | Versions of a busy day | None while it is being changed. The timer folds a finished day into the plan once nobody has touched it for 24 hours: one version, however many edits |
 | Undo, and who did what | Each row has who, when, and who undid it. The day's history (E.6) is these rows, read |
 | What is already stored | Nothing moves. `stop_edits` rows keep their meaning and new actions join them; `stop_orders` stays the saved order |

@@ -78,6 +78,13 @@ describe("changing a day in place", () => {
     expect((await change({ edits: [{ id: id(), date: TODAY, action: "travel", stop_key: DRINKS, travel: "On foot", same_name: true }] })).status).toBe(400);
   });
 
+  it("someone's new name stays when another saves a new kind from a form opened before it, for followers too", async () => {
+    const rename = (x: object) => ({ id: id(), date: TODAY, action: "rename", stop_key: DRINKS, ...x });
+    expect((await change({ edits: [rename({ title: "Drinks at the harbour", same_name: false })] })).status).toBe(200);
+    expect((await change({ edits: [rename({ title: "Drinks", same_name: true, kind: "meal" })] }, CASEY)).status).toBe(200);
+    expect((await familyDay()).stops.find((s) => s.title === "Drinks at the harbour")).toMatchObject({ kind: "meal" });
+  });
+
   it("who a stop is for goes by account id or name, and comes back as names with their ids; empty is everyone", async () => {
     const e = { id: id(), date: TODAY, action: "people", stop_key: DRINKS, stop_group: `${h.id("Blair")}+${h.id("Casey")}` };
     expect((await change({ edits: [e] })).json.edits[0]).toMatchObject({ stop_group: "Blair, Casey", stop_group_ids: [h.id("Blair"), h.id("Casey")] });

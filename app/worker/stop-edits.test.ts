@@ -284,6 +284,22 @@ describe("an event's typed address (migration 0102)", () => {
     expect((await post({ id: id(), date: TOMORROW, action: "add", title: "Picnic", address: "" })).status).toBe(400);
   });
 
+  it("a change of kind or name that says no address leaves the one waiting for its place, and the place once it is made", async () => {
+    const pending = async () => ((await h.call("GET", "/api/triage/pending", undefined, TRIAGE)).json.stop_places as { id: string }[]).map((e) => e.id);
+    const [party, where] = [id(), id()];
+    const key = `${TOMORROW}~${party}`;
+    const rename = (x: object) => post({ id: id(), date: TOMORROW, action: "rename", stop_key: key, title: "Potluck", same_name: true, ...x });
+    await post({ id: party, date: TOMORROW, action: "add", title: "Potluck", kind: "activity", time: "18:00", address: "12 Rose St" });
+    expect((await rename({ id: where, address: "1 First Rd" })).status).toBe(201);
+    expect((await rename({ kind: "meal" })).status).toBe(201);
+    expect(await pending()).toEqual([where]);
+    await h.call("POST", "/api/triage/stop-edits/placed", { placed: [{ id: where, item_id: "pl-first" }] }, TRIAGE);
+    await rename({ kind: "show" });
+    // A page from before this sends the address again, unchanged: it still carries the place.
+    expect((await rename({ address: "1 First Rd" })).json).toMatchObject({ item_id: "pl-first" });
+    expect(await pending()).toEqual([]);
+  });
+
   it("a place from our list keeps its own address: its rename takes no Where (#151)", async () => {
     const item = "x-1";
     const add = id();

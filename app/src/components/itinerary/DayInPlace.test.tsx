@@ -124,7 +124,7 @@ describe("one stop", () => {
     fireEvent.click(button("Save"));
     const [change] = sent();
     expect(change.edits.map(({ id: _id, ...e }: StopEdit) => e)).toEqual([
-      { date: TODAY, stop_key: LUNCH, action: "rename", title: "Lunch at the market", same_name: false, kind: "meal" },
+      { date: TODAY, stop_key: LUNCH, action: "rename", title: "Lunch at the market", same_name: false },
       { date: TODAY, stop_key: LUNCH, action: "retime", time: "12:00", end_time: "14:00" },
       { date: TODAY, stop_key: LUNCH, action: "notes", note: "Cards too" },
       { date: TODAY, stop_key: LUNCH, action: "travel", travel: "" },
@@ -211,6 +211,7 @@ describe("a stop someone typed in", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Event" }));
     fireEvent.click(button("Save"));
     expect(sent()[0].edits).toEqual([expect.objectContaining({ action: "rename", stop_key: key, title: "Potluck", same_name: true, kind: "show" })]);
+    expect(sent()[0].edits[0]).not.toHaveProperty("address");
     cleanup();
     write.mockClear();
     form([add]);
